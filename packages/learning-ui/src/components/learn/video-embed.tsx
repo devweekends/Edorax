@@ -64,7 +64,17 @@ export function Video({
           )}
         >
           {resolved.kind === "video" ? (
-            <video src={resolved.src} controls preload="metadata" className="block h-auto w-full" />
+            <video
+              src={resolved.src}
+              controls
+              preload="metadata"
+              crossOrigin={transcriptUrl ? "anonymous" : undefined}
+              className="block h-auto w-full"
+            >
+              {transcriptUrl ? (
+                <track kind="captions" srcLang="en" label="English" default src={transcriptUrl} />
+              ) : null}
+            </video>
           ) : (
             <iframe
               src={resolved.src}
