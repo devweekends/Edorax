@@ -5,6 +5,7 @@ import { loadInstructorAccessState } from "../instructor-access/status.js";
 import { CONFIRMED_ENROLLMENT_WHERE } from "../enrollment/lifecycle.js";
 import { mentoredCoursesWhere } from "./access.js";
 import { activityState, average } from "./helpers.js";
+import { WAITING_ON_MENTOR_SELECT, isWaitingOnMentor } from "./help-waiting.js";
 import { AI_GRADING_COURSE_SELECT, effectiveAiGrading } from "./ai-grading.js";
 
 /** Sidebar data for the instructor shell: one row per mentored course plus the access state. */
@@ -71,7 +72,7 @@ export async function loadMentorCourses(user: SessionUser): Promise<MentorCourse
         where: CONFIRMED_ENROLLMENT_WHERE,
         select: { status: true, percentComplete: true, pendingReviews: true, lastActiveAt: true },
       },
-      helpThreads: { where: { status: "OPEN" }, select: { id: true } },
+      helpThreads: { where: { status: "OPEN" }, select: WAITING_ON_MENTOR_SELECT },
     },
   });
 
@@ -87,7 +88,7 @@ export async function loadMentorCourses(user: SessionUser): Promise<MentorCourse
     averageProgress: average(course.enrollments.map((item) => item.percentComplete)),
     completedLearners: course.enrollments.filter((item) => item.status === "COMPLETED").length,
     pendingReviews: course.enrollments.reduce((sum, item) => sum + item.pendingReviews, 0),
-    openHelpRequests: course.helpThreads.length,
+    openHelpRequests: course.helpThreads.filter(isWaitingOnMentor).length,
     inactiveLearners: course.enrollments.filter(
       (item) => item.status === "IN_PROGRESS" && activityState(item.lastActiveAt, now) === "inactive"
     ).length,

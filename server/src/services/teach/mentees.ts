@@ -10,6 +10,7 @@ import { CONFIRMED_ENROLLMENT_WHERE } from "../enrollment/lifecycle.js";
 import { mentoredCoursesWhere, requireCourseBySlug } from "./access.js";
 import { loadMenteeEvaluation } from "./evaluation/load-mentee-evaluation.js";
 import { activityState, average, formatLastActive, progressState } from "./helpers.js";
+import { WAITING_ON_MENTOR_SELECT, isWaitingOnMentor } from "./help-waiting.js";
 
 // Cohort roster for one course: every enrolled account with its progress,
 // attention flags and the course's pending invites.
@@ -67,7 +68,7 @@ export async function loadCourseMentees(user: SessionUser, courseSlug: string): 
           },
         },
       },
-      helpThreads: { where: { status: "OPEN" }, select: { menteeId: true } },
+      helpThreads: { where: { status: "OPEN" }, select: WAITING_ON_MENTOR_SELECT },
     },
   });
   const releaseIds = [...new Set([course.activeReleaseId, ...course.enrollments.map(item => item.releaseId)].filter((id): id is string => Boolean(id)))];
@@ -100,7 +101,7 @@ export async function loadCourseMentees(user: SessionUser, courseSlug: string): 
   }
 
   const openHelpByUser = new Map<string, number>();
-  for (const thread of course.helpThreads) {
+  for (const thread of course.helpThreads.filter(isWaitingOnMentor)) {
     openHelpByUser.set(thread.menteeId, (openHelpByUser.get(thread.menteeId) ?? 0) + 1);
   }
 
