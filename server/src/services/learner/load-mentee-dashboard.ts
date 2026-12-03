@@ -59,6 +59,8 @@ export async function loadMenteeDashboard(args: {
       lifecycle: true,
       status: true,
       percentComplete: true,
+      source: true,
+      organizationId: true,
       chaptersCompleted: true,
       totalScore: true,
       maxScore: true,
@@ -245,8 +247,11 @@ export async function loadMenteeDashboard(args: {
         });
   const lastChapterByEnrollment = new Map(lastSessions.map((session) => [session.enrollmentId, session.chapter.slug]));
 
+  const firstRun = await prisma.user.findUnique({ where: { id: args.learnerId }, select: { firstRunAt: true } });
+
   return buildMenteeDashboardViewModel({
     learnerId: args.learnerId,
+    firstRunAt: firstRun?.firstRunAt ?? null,
     learnerName: args.learnerName,
     enrollments: enrollmentsWithRelease,
     responses,

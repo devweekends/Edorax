@@ -65,11 +65,11 @@ export function dashboardVisibility(stage: LearnerOnboardingStage): DashboardVis
   };
 }
 
-function difficultyRank(difficulty: string | null): number {
+export function difficultyRank(difficulty: string | null): number {
   const normalized = difficulty?.trim().toLowerCase() ?? "";
-  if (normalized === "beginner" || normalized === "foundations" || normalized === "introductory") return 0;
-  if (normalized === "intermediate") return 1;
-  if (normalized === "advanced") return 2;
+  if (normalized === "beginner" || normalized === "foundations" || normalized === "introductory" || normalized === "easy") return 0;
+  if (normalized === "intermediate" || normalized === "medium") return 1;
+  if (normalized === "advanced" || normalized === "hard") return 2;
   return 1;
 }
 

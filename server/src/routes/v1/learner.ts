@@ -17,6 +17,7 @@ import {
   rewardsActiveBody,
   streakMilestoneParams,
   weeklyGoalBody,
+  firstRunBody,
 } from "../../validations/learner.js";
 import { highlightIdParams, highlightUpdateBody } from "../../validations/chapters.js";
 
@@ -30,6 +31,7 @@ router.get("/dashboard", learner.dashboard);
 router.get("/habit", learner.habit);
 router.get("/progress", learner.progress);
 router.put("/weekly-goal", validateBody(weeklyGoalBody), learner.putWeeklyGoal);
+router.put("/first-run", validateBody(firstRunBody), learner.putFirstRun);
 router.delete("/weekly-goal", learner.deleteWeeklyGoal);
 router.post("/streak-milestones/:milestone/acknowledge", validateParams(streakMilestoneParams), learner.acknowledgeStreakMilestone);
 router.get("/streak-popup", learner.streakPopup);

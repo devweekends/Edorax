@@ -48,6 +48,9 @@ export type DashboardEnrollmentInput = {
   startedAt: Date | null;
   completedAt: Date | null;
   createdAt: Date;
+  /** How the learner got the course. An invite or an organization means someone chose it for them. */
+  source?: string;
+  organizationId?: string | null;
   course: {
     id: string;
     slug: string;
@@ -152,8 +155,27 @@ function latestResponses(responses: DashboardResponseInput[]) {
   return [...byBlock.values()];
 }
 
+/** True once the learner has opened or worked on any chapter of the course. */
+function hasBegun(enrollment: DashboardEnrollmentInput): boolean {
+  return enrollment.chapterProgress.some(
+    (row) => Boolean(row.startedAt) || Boolean(row.completedAt) || row.timeSpentSeconds > 0 || row.blocksCompleted > 0
+  );
+}
+
+/**
+ * Whether the home screen should offer the first-run walkthrough: the learner has not done it,
+ * has not begun any course, and was not given a course by a mentor invite or an organization.
+ */
+export function firstRunEligible(firstRunAt: Date | null, enrollments: DashboardEnrollmentInput[]): boolean {
+  if (firstRunAt) return false;
+  if (enrollments.some(hasBegun)) return false;
+  return !enrollments.some((row) => row.source === "INVITE" || row.source === "PATHMENT" || Boolean(row.organizationId));
+}
+
 export function buildMenteeDashboardViewModel(args: {
   learnerId?: string;
+  /** When the learner finished or skipped the first-run walkthrough. Omitted means done. */
+  firstRunAt?: Date | null;
   learnerName: string;
   enrollments: DashboardEnrollmentInput[];
   responses: DashboardResponseInput[];
@@ -234,7 +256,8 @@ export function buildMenteeDashboardViewModel(args: {
       actionLabel = "Review completed course";
       actionReason = "The course is complete and available to revisit.";
       priority = 50;
-    } else if (enrollment.percentComplete === 0 && !enrollment.startedAt) {
+    } else if (enrollment.percentComplete === 0 && (!enrollment.startedAt || !hasBegun(enrollment))) {
+      // Enrolling sets startedAt, but a course nobody has opened is not "in progress".
       state = "NOT_STARTED";
       actionLabel = target ? `Start ${target.title}` : "Open course";
       actionReason = target ? "Begin with the first available chapter." : "This course has no published chapters yet.";
@@ -376,6 +399,7 @@ export function buildMenteeDashboardViewModel(args: {
 
   return {
     learner: { name: args.learnerName },
+    firstRun: { show: args.firstRunAt === undefined ? false : firstRunEligible(args.firstRunAt, args.enrollments) },
     primaryCourse,
     actions: actions.slice(0, 6),
     courses,

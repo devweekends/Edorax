@@ -21,6 +21,7 @@ import { WeeklyQuests } from "@/components/learn/dashboard/weekly-quests";
 import { LeagueGoalCard } from "@/components/learn/dashboard/league-goal-card";
 import { CourseStageLine, LearningMomentum } from "@/components/learn/dashboard/gamification";
 import { StarterOnboarding } from "@/components/learn/dashboard/starter-onboarding";
+import { FirstRunWalkthrough } from "@/components/learn/dashboard/first-run-walkthrough";
 import { QuickGoalNudge } from "@/components/learn/dashboard/quick-goal-nudge";
 import { showsGameElements } from "@/lib/gamification";
 import { dashboardVisibility, getLearnerOnboardingStage, type LearnerOnboardingStage } from "@/lib/learner-onboarding";
@@ -296,7 +297,8 @@ const ACTION_ICONS: Record<DashboardAction["kind"], typeof RotateCcw> = {
 
 function shortCourseAction(course: DashboardCourse) {
   if (course.state === "COMPLETED") return "Review";
-  if (course.state === "NOT_STARTED" || course.state === "PAYMENT_REQUIRED") return "Open";
+  if (course.state === "PAYMENT_REQUIRED") return "Open";
+  if (course.state === "NOT_STARTED") return "Start";
   return "Continue";
 }
 
@@ -354,12 +356,16 @@ function ActionCenter({ actions, hasCourse }: { actions: DashboardAction[]; hasC
 
 function CourseListPreview({ courses }: { courses: DashboardCourse[] }) {
   const visible = courses.slice(0, 3);
+  // Nothing finished yet: "pick up where you left off" and a row of empty bars would mean nothing.
+  const anyProgress = courses.some((course) => course.chaptersCompleted > 0);
   return (
     <section aria-labelledby="courses-preview-heading" className="min-w-0 border-t border-border pt-8 sm:pt-10">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 id="courses-preview-heading" className="text-lg font-semibold tracking-tight">My learning</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Pick up where you left off.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {anyProgress ? "Pick up where you left off." : "Your courses. Finish one lesson to see your progress here."}
+          </p>
         </div>
         <Link
           href="/my-courses"
@@ -371,8 +377,10 @@ function CourseListPreview({ courses }: { courses: DashboardCourse[] }) {
 
       <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visible.map((course) => {
-          const status = statusDetails(course.state);
+          const fresh = course.state === "IN_PROGRESS" && course.chaptersCompleted === 0;
+          const status = fresh ? { label: "Started", variant: "outline" as const } : statusDetails(course.state);
           const percent = course.percentComplete === 0 && course.chaptersCompleted > 0 ? "<1" : course.percentComplete;
+          const showBar = course.chaptersCompleted > 0 || course.percentComplete > 0;
           return (
             <li key={course.id}>
               <article className="flex h-full min-h-[220px] flex-col rounded-2xl border bg-card p-5">
@@ -388,10 +396,17 @@ function CourseListPreview({ courses }: { courses: DashboardCourse[] }) {
                 <p className="mt-1.5 line-clamp-2 flex-1 text-sm text-muted-foreground">
                   {course.targetChapter?.title ?? course.currentModule ?? "Ready when you are"}
                 </p>
-                <div className="mt-5 flex items-center gap-2">
-                  <Progress value={course.percentComplete} className="min-w-0 flex-1 [&_[data-slot=progress-track]]:h-2" />
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{percent}%</span>
-                </div>
+                {showBar ? (
+                  <div className="mt-5 flex items-center gap-2">
+                    <Progress value={course.percentComplete} className="min-w-0 flex-1 [&_[data-slot=progress-track]]:h-2" />
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{percent}%</span>
+                  </div>
+                ) : (
+                  <p className="mt-5 text-xs text-muted-foreground">
+                    {course.chaptersTotal} {course.chaptersTotal === 1 ? "lesson" : "lessons"}
+                    {course.state === "NOT_STARTED" ? " · not started" : " · first lesson open"}
+                  </p>
+                )}
                 <Link
                   href={course.href}
                   className={cn(
@@ -508,6 +523,15 @@ export function MenteeDashboard({
   const visibility = dashboardVisibility(stage);
   const hasGoal = Boolean(model.habit.goal ?? model.habit.weeklyGoal);
   const showGoalEditor = visibility.showGoalEditorInHeader || hasGoal;
+
+  // A brand-new learner gets three taps and a plan instead of an empty dashboard.
+  if (model.firstRun?.show && starterCourses.length > 0) {
+    return (
+      <div className="px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+        <FirstRunWalkthrough name={model.learner.name} courses={starterCourses} />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10 lg:px-8">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMenteeDashboardViewModel } from "../../../../src/services/learner/dashboard-model.js";
+import { buildMenteeDashboardViewModel, firstRunEligible } from "../../../../src/services/learner/dashboard-model.js";
 import type {
   DashboardEnrollmentInput,
   DashboardHelpInput,
@@ -194,5 +194,31 @@ describe("buildMenteeDashboardViewModel", () => {
   it("never exposes mentor-only configuration keys in the client view model", () => {
     const json = JSON.stringify(build());
     for (const forbidden of ["config", "correct", "rubric", "sampleAnswer", "hiddenTests", "payload"]) expect(json).not.toContain(`"${forbidden}"`);
+  });
+});
+
+describe("first-run walkthrough and fresh enrollments", () => {
+  it("calls an enrolled course nobody has opened ready to begin, not in progress", () => {
+    const model = build({ enrollments: [enrollment({ percentComplete: 0, chaptersCompleted: 0, chapterProgress: [] })] });
+    expect(model.courses[0]!.state).toBe("NOT_STARTED");
+  });
+
+  it("keeps a course whose first chapter was opened in progress", () => {
+    const model = build({ enrollments: [enrollment({ percentComplete: 0, chaptersCompleted: 0 })] });
+    expect(model.courses[0]!.state).toBe("IN_PROGRESS");
+  });
+
+  it("offers the walkthrough only to new learners who chose for themselves", () => {
+    const fresh = enrollment({ chapterProgress: [], source: "SELF" });
+    expect(firstRunEligible(null, [])).toBe(true);
+    expect(firstRunEligible(null, [fresh])).toBe(true);
+    expect(firstRunEligible(new Date(), [])).toBe(false);
+    expect(firstRunEligible(null, [enrollment()])).toBe(false);
+    expect(firstRunEligible(null, [enrollment({ chapterProgress: [], source: "INVITE" })])).toBe(false);
+    expect(firstRunEligible(null, [enrollment({ chapterProgress: [], organizationId: "org-1" })])).toBe(false);
+  });
+
+  it("does not show the walkthrough when the caller gives no first-run date", () => {
+    expect(build({ enrollments: [] }).firstRun).toEqual({ show: false });
   });
 });

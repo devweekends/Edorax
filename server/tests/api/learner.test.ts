@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../../src/app.js";
 import { prisma } from "../../src/db/prisma.js";
+import { Prisma } from "../../src/generated/prisma/index.js";
+import { clearWeeklyGoal } from "../../src/services/learner/weekly-goal.js";
 import { completeChapter, createCourseFixture } from "../helpers/fixtures.js";
 
 const app = createApp();
@@ -41,8 +43,31 @@ describe("/api/v1/learner", () => {
     const model = res.body.data;
     expect(model.learner.name).toBe("Test Learner");
     expect(model.courses).toHaveLength(1);
-    expect(model.courses[0]).toMatchObject({ slug: fx.course.slug, chaptersTotal: 2, state: "IN_PROGRESS" });
+    // Enrolled but no chapter opened yet: ready to begin, not "in progress".
+    expect(model.courses[0]).toMatchObject({ slug: fx.course.slug, chaptersTotal: 2, state: "NOT_STARTED" });
     expect(model.habit).toMatchObject({ streakCount: 0, weeklyGoal: null });
+  });
+
+  it("offers the first-run walkthrough until it is finished or skipped", async () => {
+    const before = await request(app).get("/api/v1/learner/dashboard").set(auth());
+    expect(before.body.data.firstRun).toEqual({ show: true });
+
+    const bad = await request(app).put("/api/v1/learner/first-run").set(auth()).send({ goal: "JOB", domain: "TECH", level: "NEW", note: "typed text" });
+    expect(bad.status).toBe(400);
+
+    const saved = await request(app)
+      .put("/api/v1/learner/first-run")
+      .set(auth())
+      .send({ goal: "JOB", domain: "TECH", level: "NEW", dailyMinutes: 10 });
+    expect(saved.status).toBe(204);
+
+    const after = await request(app).get("/api/v1/learner/dashboard").set(auth());
+    expect(after.body.data.firstRun).toEqual({ show: false });
+    expect(after.body.data.habit.goal).toMatchObject({ period: "DAILY", kind: "MINUTES", target: 10 });
+
+    // Put the shared fixture learner back for the other tests.
+    await prisma.user.update({ where: { id: fx.learner.id }, data: { firstRun: Prisma.DbNull, firstRunAt: null } });
+    await clearWeeklyGoal(fx.learner.id);
   });
 
   it("reports progress per course and overall", async () => {

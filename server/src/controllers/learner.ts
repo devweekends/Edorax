@@ -9,6 +9,8 @@ import { loadMenteeDashboard } from "../services/learner/load-mentee-dashboard.j
 import { loadLearnerHabit } from "../services/progress/learner-habit.js";
 import { loadLearnerProgress } from "../services/learner/progress.js";
 import * as weeklyGoal from "../services/learner/weekly-goal.js";
+import { saveFirstRun } from "../services/learner/first-run.js";
+import type { FirstRunInput } from "../shared/api/learner.js";
 import { dismissStreakPopup, loadStreakPopup } from "../services/learner/streak-popup.js";
 import { loadProfile, updateProfile } from "../services/learner/profile.js";
 import { getPublicProfileSettings, loadOwnProfile, updatePublicProfileSettings } from "../services/profile/public-profile.js";
@@ -59,6 +61,11 @@ export async function progress(req: Request, res: Response) {
 }
 
 // PUT /api/v1/learner/weekly-goal
+export async function putFirstRun(req: Request, res: Response) {
+  await saveFirstRun(req.user!.id, req.body as FirstRunInput);
+  noContent(res);
+}
+
 export async function putWeeklyGoal(req: Request, res: Response) {
   await weeklyGoal.setWeeklyGoal(req.user!.id, req.body as WeeklyGoalInput);
   noContent(res);
