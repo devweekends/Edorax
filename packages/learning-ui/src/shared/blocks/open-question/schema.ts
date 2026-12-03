@@ -58,7 +58,13 @@ export type OpenQuestionConfig = z.infer<typeof OpenQuestionConfigSchema>;
 export type SanitizedOpenQuestionConfig = Omit<
   OpenQuestionConfig,
   "rubric" | "sampleAnswer" | "hints" | "personalizeInstructions"
->;
+> & {
+  /**
+   * Set when the course turned on AI feedback for a question that is not AI-graded on its own.
+   * The answer already counts once sent, so the reader tells the learner they can move on.
+   */
+  countsOnSubmit?: boolean;
+};
 
 /** True when this open question is graded instantly with the learner's OpenRouter key. */
 export function isLlmGradedOpenQuestion(config: unknown): boolean {

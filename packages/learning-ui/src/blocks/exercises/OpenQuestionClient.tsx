@@ -324,6 +324,11 @@ export function OpenQuestionClient({
                     Not quite{typeof llmResult.attempt === "number" ? ` (try ${llmResult.attempt})` : ""}
                   </p>
                 </div>
+                {config.countsOnSubmit ? (
+                  <p className="border-b border-destructive px-4 py-3 text-sm font-medium leading-relaxed text-foreground">
+                    This already counts as done, so you can go on to the next lesson now. The notes below are tips. Come back and improve your answer whenever you like.
+                  </p>
+                ) : null}
                 {llmResult.explanation ? (
                   <p className="whitespace-pre-wrap px-4 py-3 text-sm leading-relaxed text-foreground">
                     {llmResult.explanation}

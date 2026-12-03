@@ -134,9 +134,9 @@ function Report({ check, onSend, sending, decided }: { check: CapstoneCheckView;
           <>
             <Button type="button" variant="outline" size="sm" onClick={onSend} loading={sending} disabled={sending}>
               <Send />
-              Ask my mentor to look
+              Move on, and ask my mentor to check
             </Button>
-            <p className="text-xs text-muted-foreground">The AI checks your project. You can also ask a mentor for feedback.</p>
+            <p className="text-xs text-muted-foreground">The AI notes are tips. Send it to your mentor and you can go on to the next chapter now, then come back to these checks later.</p>
           </>
         )}
       </div>

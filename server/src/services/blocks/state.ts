@@ -6,6 +6,7 @@ import { loadCapstoneState } from "../capstone/service.js";
 import { CodeConfigSchema, type SanitizedCodeConfig } from "../../shared/blocks/code/schema.js";
 import { MustReadConfigSchema } from "../../shared/blocks/must-read/schema.js";
 import {
+  isLlmGradedOpenQuestion,
   shouldLlmGradeOpenQuestion,
   OpenQuestionConfigSchema,
   type OpenQuestionStoredPayload,
@@ -179,7 +180,9 @@ async function blockStateFor(
       return {
         type: "OPEN_QUESTION",
         // Course-level auto-grade must look like llm mode so the learner UI asks for an OpenRouter key.
-        config: llmMode ? { ...clientConfig, autoGrade: "llm" as const } : clientConfig,
+        config: llmMode
+          ? { ...clientConfig, autoGrade: "llm" as const, ...(isLlmGradedOpenQuestion(config) ? {} : { countsOnSubmit: true }) }
+          : clientConfig,
         group: getOpenQuestionGroupPosition(chapterBlocks, blockId),
         ...(aiStatus
           ? { ai: { configured: aiStatus.configured, hasKey: aiStatus.hasKey } }
