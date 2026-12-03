@@ -1,15 +1,15 @@
-import { CheckCircle2, KeyRound, Loader2, ShieldCheck, Trash2 } from "lucide-react";
+import { CheckCircle2, KeyRound, Loader2, RotateCw, ShieldCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { AiCredentialStatus } from "@/shared/api/ai";
+import type { AiCredentialStatus, AiModelOption } from "@/shared/api/ai";
 
 type Provider = AiCredentialStatus["provider"];
 
 // defaultModel mirrors the server defaults, shown before a key for that provider is saved.
 const PROVIDERS: Record<Provider, { name: string; short: string; placeholder: string; howTo: string; defaultModel: string }> = {
-  OPENROUTER: { name: "OpenRouter", short: "OpenRouter", placeholder: "sk-or-v1-...", howTo: "Create one at openrouter.ai/keys.", defaultModel: "google/gemini-2.5-flash" },
-  GEMINI: { name: "Google Gemini", short: "Gemini", placeholder: "AIza...", howTo: "Create one in Google AI Studio.", defaultModel: "gemini-2.5-flash" },
+  OPENROUTER: { name: "OpenRouter", short: "OpenRouter", placeholder: "sk-or-v1-...", howTo: "Create one at openrouter.ai/keys.", defaultModel: "google/gemini-3.5-flash-lite" },
+  GEMINI: { name: "Google Gemini", short: "Gemini", placeholder: "AIza... or AQ....", howTo: "Create one in Google AI Studio.", defaultModel: "gemini-3.5-flash-lite" },
   ANTHROPIC: { name: "Anthropic (Claude)", short: "Anthropic", placeholder: "sk-ant-...", howTo: "Create one at console.anthropic.com under API keys.", defaultModel: "claude-haiku-5-5" },
 };
 
@@ -24,6 +24,12 @@ export type AiKeySettingsViewProps = {
   keyDraft: string;
   modelDraft: string;
   providerDraft?: Provider;
+  models?: AiModelOption[];
+  modelsLoading?: boolean;
+  modelsSource?: "live" | "fallback";
+  customModelMode?: boolean;
+  onCustomModelModeChange?: (custom: boolean) => void;
+  onRefreshModels?: () => void;
   /** True while the learner is pasting a replacement for a saved key. */
   replacing: boolean;
   busy: AiKeyBusy;
@@ -38,6 +44,17 @@ export type AiKeySettingsViewProps = {
   onDelete: () => void;
   onReplace: (replacing: boolean) => void;
 };
+
+function groupModels(models: AiModelOption[]): Array<{ group: string; items: AiModelOption[] }> {
+  const buckets = new Map<string, AiModelOption[]>();
+  for (const model of models) {
+    const group = model.group?.trim() || "Models";
+    const list = buckets.get(group) ?? [];
+    list.push(model);
+    buckets.set(group, list);
+  }
+  return [...buckets.entries()].map(([group, items]) => ({ group, items }));
+}
 
 function Notes({ provider }: { provider: Provider }) {
   const name = PROVIDERS[provider].name;
@@ -65,6 +82,11 @@ export function AiKeySettingsView(props: AiKeySettingsViewProps) {
   const provider = props.providerDraft ?? status.provider;
   const providerName = PROVIDERS[provider].short;
   const defaultModel = provider === status.provider ? status.defaultModel : PROVIDERS[provider].defaultModel;
+  const models = props.models ?? [];
+  const hasCatalog = models.length > 0;
+  const isKnownModel = !props.modelDraft || models.some((item) => item.id === props.modelDraft);
+  const showCustomInput = !hasCatalog || Boolean(props.customModelMode) || !isKnownModel;
+  const groupedModels = hasCatalog ? groupModels(models) : [];
 
   return (
     <section id="ai-interviews" aria-labelledby="ai-interviews-title" className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4 sm:p-6">
@@ -134,20 +156,71 @@ export function AiKeySettingsView(props: AiKeySettingsViewProps) {
           ) : null}
 
           <div className="space-y-2">
-            <Label htmlFor="openrouter-model">Model</Label>
-            <Input
-              id="openrouter-model"
-              value={props.modelDraft}
-              onChange={(event) => props.onModelChange(event.target.value)}
-              placeholder={defaultModel}
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={120}
-              disabled={!idle}
-              className="h-10 text-base"
-            />
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor={hasCatalog ? "ai-model-select" : "openrouter-model"}>Model</Label>
+              {props.onRefreshModels ? (
+                <button
+                  type="button"
+                  onClick={props.onRefreshModels}
+                  disabled={!idle || Boolean(props.modelsLoading)}
+                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+                >
+                  <RotateCw className={props.modelsLoading ? "size-3 animate-spin" : "size-3"} aria-hidden />
+                  <span>{props.modelsLoading ? "Loading…" : "Refresh"}</span>
+                </button>
+              ) : null}
+            </div>
+            {hasCatalog ? (
+              <select
+                id="ai-model-select"
+                value={showCustomInput ? "__custom__" : props.modelDraft}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  if (next === "__custom__") {
+                    props.onCustomModelModeChange?.(true);
+                  } else {
+                    props.onCustomModelModeChange?.(false);
+                    props.onModelChange(next);
+                  }
+                }}
+                disabled={!idle}
+                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="">Default ({defaultModel})</option>
+                {groupedModels.map((bucket) => (
+                  <optgroup key={bucket.group} label={bucket.group}>
+                    {bucket.items.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                        {item.badge ? ` (${item.badge})` : ""} — {item.id}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value="__custom__">Custom model ID…</option>
+              </select>
+            ) : null}
+            {showCustomInput ? (
+              <Input
+                id="openrouter-model"
+                aria-label={hasCatalog ? "Custom model ID" : undefined}
+                value={props.modelDraft}
+                onChange={(event) => props.onModelChange(event.target.value)}
+                placeholder={defaultModel}
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={120}
+                disabled={!idle}
+                className="h-10 text-base"
+              />
+            ) : null}
             <p className="text-xs text-muted-foreground">
-              Leave empty to use {defaultModel}. Enter a model id supported by {providerName}.
+              Leave empty to use {defaultModel}.{" "}
+              {hasCatalog
+                ? props.modelsSource === "live"
+                  ? `Showing live ${providerName} models, or pick Custom model ID.`
+                  : `Showing curated ${providerName} models${provider !== "OPENROUTER" && !status.hasKey ? " (save your key and refresh to load your account's full list)" : ""}.`
+                : `Enter a model id supported by ${providerName}.`}
             </p>
           </div>
 

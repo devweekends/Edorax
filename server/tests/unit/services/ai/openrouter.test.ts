@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { AiError, checkAnthropicKey, checkOpenRouterKey, createChatCompletion, toAnthropicSchema } from "../../../../src/services/ai/openrouter.js";
+import {
+  AiError,
+  checkAnthropicKey,
+  checkGeminiKey,
+  checkOpenRouterKey,
+  createChatCompletion,
+  toAnthropicSchema,
+} from "../../../../src/services/ai/openrouter.js";
 
 const apiKey = "sk-or-v1-secret-value-for-tests-0000";
 
@@ -138,5 +145,74 @@ describe("Anthropic provider", () => {
     await expect(
       createChatCompletion({ provider: "ANTHROPIC", apiKey: anthropicKey, model: "claude-haiku-5-5", messages: [{ role: "user", content: "Hi" }], maxTokens: 50, fetchImpl })
     ).resolves.toBe("Why?");
+  });
+});
+
+describe("Gemini and OpenRouter thinking-model support", () => {
+  const geminiKey = "AIzaSy-secret-gemini-key-for-tests";
+
+  it("checks a Gemini key with x-goog-api-key header and maps 401 to AI_KEY_INVALID", async () => {
+    const okFetch = vi.fn(async () => json(200, { models: [] }));
+    await expect(checkGeminiKey(geminiKey, { fetchImpl: okFetch })).resolves.toBeUndefined();
+    const [url, init] = okFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1");
+    expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe(geminiKey);
+
+    const bad = await caught(checkGeminiKey(geminiKey, { fetchImpl: async () => json(401, {}) }));
+    expect(bad.code).toBe("AI_KEY_INVALID");
+  });
+
+  it("bumps max_tokens and sets reasoning_effort for gemini-3.5-flash-lite on GEMINI", async () => {
+    const fetchImpl = vi.fn(async () => reply('{"correct":true,"why":"Good.","guidance":"Nice."}'));
+    const out = await createChatCompletion({
+      provider: "GEMINI",
+      apiKey: geminiKey,
+      model: "gemini-3.5-flash-lite",
+      messages: [{ role: "user", content: "Grade this" }],
+      maxTokens: 400,
+      fetchImpl,
+    });
+    expect(out).toContain('"correct":true');
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(body.max_tokens).toBeGreaterThanOrEqual(2048);
+    expect(body.reasoning_effort).toBe("low");
+  });
+
+  it("bumps max_tokens, forwards reasoning.effort, and omits require_parameters on OPENROUTER", async () => {
+    const fetchImpl = vi.fn(async () => reply('{"correct":true,"why":"Good.","guidance":"Nice."}'));
+    await createChatCompletion({
+      provider: "OPENROUTER",
+      apiKey,
+      model: "google/gemini-3.5-flash-lite",
+      messages: [{ role: "user", content: "Grade this" }],
+      maxTokens: 400,
+      reasoningEffort: "low",
+      responseFormat: { type: "json_schema", json_schema: { name: "g", schema: { type: "object" } } },
+      fetchImpl,
+    });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(body.max_tokens).toBeGreaterThanOrEqual(2048);
+    expect(body.reasoning).toEqual({ effort: "low" });
+    expect(body.provider).toBeUndefined();
+  });
+
+  it("preserves caller max_tokens on plain-text OPENROUTER calls without responseFormat or reasoningEffort", async () => {
+    const fetchImpl = vi.fn(async () => reply("Why did you choose retries?"));
+    await createChatCompletion({
+      provider: "OPENROUTER",
+      apiKey,
+      model: "google/gemini-3.5-flash-lite",
+      messages: [{ role: "user", content: "I built a retry queue." }],
+      maxTokens: 250,
+      fetchImpl,
+    });
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(body.max_tokens).toBe(250);
+    expect(body.reasoning).toBeUndefined();
   });
 });

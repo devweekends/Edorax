@@ -99,6 +99,7 @@ async function gradeLlmOpenQuestion(input: {
       userId: input.userId,
       config: input.config,
       answer: input.payload.text,
+      url: input.payload.url,
       attempt: input.attempt,
     });
     const storedPayload: OpenQuestionStoredPayload = {
@@ -120,7 +121,7 @@ async function gradeLlmOpenQuestion(input: {
     if (error instanceof AiError && error.code === "AI_KEY_REQUIRED") {
       throw new AiError(
         "AI_KEY_REQUIRED",
-        "Add your OpenRouter key in settings to get instant feedback on this short answer."
+        "Add your AI provider key in settings to get instant feedback on this short answer."
       );
     }
     throw error;

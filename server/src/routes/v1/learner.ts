@@ -6,7 +6,7 @@ import { authenticate } from "../../middlewares/authenticate.js";
 import { userRateLimit } from "../../middlewares/rate-limit.js";
 import { requireVerified } from "../../middlewares/require-verified.js";
 import { validate, validateBody, validateParams, validateQuery } from "../../middlewares/validate.js";
-import { aiCredentialModelBody, aiCredentialSaveBody } from "../../validations/ai.js";
+import { aiCredentialModelBody, aiCredentialModelsQuery, aiCredentialSaveBody } from "../../validations/ai.js";
 import {
   gamificationPreferencesBody,
   instructorAccessRequestBody,
@@ -63,7 +63,14 @@ const aiKeyCheckLimit = userRateLimit({
   windowMs: 10 * 60_000,
   message: "Too many key checks. Wait a few minutes and try again.",
 });
+const aiModelListLimit = userRateLimit({
+  scope: "ai-model-list",
+  max: 30,
+  windowMs: 5 * 60_000,
+  message: "Too many model list requests. Wait a moment and try again.",
+});
 router.get("/ai-credential", aiCredential.status);
+router.get("/ai-credential/models", aiModelListLimit, validateQuery(aiCredentialModelsQuery), aiCredential.models);
 router.put("/ai-credential", aiKeyCheckLimit, validateBody(aiCredentialSaveBody), aiCredential.save);
 router.patch("/ai-credential", validateBody(aiCredentialModelBody), aiCredential.updateModel);
 router.post("/ai-credential/test", aiKeyCheckLimit, aiCredential.test);

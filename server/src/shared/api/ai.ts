@@ -20,6 +20,19 @@ export type AiCredentialStatus = {
 export type AiCredentialSaveInput = { provider: "OPENROUTER" | "GEMINI" | "ANTHROPIC"; apiKey: string; model?: string | null };
 export type AiCredentialModelInput = { model: string | null };
 
+export type AiModelOption = {
+  id: string;
+  label: string;
+  badge?: string | null;
+  group?: string | null;
+};
+
+export type AiModelCatalog = {
+  provider: AiCredentialStatus["provider"];
+  source: "live" | "fallback";
+  models: AiModelOption[];
+};
+
 export const AI_MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{1,119}$/;
 
 // ---- AI interview sessions ---------------------------------------------------

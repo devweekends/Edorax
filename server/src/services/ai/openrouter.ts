@@ -11,8 +11,8 @@ import { AppError } from "../../utils/errors.js";
 
 export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 export const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
-export const DEFAULT_INTERVIEW_MODEL = "google/gemini-2.5-flash";
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_INTERVIEW_MODEL = "google/gemini-3.5-flash-lite";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
 export type AiProviderName = "OPENROUTER" | "GEMINI" | "ANTHROPIC";
 
@@ -42,7 +42,7 @@ const AI_ERRORS: Record<AiErrorCode, { status: number; message: string }> = {
   AI_PROVIDER_TIMEOUT: { status: 504, message: "Your AI provider took too long to answer. Please try again." },
   AI_PROVIDER_ERROR: { status: 502, message: "Your AI provider could not answer right now. Please try again in a moment." },
   AI_MODEL_UNAVAILABLE: { status: 422, message: "Your AI provider could not use the chosen model. Check the model id in settings." },
-  AI_BAD_OUTPUT: { status: 502, message: "The interviewer sent a reply we could not use. Please try again." },
+  AI_BAD_OUTPUT: { status: 502, message: "The AI provider sent a reply we could not use. Please try again." },
 };
 
 export class AiError extends AppError {
@@ -62,6 +62,7 @@ export type ChatRequest = {
   messages: ChatMessage[];
   maxTokens: number;
   temperature?: number;
+  reasoningEffort?: "none" | "low" | "medium" | "high";
   responseFormat?: { type: "json_schema"; json_schema: unknown };
   timeoutMs?: number;
   fetchImpl?: FetchImpl;
@@ -191,20 +192,36 @@ export async function checkAnthropicKey(apiKey: string, options: { fetchImpl?: F
   }
 }
 
+function isThinkingModel(model: string): boolean {
+  return /gemini-(?:2\.5|3|4|omni)/i.test(model);
+}
+
 /** One chat completion. Timeouts and 5xx answers are retried once; key, credit and rate errors are not. */
 export async function createChatCompletion(request: ChatRequest): Promise<string> {
   const fetchImpl = request.fetchImpl ?? fetch;
   const provider = request.provider ?? "OPENROUTER";
   if (provider === "ANTHROPIC") return withRetry(() => anthropicCompletion(request));
-  const body = JSON.stringify({
+  const needsThinkingHeadroom =
+    isThinkingModel(request.model) &&
+    (provider === "GEMINI" ||
+      Boolean(request.responseFormat) ||
+      (Boolean(request.reasoningEffort) && request.reasoningEffort !== "none"));
+  const maxTokens = needsThinkingHeadroom ? Math.max(request.maxTokens, 2048) : request.maxTokens;
+  const payload: Record<string, unknown> = {
     model: request.model,
     messages: request.messages,
-    max_tokens: request.maxTokens,
+    max_tokens: maxTokens,
     temperature: request.temperature ?? 0.4,
-    ...(request.responseFormat
-      ? { response_format: request.responseFormat, ...(provider === "OPENROUTER" ? { provider: { require_parameters: true } } : {}) }
-      : {}),
-  });
+  };
+  if (request.responseFormat) {
+    payload.response_format = request.responseFormat;
+  }
+  if (provider === "GEMINI" && (request.reasoningEffort || isThinkingModel(request.model))) {
+    payload.reasoning_effort = request.reasoningEffort ?? "low";
+  } else if (provider === "OPENROUTER" && request.reasoningEffort) {
+    payload.reasoning = { effort: request.reasoningEffort };
+  }
+  const body = JSON.stringify(payload);
 
   return withRetry(async () => {
     const response = await send(

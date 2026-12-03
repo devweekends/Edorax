@@ -1,8 +1,9 @@
-import type { AiCredentialStatus } from "../../shared/api/ai.js";
+import type { AiCredentialStatus, AiModelCatalog } from "../../shared/api/ai.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { NotFoundError } from "../../utils/errors.js";
 import { decryptSecret, encryptSecret, parseEncryptionKey } from "./credential-crypto.js";
+import { listProviderModels } from "./models.js";
 import { AiError, checkAnthropicKey, checkGeminiKey, checkOpenRouterKey, defaultInterviewModel, type AiProviderName } from "./openrouter.js";
 
 // One AI provider key per learner (OpenRouter, Gemini or Anthropic), stored as
@@ -103,4 +104,26 @@ export async function testAiCredential(userId: string, deps: Deps = {}): Promise
   const { provider, apiKey } = await loadAiKeyForUse(userId, deps);
   await checkKey(provider, apiKey, deps);
   return getAiCredentialStatus(userId, deps);
+}
+
+/** List selectable models for the requested or currently saved provider without exposing or touching key timestamps. */
+export async function listAiModelsForUser(
+  userId: string,
+  requestedProvider?: AiProviderName,
+  deps: Deps = {}
+): Promise<AiModelCatalog> {
+  const row = await prisma.aiCredential.findUnique({ where: { userId } });
+  const provider = requestedProvider ?? row?.provider ?? "OPENROUTER";
+  let apiKey: string | undefined;
+  if (provider !== "OPENROUTER" && row && row.provider === provider) {
+    const encryptionKey = serverKey(deps);
+    if (encryptionKey) {
+      try {
+        apiKey = decryptSecret(row, encryptionKey, userId);
+      } catch {
+        apiKey = undefined;
+      }
+    }
+  }
+  return listProviderModels(provider, { apiKey, fetchImpl: deps.fetchImpl });
 }

@@ -7,7 +7,7 @@ import { AiError, createChatCompletion, type AiProviderName } from "../../ai/ope
 // OpenRouter or Anthropic key. The prompt treats course and learner text as
 // untrusted evidence; the mentor always edits and submits the final review.
 
-const DEFAULT_MODEL = "google/gemini-2.5-flash";
+const DEFAULT_MODEL = "google/gemini-3.5-flash-lite";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 export const AiReviewDraftSchema = z.object({

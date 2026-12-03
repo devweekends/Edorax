@@ -7,7 +7,7 @@ const model = z
   .string()
   .trim()
   .max(120, "Model ids are at most 120 characters.")
-  .refine((value) => value === "" || AI_MODEL_ID_PATTERN.test(value), "Use a model id like google/gemini-2.5-flash.")
+  .refine((value) => value === "" || AI_MODEL_ID_PATTERN.test(value), "Use a model id like google/gemini-3.5-flash-lite.")
   .transform((value) => (value === "" ? null : value));
 
 export const aiCredentialSaveBody = z.object({
@@ -22,6 +22,10 @@ export const aiCredentialSaveBody = z.object({
 });
 
 export const aiCredentialModelBody = z.object({ model: model.nullable() });
+
+export const aiCredentialModelsQuery = z.object({
+  provider: z.enum(["OPENROUTER", "GEMINI", "ANTHROPIC"]).optional(),
+});
 
 // ---- AI interview ------------------------------------------------------------------
 

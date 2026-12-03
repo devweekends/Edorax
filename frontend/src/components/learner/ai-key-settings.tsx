@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { friendlyError } from "@buildment/learning-ui/blocks/ai-interview/interview-model";
-import type { AiCredentialStatus } from "@/shared/api/ai";
+import type { AiCredentialStatus, AiModelCatalog, AiModelOption } from "@/shared/api/ai";
 import { AiKeySettingsView, type AiKeyBusy } from "./ai-key-settings-view";
 
 const PATH = "/api/v1/learner/ai-credential";
@@ -18,6 +18,36 @@ export function AiKeySettings({ initial }: { initial: AiCredentialStatus }) {
   const [busy, setBusy] = useState<AiKeyBusy>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [models, setModels] = useState<AiModelOption[]>([]);
+  const [modelsSource, setModelsSource] = useState<"live" | "fallback">("fallback");
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [customModelMode, setCustomModelMode] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const activeProvider = !status.hasKey || replacing ? providerDraft : status.provider;
+  const catalogKey = `${activeProvider}:${status.hasKey ? status.lastFour ?? "" : "none"}:${refreshTick}`;
+  const modelsLoading = status.configured && loadedKey !== catalogKey;
+
+  useEffect(() => {
+    if (!status.configured) return;
+    let cancelled = false;
+    apiFetch<AiModelCatalog>(`${PATH}/models?provider=${encodeURIComponent(activeProvider)}`)
+      .then((catalog) => {
+        if (cancelled) return;
+        setModels(catalog.models);
+        setModelsSource(catalog.source);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setModels([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedKey(catalogKey);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [status.configured, activeProvider, catalogKey]);
 
   async function run(kind: Exclude<AiKeyBusy, null>, work: () => Promise<string>) {
     setBusy(kind);
@@ -75,13 +105,23 @@ export function AiKeySettings({ initial }: { initial: AiCredentialStatus }) {
       keyDraft={keyDraft}
       modelDraft={modelDraft}
       providerDraft={providerDraft}
+      models={models}
+      modelsLoading={modelsLoading}
+      modelsSource={modelsSource}
+      customModelMode={customModelMode}
+      onCustomModelModeChange={setCustomModelMode}
+      onRefreshModels={() => setRefreshTick((tick) => tick + 1)}
       replacing={replacing}
       busy={busy}
       message={message}
       error={error}
       onKeyChange={setKeyDraft}
       onModelChange={setModelDraft}
-      onProviderChange={setProviderDraft}
+      onProviderChange={(next) => {
+        setProviderDraft(next);
+        setModelDraft("");
+        setCustomModelMode(false);
+      }}
       onSave={save}
       onTest={test}
       onSaveModel={saveModel}

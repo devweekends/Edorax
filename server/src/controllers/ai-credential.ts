@@ -3,16 +3,23 @@ import { noContent, ok } from "../utils/responses.js";
 import {
   deleteAiCredential,
   getAiCredentialStatus,
+  listAiModelsForUser,
   saveAiCredential,
   testAiCredential,
   updateAiCredentialModel,
 } from "../services/ai/credentials.js";
 
-// The learner's own OpenRouter key. Responses carry status only, never the key.
+// The learner's own AI provider key. Responses carry status or model catalogs only, never the key.
 
 // GET /api/v1/learner/ai-credential
 export async function status(req: Request, res: Response) {
   ok(res, await getAiCredentialStatus(req.user!.id));
+}
+
+// GET /api/v1/learner/ai-credential/models
+export async function models(req: Request, res: Response) {
+  const provider = (req.query as { provider?: "OPENROUTER" | "GEMINI" | "ANTHROPIC" }).provider;
+  ok(res, await listAiModelsForUser(req.user!.id, provider));
 }
 
 // PUT /api/v1/learner/ai-credential

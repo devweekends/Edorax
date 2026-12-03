@@ -10,7 +10,7 @@ const base: AiCredentialStatus = {
   provider: "OPENROUTER",
   lastFour: null,
   model: null,
-  defaultModel: "google/gemini-2.5-flash",
+  defaultModel: "google/gemini-3.5-flash-lite",
   updatedAt: null,
   lastUsedAt: null,
 };
@@ -62,7 +62,7 @@ describe("AI key settings", () => {
     const html = render();
     expect(html).toMatch(/<input[^>]*id="openrouter-key"[^>]*type="password"|<input[^>]*type="password"[^>]*id="openrouter-key"/);
     expect(html).toMatch(/autocomplete="off"/i);
-    expect(html).toContain('placeholder="google/gemini-2.5-flash"');
+    expect(html).toContain('placeholder="google/gemini-3.5-flash-lite"');
     expect(html).toContain("Save and test key");
     expect(html).not.toContain("Delete key");
   });
@@ -108,12 +108,43 @@ describe("AI key settings", () => {
   });
 });
 
-describe("AI key settings with Anthropic", () => {
+describe("AI key settings with Gemini and Anthropic", () => {
+  it("offers Gemini with AIza or AQ placeholder and its default model", () => {
+    const html = render({}, { providerDraft: "GEMINI" });
+    expect(html).toContain('<option value="GEMINI" selected="">Google Gemini</option>');
+    expect(html).toContain('placeholder="AIza... or AQ...."');
+    expect(html).toContain("Leave empty to use gemini-3.5-flash-lite");
+  });
+
   it("offers Anthropic (Claude) and shows its key format and default model", () => {
     const html = render({}, { providerDraft: "ANTHROPIC" });
     expect(html).toContain('<option value="ANTHROPIC" selected="">Anthropic (Claude)</option>');
     expect(html).toContain('placeholder="sk-ant-..."');
     expect(html).toContain("console.anthropic.com");
     expect(html).toContain("Leave empty to use claude-haiku-5-5");
+  });
+});
+
+describe("dynamic model dropdown", () => {
+  const sampleModels = [
+    { id: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", badge: "Fast", group: "Recommended" },
+    { id: "meta-llama/llama-3.3-70b:free", label: "Llama 3.3 70B", badge: "Free", group: "Free" },
+  ];
+
+  it("renders grouped options and hides custom input for known models", () => {
+    const html = render({}, { models: sampleModels, modelsSource: "live", modelDraft: "google/gemini-3.5-flash-lite" });
+    expect(html).toContain('id="ai-model-select"');
+    expect(html).toContain('<optgroup label="Recommended">');
+    expect(html).toContain('<optgroup label="Free">');
+    expect(html).toContain('value="google/gemini-3.5-flash-lite" selected=""');
+    expect(html).toContain('value="__custom__"');
+    expect(html).not.toContain('id="openrouter-model"');
+  });
+
+  it("reveals the custom model text input for unknown or custom model ids", () => {
+    const html = render({}, { models: sampleModels, modelDraft: "mistralai/custom-model" });
+    expect(html).toContain('id="ai-model-select"');
+    expect(html).toContain('id="openrouter-model"');
+    expect(html).toContain('value="mistralai/custom-model"');
   });
 });
