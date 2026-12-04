@@ -7,7 +7,6 @@ import { extractLearningLogQuestions } from "../progress/reflection.js";
 export type NotebookItemKind =
   | "code"
   | "open_question"
-  | "predict"
   | "ai_interview"
   | "capstone"
   | "heading_note"
@@ -43,10 +42,10 @@ export type NotebookSolvedItem = {
   updatedAt: string;
 };
 
-// Strictly excludes QUIZ and TEST blocks so learner notes focus on exercises, written work,
-// notes, and labs rather than multiple-choice quiz drills.
-const INCLUDED_BLOCK_TYPES = ["CODE", "OPEN_QUESTION", "PREDICT", "AI_INTERVIEW", "CAPSTONE_CHECK"] as const;
-const STRICT_PASSED_TYPES = new Set<string>(["CODE", "PREDICT"]);
+// Strictly excludes QUIZ, TEST, and PREDICT blocks so learner notes focus on exercises,
+// written work, notes, and labs rather than quick prediction or multiple-choice quiz drills.
+const INCLUDED_BLOCK_TYPES = ["CODE", "OPEN_QUESTION", "AI_INTERVIEW", "CAPSTONE_CHECK"] as const;
+const STRICT_PASSED_TYPES = new Set<string>(["CODE"]);
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -94,8 +93,8 @@ function formatAiInterviewFeedback(payload: Record<string, unknown>): string | n
 
 /**
  * Returns a learner's solved code exercises, written answers, reflections, margin notes, and
- * shell labs in newest-first order. Excludes QUIZ and TEST blocks and never exposes server-only
- * block secrets (rubrics, sample answers, solutions, or test code).
+ * shell labs in newest-first order. Excludes QUIZ, TEST, and PREDICT blocks and never exposes
+ * server-only block secrets (rubrics, sample answers, solutions, or test code).
  */
 export async function listLearnerNotebookSolvedWork(userId: string): Promise<NotebookSolvedItem[]> {
   const [responses, headingNotes, progressLogs, shellLabRows] = await Promise.all([
@@ -268,26 +267,6 @@ export async function listLearnerNotebookSolvedWork(userId: string): Promise<Not
                 : "Reviewed",
           statusTone: approved ? "ok" : pending ? "pending" : "neutral",
           feedback,
-        });
-        break;
-      }
-      case "PREDICT": {
-        const selectedId = asString(payload.selected);
-        const options = Array.isArray(config.options) ? config.options : [];
-        const matched = options.map(asRecord).find((opt) => opt.id === selectedId);
-        const answerLabel = asString(matched?.label) ?? selectedId ?? "";
-        if (!answerLabel) break;
-        items.push({
-          ...base,
-          id: `resp:${row.id}`,
-          kind: "predict",
-          title: "Prediction",
-          prompt: asString(config.prompt),
-          answer: answerLabel,
-          url: null,
-          statusLabel: "Correct",
-          statusTone: "ok",
-          feedback: asString(config.explanation),
         });
         break;
       }

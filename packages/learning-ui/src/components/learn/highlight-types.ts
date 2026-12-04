@@ -82,7 +82,6 @@ export type HighlightNotify = (message: string, tone: "error" | "success") => vo
 export type NotebookItemKind =
   | "code"
   | "open_question"
-  | "predict"
   | "ai_interview"
   | "capstone"
   | "heading_note"

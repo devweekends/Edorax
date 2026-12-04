@@ -58,7 +58,7 @@ const TABS: { id: NotebookFilterTab; label: string }[] = [
   { id: "labs", label: "Labs" },
 ];
 
-const WRITTEN_KINDS = new Set<NotebookItemKind>(["open_question", "predict", "ai_interview", "capstone"]);
+const WRITTEN_KINDS = new Set<NotebookItemKind>(["open_question", "ai_interview", "capstone"]);
 const NOTE_KINDS = new Set<NotebookItemKind>(["heading_note", "learning_log"]);
 
 function tabForKind(kind: NotebookItemKind): NotebookFilterTab {
@@ -357,10 +357,9 @@ const TYPE_RANK: Record<"highlight" | NotebookItemKind, number> = {
   learning_log: 2,
   code: 3,
   open_question: 4,
-  predict: 5,
-  ai_interview: 6,
-  capstone: 7,
-  shell_lab: 8,
+  ai_interview: 5,
+  capstone: 6,
+  shell_lab: 7,
 };
 
 function rowMeta(row: TimelineRow) {

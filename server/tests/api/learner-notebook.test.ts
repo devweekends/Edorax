@@ -268,7 +268,7 @@ afterAll(async () => {
 });
 
 describe("GET /api/v1/learner/notebook", () => {
-  it("returns solved exercises, written answers, notes, and shell labs while excluding quizzes/tests and secrets", async () => {
+  it("returns solved exercises, written answers, notes, and shell labs while excluding predictions, quizzes/tests, and secrets", async () => {
     const res = await request(app)
       .get("/api/v1/learner/notebook")
       .set("Authorization", `Bearer ${fx.learnerToken}`);
@@ -276,10 +276,13 @@ describe("GET /api/v1/learner/notebook", () => {
     const items = res.body.data as Array<Record<string, unknown>>;
     const rawJson = JSON.stringify(items);
 
-    // Strictly excludes QUIZ, TEST, and failed-only CODE attempts
+    // Strictly excludes PREDICT, QUIZ, TEST, and failed-only CODE attempts
     expect(rawJson).not.toContain("bad code");
     expect(rawJson).not.toContain("Should stay excluded");
     expect(rawJson).not.toContain("2 + 2?");
+    expect(rawJson).not.toContain("Cache hit");
+    expect(rawJson).not.toContain("Warm entries stay cached.");
+    expect(items.find((i) => i.kind === "predict")).toBeUndefined();
 
     // Never leaks server-only block secrets
     expect(rawJson).not.toContain("SECRET RUBRIC");
@@ -305,15 +308,6 @@ describe("GET /api/v1/learner/notebook", () => {
       blockOrder: 12,
     });
     expect(typeof openItem?.chapterOrder).toBe("number");
-
-    const predictItem = items.find((i) => i.kind === "predict");
-    expect(predictItem).toMatchObject({
-      kind: "predict",
-      answer: "Cache hit",
-      statusLabel: "Correct",
-      feedback: "Warm entries stay cached.",
-      blockOrder: 13,
-    });
 
     const headingNoteItem = items.find((i) => i.kind === "heading_note" && i.answer === "Always verify indexes with EXPLAIN.");
     expect(headingNoteItem).toBeDefined();
