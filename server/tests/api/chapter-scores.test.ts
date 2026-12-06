@@ -69,6 +69,11 @@ describe("the course score comment rule", () => {
   });
 });
 
+const DAY = 24 * 60 * 60 * 1000;
+/** Make every score of the learner in this course this old, so the quiet period can be tested. */
+const ageScores = (ms: number) =>
+  prisma.chapterScore.updateMany({ where: { userId: fx.learner.id, courseId: fx.course.id }, data: { updatedAt: new Date(Date.now() - ms) } });
+
 describe("the chapter pair gate", () => {
   it("keeps chapters 3 and 4 open, then asks before chapter 5", async () => {
     expect((await read("chapter-c")).body.data.scoreGate ?? null).toBeNull();
@@ -76,6 +81,8 @@ describe("the chapter pair gate", () => {
     expect((await read("chapter-d")).body.data.scoreGate ?? null).toBeNull();
     await completeChapter(fx.enrollment.id, ids["chapter-d"]!);
     await prisma.enrollment.update({ where: { id: fx.enrollment.id }, data: { chaptersCompleted: 4, percentComplete: 80 } });
+    // Scores from earlier tests are old enough that the quick score is due again.
+    await ageScores(2 * DAY);
 
     const fifth = await read("chapter-e");
     expect(fifth.status).toBe(200);
@@ -89,6 +96,15 @@ describe("the chapter pair gate", () => {
     });
     // Finished chapters stay open.
     for (const slug of ["chapter-c", "chapter-d"]) expect((await read(slug)).body.data.content).not.toBeNull();
+  });
+
+  it("does not ask again for a day after the learner scored a chapter of the course", async () => {
+    await ageScores(60 * 60 * 1000);
+    const fifth = await read("chapter-e");
+    expect(fifth.status).toBe(200);
+    expect(fifth.body.data.scoreGate ?? null).toBeNull();
+    await ageScores(2 * DAY);
+    expect((await read("chapter-e")).body.data.scoreGate).toMatchObject({ kind: "CHAPTERS" });
   });
 
   it("refuses scores for a chapter that is not finished or not in the course", async () => {
