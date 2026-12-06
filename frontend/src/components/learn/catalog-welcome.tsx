@@ -2,10 +2,11 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Clock3, FolderGit2, Sparkles } from "lucide-react";
 import type { CatalogCourseSummary } from "@/shared/api/catalog";
 import { formatPriceCents } from "@/lib/format-price";
-import { startHref } from "@/lib/first-run";
 import { CourseCover } from "@/components/learn/course-cover";
 import { Dot } from "@/components/brand/dot";
 import { buttonVariants } from "@/components/ui/button";
+import { PendingSubmitButton } from "@/components/ui/pending-submit-button";
+import { selfEnrollInCourseAction } from "@/server/actions/enroll";
 import { cn } from "@/lib/utils";
 
 /**
@@ -145,13 +146,29 @@ export function CatalogWelcome({
             </div>
 
             <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border/80 pt-5">
-              <Link
-                href={startHref(main)}
-                className={cn(buttonVariants({ size: "lg" }), "min-h-11 px-6 font-semibold")}
-              >
-                {free ? "Start lesson 1" : "See the course"}
-                <ArrowRight className="size-4" aria-hidden />
-              </Link>
+              {free ? (
+                <form action={selfEnrollInCourseAction}>
+                  <input type="hidden" name="courseId" value={main.id} />
+                  <input type="hidden" name="courseSlug" value={main.slug} />
+                  <input type="hidden" name="returnTo" value={`/courses/${main.slug}?start=1`} />
+                  <PendingSubmitButton
+                    size="lg"
+                    pendingLabel="Starting…"
+                    className="min-h-11 px-6 font-semibold"
+                  >
+                    Start lesson 1
+                    <ArrowRight className="size-4" aria-hidden />
+                  </PendingSubmitButton>
+                </form>
+              ) : (
+                <Link
+                  href={`/catalog/${main.slug}`}
+                  className={cn(buttonVariants({ size: "lg" }), "min-h-11 px-6 font-semibold")}
+                >
+                  See the course
+                  <ArrowRight className="size-4" aria-hidden />
+                </Link>
+              )}
               <Link
                 href={`/catalog/${main.slug}`}
                 className={cn(buttonVariants({ variant: "outline", size: "lg" }), "min-h-11 px-5")}
