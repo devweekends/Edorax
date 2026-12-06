@@ -338,6 +338,7 @@
     "./lib/integrity/camera-session": "./src/lib/integrity/camera-session.ts",
     "./lib/integrity/signals": "./src/lib/integrity/signals.ts",
     "./lib/integrity/use-quiz-integrity": "./src/lib/integrity/use-quiz-integrity.ts",
+    "./lib/learning-log-merge": "./src/lib/learning-log-merge.ts",
     "./lib/mermaid-dark-patch": "./src/lib/mermaid-dark-patch.ts",
     "./lib/parse-prose-markdown": "./src/lib/parse-prose-markdown.tsx",
     "./lib/use-speech-input": "./src/lib/use-speech-input.ts",
