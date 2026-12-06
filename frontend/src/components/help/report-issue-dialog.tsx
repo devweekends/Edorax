@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { CheckCircle2, Flag, X } from "lucide-react";
 import { reportLessonIssue } from "@/server/actions/lesson-report";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,12 @@ export function ReportIssueDialog({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const screenshots = useScreenshots();
+  const pathname = usePathname();
+
+  // The dialog is a native modal that outlives client-side navigation, so close it when the page changes.
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -71,8 +78,8 @@ export function ReportIssueDialog({
   }
 
   async function submit() {
-    if (body.trim().length < 10) {
-      setError("Please add a bit more detail (at least 10 characters).");
+    if (body.trim().length < 10 && screenshots.shots.length === 0) {
+      setError("Please add a bit more detail (at least 10 characters), or attach a screenshot.");
       return;
     }
     if (screenshots.busy) {
@@ -196,7 +203,7 @@ export function ReportIssueDialog({
               )}
 
               <label className="block text-sm">
-                <span className="mb-1 block text-xs font-medium text-foreground/85">What should be fixed?</span>
+                <span className="mb-1 block text-xs font-medium text-foreground/85">What should be fixed? <span className="font-normal text-muted-foreground">(optional with a screenshot)</span></span>
                 <textarea
                   value={body}
                   onChange={(event) => setBody(event.target.value)}

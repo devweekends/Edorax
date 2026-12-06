@@ -37,6 +37,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * Everything the chapter reader shows for the signed-in learner. Opening an
  * unlocked chapter also starts it and marks pending review feedback as seen.
  */
+/** After a chapter score, the quick two-chapter score is not asked again for this long. */
+const PAIR_SCORE_QUIET_MS = 24 * 60 * 60 * 1000;
+
 export async function loadChapterReader(courseSlug: string, chapterSlug: string, user: SessionUser, retry = 0, forDownload = false): Promise<ChapterReaderView> {
   const course = await prisma.course.findUnique({
     where: { slug: courseSlug },
@@ -253,13 +256,20 @@ export async function loadChapterReader(courseSlug: string, chapterSlug: string,
       hasScore: false,
     };
     if (anchor && before && chapterScoreRequired(pairInput)) {
-      const hasPairScore = Boolean(
-        await prisma.chapterScore.findUnique({
+      // A learner who has already scored a chapter of this course in the last day is not asked again
+      // yet, so a long session is not interrupted every two chapters.
+      const quietSince = new Date(Date.now() - PAIR_SCORE_QUIET_MS);
+      const [pairScore, recentScore] = await Promise.all([
+        prisma.chapterScore.findUnique({
           where: { userId_chapterId: { userId: user.id, chapterId: anchor.id } },
           select: { id: true },
         }),
-      );
-      if (!hasPairScore) {
+        prisma.chapterScore.findFirst({
+          where: { userId: user.id, courseId: course.id, updatedAt: { gte: quietSince } },
+          select: { id: true },
+        }),
+      ]);
+      if (!pairScore && !recentScore) {
         return {
           ...base,
           locked: false,

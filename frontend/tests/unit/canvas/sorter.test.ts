@@ -15,6 +15,7 @@ import {
   TRAY_H,
   trayHeight,
   trayLines,
+  wrapCardText,
   wrapWords,
   type SortBucket,
   type SortCard,
@@ -76,6 +77,16 @@ describe("sorter model", () => {
     expect(wrapWords("a bb ccc dddd", 6)).toEqual(["a bb", "ccc", "dddd"]);
     expect(wrapWords("supercalifragilistic x", 5)).toEqual(["supercalifragilistic", "x"]);
     expect(wrapWords("", 10)).toEqual([]);
+  });
+
+  it("breaks a word that is longer than the card, such as an ARN, so it cannot run past the edge", () => {
+    const text = "assumed-role/daftar-deploy/omar in arn:aws:sts::123456789012:assumed-role/daftar-deploy/omar";
+    const lines = wrapCardText(text, 40);
+    expect(lines.every((l) => l.length <= 40)).toBe(true);
+    expect(lines.join("")).toContain("arn:aws:sts::123456789012:");
+    expect(lines.length).toBeLessThanOrEqual(3);
+    expect(wrapCardText("a bb ccc dddd", 6)).toEqual(wrapWords("a bb ccc dddd", 6));
+    expect(wrapCardText("x".repeat(25), 10)).toEqual(["x".repeat(10), "x".repeat(10), "x".repeat(5)]);
   });
 });
 

@@ -15,6 +15,7 @@ import {
   startSort,
   trayHeight,
   trayLines,
+  wrapCardText,
   wrapWords,
   type SortBucket,
   type SortCard,
@@ -163,7 +164,7 @@ export function Sorter({ title, limits, buckets, cards, deckLabel, prompt, hint,
   const enter = feedback?.kind === "right" ? clamp01(p * 1.4) : 1;
 
   const cardFace = (c: SortCard | null, tone: Tone | null) => {
-    const lines = c ? wrapWords(c.text, TEXT_CHARS) : wrapWords(endNote, TEXT_CHARS + 6);
+    const lines = c ? wrapCardText(c.text, TEXT_CHARS) : wrapWords(endNote, TEXT_CHARS + 6);
     const top = CARD_CY + 10 - ((lines.length - 1) * LINE_H) / 2;
     return (
       <g>

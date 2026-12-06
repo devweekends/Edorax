@@ -119,6 +119,48 @@ export function wrapWords(text: string, max: number): string[] {
   return lines;
 }
 
+/**
+ * Like `wrapWords`, but a word longer than `max` (an ARN, a file path) is broken after ":", "/" or "-"
+ * and then cut, so it can never run past the card. Words that fit are wrapped exactly as before.
+ */
+export function wrapCardText(text: string, max: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (word.length > max) {
+      if (line) lines.push(line);
+      const pieces = splitLongWord(word, max);
+      line = pieces.pop() ?? "";
+      lines.push(...pieces);
+    } else if (!line) line = word;
+    else if (line.length + 1 + word.length <= max) line += ` ${word}`;
+    else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function splitLongWord(word: string, max: number): string[] {
+  const out: string[] = [];
+  let current = "";
+  for (let segment of word.split(/(?<=[:/-])/)) {
+    if (current && current.length + segment.length > max) {
+      out.push(current);
+      current = "";
+    }
+    while (segment.length > max) {
+      out.push(segment.slice(0, max));
+      segment = segment.slice(max);
+    }
+    current += segment;
+  }
+  if (current) out.push(current);
+  return out;
+}
+
 /** Rough advance per character of a tray's name (13.5px bold) and gloss (11.5px medium) on one line. */
 const LABEL_CHAR_W = 7.9;
 const SUB_CHAR_W = 6.2;

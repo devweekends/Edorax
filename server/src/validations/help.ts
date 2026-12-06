@@ -37,15 +37,21 @@ export const lessonReportCategory = z.enum([
   "OTHER",
 ]);
 
-export const lessonReportBody = z.object({
-  courseId: id,
-  chapterId: id,
-  category: lessonReportCategory,
-  body: messageBody,
-  /** The exact block the learner is reporting, when the UI knows it. */
-  blockId: id.optional(),
-  /** The passage the learner selected, so the instructor can find it. */
-  quote: z.string().trim().max(500).optional(),
-  attachmentIds,
-});
+export const lessonReportBody = z
+  .object({
+    courseId: id,
+    chapterId: id,
+    category: lessonReportCategory,
+    /** Optional when a screenshot is attached: the screenshot can say it. */
+    body: z.string().trim().max(4000, "Message is too long (max 4000 characters).").default(""),
+    /** The exact block the learner is reporting, when the UI knows it. */
+    blockId: id.optional(),
+    /** The passage the learner selected, so the instructor can find it. */
+    quote: z.string().trim().max(500).optional(),
+    attachmentIds,
+  })
+  .refine((value) => value.body.length >= 10 || (value.attachmentIds?.length ?? 0) > 0, {
+    message: "Please add a bit more detail (at least 10 characters), or attach a screenshot.",
+    path: ["body"],
+  });
 export type LessonReportBody = z.infer<typeof lessonReportBody>;
