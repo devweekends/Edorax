@@ -11,6 +11,7 @@ import { CheckCircle2, CloudOff, Loader2, NotebookPen, Save } from "lucide-react
 import { AnswerTextareaWithMic } from "@buildment/learning-ui/components/learn/answer-textarea-with-mic";
 import { cn } from "../../lib/utils";
 import { inlineMarkdownToText, parseInlineMarkdown } from "../../lib/inline-markdown";
+import { mergeIncomingAnswers } from "../../lib/learning-log-merge";
 
 type LearningLogAnswers = Record<string, string>;
 
@@ -155,11 +156,13 @@ export function LearningLog({
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef = useRef<LearningLogAnswers>({});
+  // Questions the learner has typed in during this visit. A newer copy from the server must not replace them.
+  const editedRef = useRef<Set<string>>(new Set());
 
   const [previousInitialAnswers, setPreviousInitialAnswers] = useState(initialAnswers);
   if (initialAnswers !== previousInitialAnswers) {
     setPreviousInitialAnswers(initialAnswers);
-    setAnswers((prev) => ({ ...prev, ...initialAnswers }));
+    setAnswers((prev) => mergeIncomingAnswers(prev, initialAnswers, editedRef.current));
   }
 
   const flushSave = useCallback(async () => {
@@ -200,6 +203,7 @@ export function LearningLog({
 
   const updateAnswer = useCallback(
     (questionId: string, text: string) => {
+      editedRef.current.add(questionId);
       setAnswers((prev) => ({ ...prev, [questionId]: text }));
       if (onSave) {
         setHasUnsavedEdits(true);
