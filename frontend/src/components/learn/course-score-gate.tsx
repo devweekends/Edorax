@@ -77,9 +77,11 @@ export function CourseScoreGatePanel({
           {gate.continueFrom ? (
             <Link
               href={`/courses/${courseSlug}/${gate.continueFrom.slug}`}
-              className={cn(buttonVariants({ size: "sm", variant: "outline" }), "h-11 rounded-full px-5 sm:h-8")}
+              title={`Back to ${gate.continueFrom.title}`}
+              className={cn(buttonVariants({ size: "sm", variant: "outline" }), "h-11 max-w-full rounded-full px-5 sm:h-8")}
             >
-              Back to {gate.continueFrom.title}
+              {/* Long chapter titles used to run out of the card, because buttons do not wrap. */}
+              <span className="min-w-0 truncate">Back to {gate.continueFrom.title}</span>
             </Link>
           ) : null}
           <Link
