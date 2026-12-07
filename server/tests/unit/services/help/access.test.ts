@@ -36,10 +36,20 @@ describe("canReplyToHelpThread", () => {
     expect(canReplyToHelpThread({ id: "mentee_1", role: "MENTEE" }, open, course)).toBe(true);
   });
 
-  it("blocks replies on resolved threads", () => {
+  it("lets the learner write back on a resolved thread, which reopens it", () => {
     expect(
       canReplyToHelpThread(
         { id: "mentee_1", role: "MENTEE" },
+        { menteeId: "mentee_1", status: "RESOLVED" },
+        course
+      )
+    ).toBe(true);
+  });
+
+  it("asks the mentor to reopen a resolved thread before replying", () => {
+    expect(
+      canReplyToHelpThread(
+        { id: "mentor_1", role: "MENTOR" },
         { menteeId: "mentee_1", status: "RESOLVED" },
         course
       )

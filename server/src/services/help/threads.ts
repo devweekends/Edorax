@@ -368,6 +368,15 @@ export async function reply(
     }
   }
 
+  // A learner writing back on a resolved thread means it is not fixed yet: open it again.
+  const reopened = thread.status === "RESOLVED" && user.id === thread.menteeId;
+  if (reopened) {
+    await prisma.helpThread.update({
+      where: { id: thread.id },
+      data: { status: "OPEN", resolvedAt: null },
+    });
+  }
+
   const message = await appendMessage(
     thread.id,
     user.id,
@@ -376,6 +385,11 @@ export async function reply(
     participantIds(thread),
     attachable,
   );
+  if (reopened) {
+    for (const participantId of participantIds(thread)) {
+      publish(participantId, "help-thread", { threadId: thread.id, status: "OPEN" });
+    }
+  }
 
   if (user.id === thread.menteeId) {
     await dispatchNotification(() =>

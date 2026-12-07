@@ -194,7 +194,7 @@ export async function notifyMenteeHelpThreadResolved(threadId: string): Promise<
     recipients: [{ userId: thread.menteeId }],
     dedupeKey: `help-resolved:${threadId}`,
     title: "Your question was resolved",
-    body: `${thread.course.title} · ${lesson}`,
+    body: `${thread.course.title} · ${lesson}. Not fixed? Write back in the thread to reopen it.`,
     url: path,
     courseId: thread.courseId,
     email: async ({ name }) => ({

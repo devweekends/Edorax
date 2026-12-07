@@ -14,6 +14,7 @@ import { apiFetch } from "@/lib/api-client";
 import { replyToHelpThread } from "@/server/actions/help";
 import { toast } from "@/components/ui/app-toast";
 import { useRealtimeEvent } from "@/lib/realtime";
+import { helpUiCopy as copy } from "@/shared/lib/help-ui-copy";
 import { useHelpChat, type ChatMessage } from "@/lib/use-help-chat";
 import type { HelpMessageView, HelpThreadDetail } from "@/shared/api/help";
 import { HelpNoteTimeline } from "./help-note-timeline";
@@ -290,35 +291,22 @@ export function LearnerQuestionDrawer({
           </ChatCanvas>
         )}
 
-        {activeDetail?.status === "OPEN" ? (
+        {activeDetail ? (
           <ChatFooter>
+            {/* A resolved question can be answered too: writing back opens it again for the mentor. */}
             <HelpNoteComposer
               id="learner-question-follow-up"
-              label="Add a follow-up"
-              placeholder="Type a message"
+              label={isOpenThread ? "Add a follow-up" : copy.resolvedReplyLabel}
+              placeholder={isOpenThread ? "Type a message" : copy.resolvedReplyPlaceholder}
               body={body}
               onBodyChange={setBody}
               onSubmit={sendFollowUp}
               pending={false}
               error={sendError}
-              submitLabel="Send follow-up"
-              replyingTo={replyingTo}
+              submitLabel={isOpenThread ? "Send follow-up" : copy.resolvedReplySend}
+              replyingTo={isOpenThread ? replyingTo : null}
               onCancelReply={() => setReplyingTo(null)}
             />
-          </ChatFooter>
-        ) : activeDetail?.status === "RESOLVED" ? (
-          <ChatFooter>
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-2xl bg-muted px-4 py-2.5 text-sm text-muted-foreground">
-              <span>This question is resolved.</span>
-              {lessonHref && (
-                <Link
-                  href={lessonHref}
-                  className="font-semibold text-primary underline-offset-4 hover:underline"
-                >
-                  Ask a new question from the lesson
-                </Link>
-              )}
-            </div>
           </ChatFooter>
         ) : null}
       </div>

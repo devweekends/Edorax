@@ -146,14 +146,14 @@ describe("/api/v1/help", () => {
     expect(reader.body.data.content.helpThread?.id).toBe(threadId);
   });
 
-  it("only the mentor resolves, and a resolved thread rejects replies", async () => {
+  it("only the mentor resolves; the mentor must reopen to reply, and a learner reply reopens it", async () => {
     const denied = await request(app).post(`/api/v1/help/threads/${threadId}/resolve`).set(learner());
     expect(denied.status).toBe(403);
 
     const resolved = await request(app).post(`/api/v1/help/threads/${threadId}/resolve`).set(mentor());
     expect(resolved.body.data).toEqual({ threadId, alreadyResolved: false });
 
-    const closed = await request(app).post(`/api/v1/help/threads/${threadId}/messages`).set(learner()).send({ body: "One more thing I wanted to ask." });
+    const closed = await request(app).post(`/api/v1/help/threads/${threadId}/messages`).set(mentor()).send({ body: "One more note after resolving." });
     expect(closed.status).toBe(409);
     expect(closed.body.code).toBe("THREAD_CLOSED");
 
@@ -165,6 +165,11 @@ describe("/api/v1/help", () => {
     expect(freshQuestion.status).toBe(201);
     expect(freshQuestion.body.data.created).toBe(true);
     expect(freshQuestion.body.data.threadId).not.toBe(threadId);
+
+    // "Still broken" from the learner on the resolved thread opens it again in the same conversation.
+    const writeBack = await request(app).post(`/api/v1/help/threads/${threadId}/messages`).set(learner()).send({ body: "This is still not fixed for me, sorry." });
+    expect(writeBack.status).toBe(201);
+    expect((await prisma.helpThread.findUniqueOrThrow({ where: { id: threadId } })).status).toBe("OPEN");
   });
 });
 

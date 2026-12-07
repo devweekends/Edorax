@@ -15,8 +15,10 @@ export function canReplyToHelpThread(
   thread: { menteeId: string; status: "OPEN" | "RESOLVED" },
   course: { mentorId: string }
 ): boolean {
-  if (thread.status !== "OPEN") return false;
+  // The learner can always write back: a reply on a resolved thread opens it again, so
+  // "it is still broken" lands in the same conversation instead of a new one.
   if (thread.menteeId === user.id) return true;
+  if (thread.status !== "OPEN") return false;
   return isMentorOfCourse(user.id, user.role, course);
 }
 

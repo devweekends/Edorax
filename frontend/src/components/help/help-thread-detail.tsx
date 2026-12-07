@@ -86,6 +86,10 @@ export function HelpThreadDetail(props: HelpThreadDetailProps) {
   const isOpen = props.status === "OPEN";
   const isResolved = props.status === "RESOLVED";
   const hasThread = props.threadId != null && props.status != null;
+  // On the full thread page a learner can write back on a resolved thread, which opens it again.
+  // The lesson popup keeps starting a new question instead.
+  const canReopen = isResolved && props.variant === "mentee" && props.layout !== "modal";
+  const replyInThread = hasThread && (isOpen || canReopen);
   const composerId =
     props.variant === "mentor"
       ? "mentor-reply"
@@ -141,7 +145,7 @@ export function HelpThreadDetail(props: HelpThreadDetailProps) {
     chat.setPendingState(pending.id, "pending");
     try {
       const result =
-        props.status === "OPEN" && props.threadId
+        replyInThread && props.threadId
           ? await replyToHelpThread({
               threadId: props.threadId,
               body: pending.body,
@@ -262,11 +266,13 @@ export function HelpThreadDetail(props: HelpThreadDetailProps) {
     props.variant === "mentee" ? (
       <HelpNoteComposer
         id={composerId}
-        label={hasThread && isOpen ? copy.composerFollowUp : copy.composerNew}
+        label={canReopen ? copy.resolvedReplyLabel : hasThread && isOpen ? copy.composerFollowUp : copy.composerNew}
         placeholder={
-          hasThread && isOpen
-            ? "Type a message"
-            : "Describe what you're stuck on…"
+          canReopen
+            ? copy.resolvedReplyPlaceholder
+            : hasThread && isOpen
+              ? "Type a message"
+              : "Describe what you're stuck on…"
         }
         body={body}
         onBodyChange={setBody}
@@ -274,7 +280,7 @@ export function HelpThreadDetail(props: HelpThreadDetailProps) {
         pending={false}
         error={error}
         submitLabel={
-          hasThread && isOpen ? copy.sendFollowUp : copy.sendToMentor
+          canReopen ? copy.resolvedReplySend : hasThread && isOpen ? copy.sendFollowUp : copy.sendToMentor
         }
         replyingTo={hasThread && isOpen ? replyingTo : null}
         onCancelReply={cancelReply}
@@ -301,17 +307,7 @@ export function HelpThreadDetail(props: HelpThreadDetailProps) {
         <ChatCanvas center={!hasMessages} aria-live="polite">
           {timelineBlock}
         </ChatCanvas>
-        {isOpen || !hasThread ? (
-          <ChatFooter>{menteeComposer}</ChatFooter>
-        ) : (
-          <ChatFooter>
-            <p className="mx-auto w-fit rounded-2xl bg-muted px-4 py-2 text-center text-sm text-muted-foreground">
-              Resolved — use{" "}
-              <strong className="font-medium">{copy.resolvedAskAgain}</strong>{" "}
-              on the chapter to {copy.resolvedStartNew}.
-            </p>
-          </ChatFooter>
-        )}
+        <ChatFooter>{menteeComposer}</ChatFooter>
       </section>
     );
   }

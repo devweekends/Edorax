@@ -37,7 +37,10 @@ export const helpUiCopy = {
   resolvedStartNew: "start a new question",
   resolvedFollowUpBelow: "Send a new question below if you're stuck again.",
   resolvedMentorSide:
-    "Resolved. The learner can ask a new question from the lesson if they need more help.",
+    "Resolved. If the learner writes back, this opens again.",
+  resolvedReplyLabel: "Not fixed? Write back to reopen",
+  resolvedReplyPlaceholder: "Tell us what is still wrong",
+  resolvedReplySend: "Reopen and send",
 
   dashboardTitleUnread: "Mentor replied",
   dashboardTitleOpen: "Question open",
