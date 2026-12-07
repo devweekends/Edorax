@@ -281,6 +281,20 @@ describe("automated checks", () => {
     expect(second.stopped).toBe(true);
   });
 
+  it("stops the run when the release tag is missing, instead of grading on with a capped score", async () => {
+    // A learner pushed main but not the capstone tag; grading went on and showed 40% with no reason.
+    const pack: RubricPack = { ...samplePack(), automated: [{ check: "repo_public" }, { check: "tag", pattern: "capstone-4" }, { check: "ci_green" }] };
+    const source = fakeSource({ ci: vi.fn(async (): Promise<CiStatus> => ({ state: "success", runs: 1 })), tags: vi.fn(async () => ["capstone-1", "capstone-2", "capstone-3"]) });
+    const result = await runAutomatedChecks(pack, { ref, liveUrl: null }, { source, fetchPage: page("") });
+    expect(result.results.find((r) => r.id === "tag")).toMatchObject({ status: "fail", blocking: true });
+    expect(result.results.find((r) => r.id === "tag")!.message).toContain("git tag -a");
+    expect(result.stopped).toBe(true);
+
+    // A pack that wants the old behaviour can still opt out.
+    const optional: RubricPack = { ...pack, automated: [{ check: "repo_public" }, { check: "tag", pattern: "capstone-4", stop: false }, { check: "ci_green" }] };
+    expect((await runAutomatedChecks(optional, { ref, liveUrl: null }, { source, fetchPage: page("") })).stopped).toBe(false);
+  });
+
   it("asks GitHub for nothing extra when the pack has no tag check", async () => {
     const ci = vi.fn(async (): Promise<CiStatus> => ({ state: "success", runs: 2 }));
     const tags = vi.fn(async () => ["v1.0.0"]);

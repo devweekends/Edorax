@@ -225,7 +225,11 @@ function stepsForCheck(result: AutomatedCheckResult): string[] {
       }
       return ["Open the Actions tab on GitHub and read the failing step.", "Fix it on your machine and run the tests.", "Commit and push, then wait for the run to go green.", "Press Check again."];
     case "tag":
-      return ["Run git tag with the version name on the commit you want to submit.", "Run git push --tags.", "Press Check again."];
+      return [
+        "Make an annotated tag on the commit you want to submit: git tag -a <tag name> -m \"<tag name>\".",
+        "Push it: git push origin <tag name>.",
+        "Wait for the GitHub Actions run the tag starts to go green, then press Check again.",
+      ];
     case "files":
       return ["Add the missing files listed above.", "Commit and push.", "Press Check again."];
     case "live_ok":

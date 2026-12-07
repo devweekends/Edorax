@@ -157,7 +157,7 @@ export async function runAutomatedChecks(
       const tags = await repoTags(facts.ref);
       const found = tagMatches(tags, spec.pattern);
       if (found) set(spec, "pass", `Found the tag ${found}.`);
-      else set(spec, "fail", `No tag matches ${spec.pattern}. Create one with git tag and push it with git push --tags.`);
+      else set(spec, "fail", `No tag matching ${spec.pattern} is on GitHub yet, so the check stops here. Make it with git tag -a, push it, then check again.`);
     } else if (spec.check === "files") {
       const missing = spec.paths.filter((pattern) => !facts!.tree.some((entry) => globToRegExp(pattern).test(entry.path)));
       if (missing.length === 0) set(spec, "pass", "All the required files are in the repo.");

@@ -31,7 +31,9 @@ export type AutomatedCheckKind = (typeof AUTOMATED_CHECKS)[number];
  * Checks that stop the run before the model is called by default: nothing to grade, the build
  * is broken, or a course-owned file was changed. A spec can override this with `stop`.
  */
-export const HARD_STOP_CHECKS: ReadonlySet<AutomatedCheckKind> = new Set(["repo_public", "ci_green", "files_match"]);
+// A missing release tag stops the run too: grading on without it gave a normal-looking score
+// capped at the tag-gated weight, and learners could not tell why. A pack can still set stop: false.
+export const HARD_STOP_CHECKS: ReadonlySet<AutomatedCheckKind> = new Set(["repo_public", "tag", "ci_green", "files_match"]);
 
 const sitePath = z.string().regex(/^\/[^\s]*$/, "Start the path with /").max(200);
 const repoPath = z.string().min(1).max(200).regex(/^(?!\/)(?!.*\.\.)[^\s*?]+$/, "Use a plain repo path like .github/workflows/ci.yml");
