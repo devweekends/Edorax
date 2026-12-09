@@ -9,7 +9,15 @@
   "compatibility_flags": ["nodejs_compat"],
   // Static files (assets/) are served from the edge; only pages and data go to the container.
   "assets": { "directory": "assets", "binding": "ASSETS" },
-  "observability": { "enabled": true },
+  // Workers observability bills "events" (20M a month included, then $0.60 per million). Every
+  // request logged was about 35 events, so keep only 5% of logs, none of the per-request
+  // invocation lines, and no traces. Errors from console.error still show up in the sample.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.05,
+    "logs": { "enabled": true, "head_sampling_rate": 0.05, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
   "routes": [
     { "pattern": "www.edorax.com", "custom_domain": true },
     { "pattern": "edorax.com", "custom_domain": true }
@@ -17,7 +25,7 @@
   "containers": [
     {
       "class_name": "WebApp",
-      "image": "registry.cloudflare.com/bf9ae7f9289cd260c4e5260b14fb34d3/edorax-web:cf1",
+      "image": "registry.cloudflare.com/bf9ae7f9289cd260c4e5260b14fb34d3/edorax-web:cf2",
       "instance_type": "basic",
       "max_instances": 1
     }
