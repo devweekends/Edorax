@@ -7,6 +7,7 @@ import * as audiobooks from "../../controllers/audiobooks.js";
 import * as media from "../../controllers/course-media.js";
 import * as integrity from "../../controllers/integrity.js";
 import { authenticate } from "../../middlewares/authenticate.js";
+import aiBuilderRoutes from "./teach-ai-builder.js";
 import { requireInstructor } from "../../middlewares/require-instructor.js";
 import { requireVerified } from "../../middlewares/require-verified.js";
 import { requireZipImport } from "../../middlewares/require-zip-import.js";
@@ -85,6 +86,9 @@ import {
 const router = Router();
 
 router.use(authenticate, requireVerified, requireInstructor);
+
+// AI course builder: forwards a fixed set of calls to the course engine (see teach-ai-builder.ts).
+router.use("/ai-builder", aiBuilderRoutes);
 
 router.get("/workspace", teach.getWorkspace);
 router.get("/wallet", teach.getWallet);
