@@ -3,7 +3,7 @@
   display: none;
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1100px) {
   .layer {
     display: block;
     position: absolute;
@@ -16,41 +16,69 @@
    so the two movements never fight over the same transform. */
 .slot {
   position: absolute;
-  width: 176px;
+  width: 170px;
   text-align: left;
   opacity: 0;
   animation: arrive 0.7s cubic-bezier(0.2, 0.85, 0.25, 1) forwards;
 }
 
-/* Measured from the middle of the page. From 1280px the cards sit under the line of the
-   headline, beside the text and buttons (about 700px wide), which leaves them room. */
+/* Measured from the middle of the page. From 1100px the cards sit beside the subtitle and the
+   buttons (about 610px wide), so the cards are a little smaller and a little closer in. */
 .leftTop {
-  top: 166px;
-  right: calc(50% + 424px);
+  top: 186px;
+  right: calc(50% + 322px);
   --tilt: -5deg;
   animation-delay: 0.15s;
 }
 
 .leftBottom {
-  top: 308px;
-  right: calc(50% + 396px);
+  top: 316px;
+  right: calc(50% + 314px);
   --tilt: 3deg;
   animation-delay: 0.45s;
 }
 
 .rightTop {
-  top: 162px;
-  left: calc(50% + 424px);
+  top: 182px;
+  left: calc(50% + 322px);
   --tilt: 4deg;
   animation-delay: 0.3s;
 }
 
 /* Kept clear of Dot and the speech bubble, which sit above the lab window on this side. */
 .rightBottom {
-  top: 274px;
-  left: calc(50% + 400px);
+  top: 296px;
+  left: calc(50% + 330px);
   --tilt: -3deg;
   animation-delay: 0.6s;
+}
+
+/* From 1280px the cards sit under the line of the headline, beside the text and buttons
+   (about 700px wide), which leaves them more room. */
+@media (min-width: 1280px) {
+  .slot {
+    width: 176px;
+  }
+
+  .leftTop {
+    top: 166px;
+    right: calc(50% + 424px);
+  }
+
+  .leftBottom {
+    top: 308px;
+    right: calc(50% + 396px);
+  }
+
+  .rightTop {
+    top: 162px;
+    left: calc(50% + 424px);
+  }
+
+  .rightBottom {
+    top: 274px;
+    left: calc(50% + 400px);
+  }
 }
 
 /* From 1500px the margins are wide enough for the upper cards to sit beside the headline
@@ -164,6 +192,8 @@
   font-weight: 700;
   font-size: 12.5px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .body {
@@ -259,7 +289,7 @@
 
 .speed {
   flex: none;
-  padding: 3px 6px;
+  padding: 3px 5px;
   border: 1px solid #dce0f2;
   font-size: 11px;
   font-weight: 700;

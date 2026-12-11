@@ -11,13 +11,14 @@ static files from `assets/` at the edge, and sends everything else to the contai
 docker build --platform linux/amd64 -f ../frontend/Dockerfile --build-arg API_URL=https://api.edorax.com -t edorax-web:latest ..
 
 # 2. Copy the static files out of that same image (chunk names must match the image).
-Remove-Item -Recurse -Force assets -ErrorAction SilentlyContinue
-New-Item -ItemType Directory assets/_next | Out-Null
+#    ADD to assets/, never delete the old files: while the new container rolls out, visitors still
+#    get pages from the old one for a minute or two, and those pages ask for the old chunk names.
+#    (Deleting them once left the home page without CSS for that minute.)
 docker create --name edx edorax-web:latest
-docker cp edx:/app/.next/static assets/_next/static
+docker cp edx:/app/.next/static/. assets/_next/static/
 docker cp edx:/app/public/. assets/
 docker rm edx
-# Append the cache rule for /_next/static/* to assets/_headers (see git history of this README).
+# assets/_headers is kept in git history; do not remove it.
 
 # 3. Push the image and put its tag in wrangler.jsonc (containers[0].image), then deploy.
 docker tag edorax-web:latest edorax-web:cfN
