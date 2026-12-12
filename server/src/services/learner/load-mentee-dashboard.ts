@@ -71,6 +71,7 @@ export async function loadMenteeDashboard(args: {
       lastActiveAt: true,
       startedAt: true,
       completedAt: true,
+      archivedAt: true,
       createdAt: true,
       course: {
         select: {
@@ -78,6 +79,7 @@ export async function loadMenteeDashboard(args: {
           slug: true,
           title: true,
           coverUrl: true,
+          mentorId: true,
           familySlug: true,
           sequential: true,
           lockScope: true,
@@ -122,6 +124,7 @@ export async function loadMenteeDashboard(args: {
   });
 
   const enrollmentIds = enrollments.map((enrollment) => enrollment.id);
+  const activeEnrollmentIds = enrollments.filter((enrollment) => !enrollment.archivedAt).map((enrollment) => enrollment.id);
   const [dailyRows, sessions, helpThreads, openHelpCount, responses, habit] = await Promise.all([
     enrollmentIds.length === 0
       ? Promise.resolve([])
@@ -129,10 +132,10 @@ export async function loadMenteeDashboard(args: {
           where: { enrollmentId: { in: enrollmentIds }, date: { gte: since } },
           select: { date: true, activeSeconds: true },
         }),
-    enrollmentIds.length === 0
+    activeEnrollmentIds.length === 0
       ? Promise.resolve([])
       : prisma.studySession.findMany({
-          where: { enrollmentId: { in: enrollmentIds } },
+          where: { enrollmentId: { in: activeEnrollmentIds } },
           orderBy: { updatedAt: "desc" },
           take: 12,
           select: {
@@ -167,10 +170,10 @@ export async function loadMenteeDashboard(args: {
       },
     }),
     prisma.helpThread.count({ where: { menteeId: args.learnerId, status: "OPEN", kind: { in: ["QUESTION", "LESSON_REPORT"] } } }),
-    enrollmentIds.length === 0
+    activeEnrollmentIds.length === 0
       ? Promise.resolve([])
       : prisma.response.findMany({
-          where: { userId: args.learnerId, enrollmentId: { in: enrollmentIds }, status: { not: "DRAFT" } },
+          where: { userId: args.learnerId, enrollmentId: { in: activeEnrollmentIds }, status: { not: "DRAFT" } },
           orderBy: [{ submittedAt: "desc" }, { attempt: "desc" }],
           take: 48,
           select: {

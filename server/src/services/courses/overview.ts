@@ -5,6 +5,7 @@ import { BadRequestError, NotFoundError } from "../../utils/errors.js";
 import type { SessionUser } from "../../types/auth.js";
 import { shouldBypassProgressGatingForCourse } from "../auth/seed-access.js";
 import { enrollmentGrantsContentAccess } from "../enrollment/lifecycle.js";
+import { canLearnerArchiveEnrollment } from "../enrollment/archive-course.js";
 import { ensureOwnCourseEnrollment, isCourseInstructor } from "../enrollment/own-course.js";
 import { redeemCouponOnCourseOpen } from "../coupons/redeem.js";
 import { lastStudiedChapterSlug, pickDefaultOpenModule, resolveContinueChapterPath, syllabusForEnrollment } from "../progress/enrollment-syllabus.js";
@@ -81,7 +82,11 @@ export async function getCourseOverview(courseSlug: string, user: SessionUser): 
     ? { rating: myRatingRow.rating, review: myRatingRow.review, updatedAt: myRatingRow.updatedAt.toISOString() }
     : null;
   const ratingDismissed = Boolean(enrollment?.ratingDismissedAt);
-  if (!enrollment) {
+  if (
+    !enrollment ||
+    enrollment.status === "DROPPED" ||
+    (enrollment.lifecycle !== "PAYMENT_REQUIRED" && !enrollmentGrantsContentAccess(enrollment.lifecycle))
+  ) {
     return { ...base, access: "none", enrollment: null, rating, ratingDismissed, coupon: null, track: null, syllabus: null };
   }
 
@@ -116,6 +121,8 @@ export async function getCourseOverview(courseSlug: string, user: SessionUser): 
     chaptersCompleted: enrollment.chaptersCompleted,
     pendingReviews: enrollment.pendingReviews,
     status: enrollment.status,
+    canArchive: canLearnerArchiveEnrollment(user.id, course, enrollment),
+    archivedAt: enrollment.archivedAt?.toISOString() ?? null,
   };
   if (!enrollmentGrantsContentAccess(enrollment.lifecycle)) {
     return { ...base, access: "payment_required", enrollment: summary, rating, ratingDismissed, coupon: null, track: null, syllabus: null };

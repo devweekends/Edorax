@@ -918,6 +918,8 @@ model Enrollment {
   /// Set when the learner dismisses the post-completion rating prompt. Keeps
   /// the one-time ask from reappearing; the course page keeps a small link.
   ratingDismissedAt DateTime?
+  /// Set when the learner archives the course from My learning; preserves access, progress, XP, and certificates.
+  archivedAt        DateTime?
   variantSlug       String? // learner's variant in the course family; null = not picked yet
   variantChosenAt   DateTime?
   variantLockedAt   DateTime? // first chapter start fixes the learner's variant

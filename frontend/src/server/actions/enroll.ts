@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ENROLLMENT_ERROR_CODES, type SelfEnrollResult } from "@/shared/api/catalog";
+import { ENROLLMENT_ERROR_CODES, type ArchiveCourseResult, type SelfEnrollResult } from "@/shared/api/catalog";
 import { safeRedirectTo } from "@/shared/lib/safe-redirect";
 import { ApiError } from "@/lib/api-client";
 import { serverApiFetch } from "@/lib/api-server";
@@ -119,4 +119,49 @@ export async function purchaseCourseAccessAction(formData: FormData): Promise<vo
   }
 
   await startPolarCheckout(id, courseSlug);
+}
+
+/** Archives a course from My learning while keeping progress, access, and certificates saved. */
+export async function archiveCourseAction(
+  courseSlug: string
+): Promise<{ ok: true; archivedAt: string | null } | { ok: false; error: string }> {
+  const cleanSlug = courseSlug.trim();
+  if (!cleanSlug) return { ok: false, error: "Missing course." };
+  let result: ArchiveCourseResult;
+  try {
+    result = await serverApiFetch<ArchiveCourseResult>(`/api/v1/courses/${encodeURIComponent(cleanSlug)}/archive`, {
+      method: "POST",
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: false, error: "Could not archive this course right now. Try again in a moment." };
+  }
+
+  refreshLearnerPages();
+  revalidatePath(`/courses/${cleanSlug}`);
+  return { ok: true, archivedAt: result.archivedAt };
+}
+
+/** Restores an archived course back to My learning. */
+export async function unarchiveCourseAction(
+  courseSlug: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const cleanSlug = courseSlug.trim();
+  if (!cleanSlug) return { ok: false, error: "Missing course." };
+  try {
+    await serverApiFetch<ArchiveCourseResult>(`/api/v1/courses/${encodeURIComponent(cleanSlug)}/unarchive`, {
+      method: "POST",
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: false, error: "Could not restore this course right now. Try again in a moment." };
+  }
+
+  refreshLearnerPages();
+  revalidatePath(`/courses/${cleanSlug}`);
+  return { ok: true };
 }

@@ -1,12 +1,14 @@
 import type {
   EnrollStatus,
   EnrollmentLifecycle,
+  EnrollmentSource,
   HelpThreadStatus,
   ProgressStatus,
   ResponseStatus,
   StudySessionStatus,
 } from "../../generated/prisma/index.js";
 import { cleanChapterSlug } from "../chapters/chapter-slug.js";
+import { canLearnerArchiveEnrollment } from "../enrollment/archive-course.js";
 import { decorateSyllabus } from "../progress/syllabus.js";
 import { pickContinueTarget } from "../progress/enrollment-syllabus.js";
 import { isCompletableBlock, type LockScope } from "../progress/rules.js";
@@ -47,6 +49,7 @@ export type DashboardEnrollmentInput = {
   lastActiveAt: Date | null;
   startedAt: Date | null;
   completedAt: Date | null;
+  archivedAt?: Date | null;
   createdAt: Date;
   /** How the learner got the course. An invite or an organization means someone chose it for them. */
   source?: string;
@@ -56,6 +59,7 @@ export type DashboardEnrollmentInput = {
     slug: string;
     title: string;
     coverUrl: string | null;
+    mentorId?: string;
     sequential: boolean;
     lockScope?: LockScope;
     modules: Array<{
@@ -202,7 +206,7 @@ export function buildMenteeDashboardViewModel(args: {
     latestByEnrollment.set(response.enrollmentId, list);
   }
 
-  const courses: DashboardCourse[] = args.enrollments.map((enrollment) => {
+  const allCourses: DashboardCourse[] = args.enrollments.map((enrollment) => {
     const progressByChapter = new Map(enrollment.chapterProgress.map((row) => [row.chapterId, row.status]));
     const countsByChapter = new Map(enrollment.chapterProgress.map((row) => [row.chapterId, row]));
     const modules = decorateSyllabus({
@@ -282,6 +286,17 @@ export function buildMenteeDashboardViewModel(args: {
       title: enrollment.course.title,
       coverUrl: enrollment.course.coverUrl,
       enrollmentStatus: enrollment.status,
+      canArchive: canLearnerArchiveEnrollment(
+        args.learnerId ?? "",
+        { mentorId: enrollment.course.mentorId ?? "" },
+        {
+          status: enrollment.status,
+          lifecycle: enrollment.lifecycle,
+          organizationId: enrollment.organizationId ?? null,
+          source: (enrollment.source ?? "SELF") as EnrollmentSource,
+        }
+      ),
+      archivedAt: iso(enrollment.archivedAt ?? null),
       state,
       percentComplete: enrollment.percentComplete,
       chaptersCompleted: enrollment.chaptersCompleted,
@@ -304,6 +319,11 @@ export function buildMenteeDashboardViewModel(args: {
       priority,
     };
   });
+
+  const courses = allCourses.filter((course) => !course.archivedAt);
+  const archivedCourses = allCourses
+    .filter((course) => Boolean(course.archivedAt))
+    .sort((a, b) => Date.parse(b.archivedAt ?? "") - Date.parse(a.archivedAt ?? "") || a.title.localeCompare(b.title));
 
   const running = args.sessions.find((session) => session.status === "RUNNING");
   const primaryCourse = [...courses]
@@ -366,7 +386,8 @@ export function buildMenteeDashboardViewModel(args: {
   const openHelpCount = args.openHelpCount ?? openHelp.length;
   const latestFeedback = actions.find((action) => action.kind === "REVISION" || action.kind === "FEEDBACK") ?? null;
   const latestHelp = args.helpThreads[0];
-  const latestProgress = args.enrollments
+  const activeEnrollments = args.enrollments.filter((enrollment) => !enrollment.archivedAt);
+  const latestProgress = activeEnrollments
     .flatMap((enrollment) => enrollment.chapterProgress.map((progress) => ({ enrollment, progress })))
     .filter(({ progress }) => progress.startedAt)
     .sort((a, b) => (b.progress.startedAt?.getTime() ?? 0) - (a.progress.startedAt?.getTime() ?? 0))[0];
@@ -383,7 +404,7 @@ export function buildMenteeDashboardViewModel(args: {
   for (const thread of args.helpThreads.slice(0, 6)) {
     events.push({ id: `help-${thread.id}-${thread.status}`, type: thread.status === "RESOLVED" ? "HELP_RESOLVED" : "HELP_CREATED", title: thread.status === "RESOLVED" ? copy.eventQuestionResolved : copy.eventQuestionCreated, context: `${thread.course.title}${thread.chapter ? ` · ${thread.chapter.title}` : ""}`, occurredAt: (thread.status === "RESOLVED" ? thread.updatedAt : thread.createdAt).toISOString(), href: `/my-questions/${thread.id}` });
   }
-  for (const enrollment of args.enrollments) {
+  for (const enrollment of activeEnrollments) {
     const chapters = enrollment.course.modules.flatMap((module) => module.chapters);
     for (const progress of enrollment.chapterProgress) {
       const chapter = chapters.find((item) => item.id === progress.chapterId);
@@ -404,6 +425,7 @@ export function buildMenteeDashboardViewModel(args: {
     primaryCourse,
     actions: actions.slice(0, 6),
     courses,
+    archivedCourses,
     overview: {
       assignedCourses: courses.filter((course) => course.state !== "DROPPED").length,
       inProgressCourses: courses.filter((course) => ["IN_PROGRESS", "NEEDS_REVISION", "AWAITING_REVIEW"].includes(course.state)).length,

@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { CourseRatingCard } from "@/components/learn/course-rating-card";
 import { CourseScoreCard } from "@/components/learn/course-score-card";
 import { CourseRatingLink } from "@/components/learn/course-rating-link";
+import { ArchivedCourseBanner, CourseArchiveSection } from "@/components/learn/course-archive-control";
 
 const loadOverview = cache((courseSlug: string) =>
   serverApiFetchOrNotFound<CourseOverview>(`/api/v1/courses/${encodeURIComponent(courseSlug)}/overview`)
@@ -116,6 +117,9 @@ export default async function CourseOverviewPage({
 
   return (
     <WebCourseNavigation>
+      {enrollment.archivedAt ? (
+        <ArchivedCourseBanner courseSlug={course.slug} courseTitle={course.title} />
+      ) : null}
       <CourseOverviewContent
         overview={overview}
         onChooseSpecialisation={chooseCourseSpecialisationAction}
@@ -144,6 +148,9 @@ export default async function CourseOverviewPage({
           ) : null
         }
       />
+      {enrollment.canArchive && !enrollment.archivedAt ? (
+        <CourseArchiveSection courseSlug={course.slug} courseTitle={course.title} />
+      ) : null}
     </WebCourseNavigation>
   );
 }
