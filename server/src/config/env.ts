@@ -112,6 +112,18 @@ const schema = z.object({
    * 32 random bytes, base64, used to encrypt learners' own AI keys (AES-256-GCM).
    * Without it the AI interview feature reports that it is not set up.
    */
+  /**
+   * AI course builder (instructor panel). The course engine is a separate service: the platform
+   * signs the instructor in, then calls it with this shared token and the org id. Leave ENGINE_URL
+   * unset to switch the builder off.
+   */
+  ENGINE_URL: optionalString.refine(
+    (value) => value === undefined || /^https?:\/\//.test(value),
+    "ENGINE_URL must start with http:// or https://"
+  ),
+  ENGINE_API_TOKEN: optionalString,
+  /** The most one engine run may be given as a budget from the builder, in USD. */
+  AI_BUILDER_MAX_BUDGET_USD: z.coerce.number().positive().max(5000).default(30),
   AI_KEY_ENCRYPTION_KEY: optionalString.refine(
     (value) =>
       value === undefined ||
