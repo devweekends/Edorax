@@ -1,7 +1,15 @@
 import { prisma } from "../../db/prisma.js";
-import { ForbiddenError, NotFoundError } from "../../utils/errors.js";
+import { ForbiddenError, NotFoundError, UnprocessableError } from "../../utils/errors.js";
 import type { SessionUser } from "../../types/auth.js";
 import { releaseForEnrollment } from "./releases.js";
+import { enrollmentGrantsContentAccess } from "../enrollment/lifecycle.js";
+import { recomputeEnrollmentRollup } from "../progress/compute.js";
+import { courseReviewBlocksCompletion, courseReviewRequirement } from "./review-gate.js";
+import {
+  COURSE_REVIEW_ERROR_CODES,
+  courseReviewProblem,
+  type MyCourseRatingState,
+} from "../../shared/api/course-ratings.js";
 
 // Course ratings are the macro signal: one per learner, unlocked once the learner
 // has finished more than half of the course, editable, and prompted once when
@@ -11,6 +19,8 @@ export type CourseRatingView = {
   rating: number;
   review: string | null;
   updatedAt: string;
+  /** True when this save finished the course (the review was the last thing missing). */
+  courseCompleted?: boolean;
 };
 
 export type CourseReviewItem = {
@@ -61,7 +71,9 @@ export async function saveCourseRating(
   const enrollment = await prisma.enrollment.findUnique({
     where: { courseId_userId: { courseId: course.id, userId: user.id } },
     select: {
+      id: true,
       status: true,
+      lifecycle: true,
       chaptersCompleted: true,
       percentComplete: true,
       releaseId: true,
@@ -72,61 +84,133 @@ export async function saveCourseRating(
   if (!enrollment) {
     throw new ForbiddenError("Complete more than half of the course before rating it.");
   }
-  if (enrollment.status !== "COMPLETED" && enrollment.percentComplete <= 50) {
-    const selected = await releaseForEnrollment(course.id, enrollment, course.familySlug);
-    const totalChapters = selected
-      ? selected.modules.reduce((sum, mod) => sum + mod.chapters.length, 0)
-      : await prisma.chapter.count({
-          where: {
-            courseId: course.id,
-            archivedAt: null,
-            publishedAt: { not: null },
-            module: { archivedAt: null },
-          },
-        });
-    if (totalChapters <= 0 || enrollment.chaptersCompleted * 2 <= totalChapters) {
-      throw new ForbiddenError("Complete more than half of the course before rating it.");
-    }
+  if (!enrollmentGrantsContentAccess(enrollment.lifecycle)) {
+    throw new ForbiddenError("Finish enrolling in this course before rating it.");
+  }
+
+  const selected = await releaseForEnrollment(course.id, enrollment, course.familySlug);
+  const totalChapters = selected
+    ? selected.modules.reduce((sum, mod) => sum + mod.chapters.length, 0)
+    : await prisma.chapter.count({
+        where: {
+          courseId: course.id,
+          archivedAt: null,
+          publishedAt: { not: null },
+          module: { archivedAt: null },
+        },
+      });
+  if (
+    enrollment.status !== "COMPLETED" &&
+    enrollment.percentComplete <= 50 &&
+    (totalChapters <= 0 || enrollment.chaptersCompleted * 2 <= totalChapters)
+  ) {
+    throw new ForbiddenError("Complete more than half of the course before rating it.");
   }
 
   const review = input.review?.trim() || null;
-  const saved = await prisma.$transaction(async (tx) => {
-    const row = await tx.courseRating.upsert({
-      where: { courseId_userId: { courseId: course.id, userId: user.id } },
-      create: { courseId: course.id, userId: user.id, rating: input.rating, review },
-      update: { rating: input.rating, review },
-      select: { rating: true, review: true, updatedAt: true },
-    });
-    // Keep the catalog aggregate in the same transaction as the write.
-    const aggregate = await tx.courseRating.aggregate({
-      where: { courseId: course.id },
-      _avg: { rating: true },
-      _count: { _all: true },
-    });
-    await tx.course.update({
-      where: { id: course.id },
-      data: { ratingAverage: aggregate._avg.rating, ratingCount: aggregate._count._all },
-    });
-    return row;
-  });
 
-  return { rating: saved.rating, review: saved.review, updatedAt: saved.updatedAt.toISOString() };
+  // At the end of a course the review is what completes it, so the server insists on a real one
+  // here, whatever the browser sent. Earlier in the course (and after completion) it stays optional.
+  const requirement = await courseReviewRequirement(prisma, {
+    id: enrollment.id,
+    userId: user.id,
+    courseId: course.id,
+    status: enrollment.status,
+  });
+  const completionStage =
+    requirement.applies && totalChapters > 0 && enrollment.chaptersCompleted >= totalChapters;
+  if (completionStage) {
+    const problem = courseReviewProblem(review);
+    if (problem) {
+      throw new UnprocessableError(problem, COURSE_REVIEW_ERROR_CODES.REVIEW_REQUIRED, [problem]);
+    }
+  }
+
+  const persist = () =>
+    prisma.$transaction(
+      async (tx) => {
+        // The unique (course, learner) key makes this one row however many times it is sent.
+        const row = await tx.courseRating.upsert({
+          where: { courseId_userId: { courseId: course.id, userId: user.id } },
+          create: { courseId: course.id, userId: user.id, rating: input.rating, review },
+          update: { rating: input.rating, review },
+          select: { rating: true, review: true, updatedAt: true },
+        });
+        // Keep the catalog aggregate in the same transaction as the write.
+        const aggregate = await tx.courseRating.aggregate({
+          where: { courseId: course.id },
+          _avg: { rating: true },
+          _count: { _all: true },
+        });
+        await tx.course.update({
+          where: { id: course.id },
+          data: { ratingAverage: aggregate._avg.rating, ratingCount: aggregate._count._all },
+        });
+
+        let courseCompleted = enrollment.status === "COMPLETED";
+        if (completionStage) {
+          // The review was the last thing missing: let the one completion routine finish the course
+          // (status, XP, notification, certificate) in this same transaction.
+          await recomputeEnrollmentRollup(tx, enrollment.id, { preserveActivity: true });
+          const after = await tx.enrollment.findUniqueOrThrow({
+            where: { id: enrollment.id },
+            select: { status: true },
+          });
+          courseCompleted = after.status === "COMPLETED";
+        }
+        return { row, courseCompleted };
+      },
+      { timeout: 30_000 },
+    );
+
+  let saved: Awaited<ReturnType<typeof persist>>;
+  try {
+    saved = await persist();
+  } catch (error) {
+    // Two identical requests racing to create the first row: the loser retries as an update.
+    if ((error as { code?: string } | null)?.code !== "P2002") throw error;
+    saved = await persist();
+  }
+
+  return {
+    rating: saved.row.rating,
+    review: saved.row.review,
+    updatedAt: saved.row.updatedAt.toISOString(),
+    courseCompleted: saved.courseCompleted,
+  };
 }
 
 export async function getMyCourseRating(
   user: SessionUser,
   courseSlug: string,
-): Promise<CourseRatingView | null> {
+): Promise<MyCourseRatingState> {
   const course = await prisma.course.findUnique({
     where: { slug: courseSlug },
     select: { id: true },
   });
   if (!course) throw new NotFoundError("Course not found");
-  const row = await prisma.courseRating.findUnique({
-    where: { courseId_userId: { courseId: course.id, userId: user.id } },
-    select: { rating: true, review: true, updatedAt: true },
-  });
-  return row ? { rating: row.rating, review: row.review, updatedAt: row.updatedAt.toISOString() } : null;
+  const [row, enrollment] = await Promise.all([
+    prisma.courseRating.findUnique({
+      where: { courseId_userId: { courseId: course.id, userId: user.id } },
+      select: { rating: true, review: true, updatedAt: true },
+    }),
+    prisma.enrollment.findUnique({
+      where: { courseId_userId: { courseId: course.id, userId: user.id } },
+      select: { id: true, status: true },
+    }),
+  ]);
+  const reviewRequired = enrollment
+    ? await courseReviewBlocksCompletion(prisma, {
+        id: enrollment.id,
+        userId: user.id,
+        courseId: course.id,
+        status: enrollment.status,
+      })
+    : false;
+  return {
+    rating: row ? { rating: row.rating, review: row.review, updatedAt: row.updatedAt.toISOString() } : null,
+    reviewRequired,
+  };
 }
 
 export async function listCourseReviews(

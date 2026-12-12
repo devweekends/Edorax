@@ -7,7 +7,7 @@ import { notifyMentorHelpQuestion } from "../../src/services/notifications/event
 import { notify, relayUnpushedNotifications } from "../../src/services/notifications/service.js";
 import { recomputeEnrollmentRollup } from "../../src/services/progress/compute.js";
 import { setRealtimeEmitter } from "../../src/services/notifications/realtime.js";
-import { createCourseFixture } from "../helpers/fixtures.js";
+import { createCourseFixture, leaveCourseReview } from "../helpers/fixtures.js";
 
 const app = createApp();
 let fx: Awaited<ReturnType<typeof createCourseFixture>>;
@@ -145,6 +145,8 @@ describe("/api/v1/notifications", () => {
           update: { status: "COMPLETED", completedAt: new Date() },
         });
       }
+      // A course completes once the learner has left its written review, so the setup leaves one.
+      await leaveCourseReview(fx.course.id, fx.learner.id);
       await prisma.$transaction((tx) => recomputeEnrollmentRollup(tx, fx.enrollment.id));
       await prisma.$transaction((tx) => recomputeEnrollmentRollup(tx, fx.enrollment.id));
 

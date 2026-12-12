@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, Pencil, Star } from "lucide-react";
 import { fireMiniConfetti } from "@buildment/learning-ui/components/learn/mini-confetti";
 import {
@@ -11,6 +12,7 @@ import {
 import { RatingHappyDot, StarRating, StarRatingInput } from "@/components/learn/star-rating";
 import { playRatingSubmitSound } from "@/lib/rating-sound";
 import { Button } from "@/components/ui/button";
+import { CourseReviewForm } from "@/components/learn/course-review-form";
 
 /**
  * Course overview rating bar, unlocked once the learner finishes more than half
@@ -22,12 +24,17 @@ export function CourseRatingCard({
   courseTitle,
   initialRating,
   initialDismissed = false,
+  reviewRequired = false,
 }: {
   courseSlug: string;
   courseTitle: string;
   initialRating: CourseRatingView | null;
   initialDismissed?: boolean;
+  /** Every chapter is done and only a valid review is left before the course completes. */
+  reviewRequired?: boolean;
 }) {
+  const router = useRouter();
+  const [completedView, setCompletedView] = useState<CourseRatingView | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [rating, setRating] = useState(initialRating?.rating ?? 0);
   const [review, setReview] = useState(initialRating?.review ?? "");
@@ -64,6 +71,36 @@ export function CourseRatingCard({
     } else {
       setError(res.error);
     }
+  }
+
+  if (reviewRequired && !completedView) {
+    return (
+      <section aria-label="Review this course to complete it">
+        <div className="overflow-hidden rounded-[14px] border border-primary/30 bg-card p-5 text-card-foreground shadow-2xs sm:p-6">
+          <h2 className="font-heading text-base font-bold tracking-tight text-foreground sm:text-lg">
+            One last step: review {courseTitle}
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-muted-foreground">
+            You finished every chapter. Share a star rating and a short review to complete the course. All your
+            lessons stay open while you decide.
+          </p>
+          <CourseReviewForm
+            courseSlug={courseSlug}
+            initialRating={initialRating?.rating ?? 0}
+            initialReview={initialRating?.review ?? ""}
+            submitLabel="Submit review & complete course"
+            onSaved={(view) => {
+              setCompletedView(view);
+              setSaved(view);
+              setRating(view.rating);
+              setReview(view.review ?? "");
+              setEditing(false);
+              router.refresh();
+            }}
+          />
+        </div>
+      </section>
+    );
   }
 
   if (dismissed && !saved && !editing) {

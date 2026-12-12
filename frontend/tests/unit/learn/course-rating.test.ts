@@ -7,6 +7,17 @@ import { CourseRatingCard } from "@/components/learn/course-rating-card";
 import { ChapterCompleteCelebrationModal } from "@/components/learn/chapter-complete-celebration-modal";
 import { playRatingPromptSound, playRatingStarSound, playRatingSubmitSound } from "@/lib/rating-sound";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+}));
+
 vi.mock("@/server/actions/course-rating", () => ({
   saveCourseRatingAction: vi.fn(),
   dismissCourseRatingAction: vi.fn(),

@@ -28,6 +28,7 @@ import { xpKeys } from "../../shared/gamification/xp.js";
 import { gamificationFeatures } from "../gamification/flags.js";
 import { COURSE_COMPLETED_CREDITS, creditKeys, earnCredits } from "../gamification/credits.js";
 import { calculateQuizAssessment } from "./quiz-assessment.js";
+import { courseReviewBlocksCompletion } from "../courses/review-gate.js";
 import { markChapterProgressUpdated } from "./request-sync.js";
 
 // Recomputes denormalized rollups after a new Response is written — see
@@ -223,7 +224,18 @@ export async function recomputeEnrollmentRollup(
   const maxScore = chapterProgress.reduce((sum, p) => sum + p.maxScore, 0);
 
   const totalChapters = chapterIds ? chapterIds.length : await tx.chapter.count({ where: { courseId: enrollment.courseId, archivedAt: null } });
-  const allChaptersComplete = totalChapters > 0 && chaptersCompleted >= totalChapters;
+  const allLessonsDone = totalChapters > 0 && chaptersCompleted >= totalChapters;
+  // Finishing every chapter is not enough: the course completes once a valid review is on file.
+  // Until then it stays IN_PROGRESS at 99%, and lessons remain fully open (see courses/review-gate.ts).
+  const reviewPending =
+    allLessonsDone &&
+    (await courseReviewBlocksCompletion(tx, {
+      id: enrollmentId,
+      userId: enrollment.userId,
+      courseId: enrollment.courseId,
+      status: enrollment.status,
+    }));
+  const allChaptersComplete = allLessonsDone && !reviewPending;
   const roundedPercent = totalChapters > 0 ? Math.round((chaptersCompleted / totalChapters) * 100) : 0;
   const percentComplete = allChaptersComplete ? 100 : Math.min(99, roundedPercent);
 

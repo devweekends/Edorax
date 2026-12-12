@@ -11,7 +11,7 @@ import { loadGamificationSummary } from "../../src/services/gamification/summary
 import { recordStudyHeartbeat } from "../../src/services/progress/heartbeat.js";
 import { loadLearnerHabit } from "../../src/services/progress/learner-habit.js";
 import { dateToDayKey, dayKeyToDate, localDayKey, shiftDayKey } from "../../src/shared/lib/local-date.js";
-import { createCourseFixture, createOrganizationFixture } from "../helpers/fixtures.js";
+import { createCourseFixture, createOrganizationFixture, leaveCourseReview } from "../helpers/fixtures.js";
 
 const app = createApp();
 let fx: Awaited<ReturnType<typeof createCourseFixture>>;
@@ -26,7 +26,13 @@ const flags = {
 beforeAll(async () => {
   fx = await createCourseFixture();
 });
-afterEach(() => Object.assign(env, flags));
+afterEach(async () => {
+  Object.assign(env, flags);
+  // The preferences test hides the learner from game elements and only restores it on its last line.
+  // If it fails earlier, the learner would stay hidden and every leaderboard test after it would read
+  // "disabled" for a reason that has nothing to do with them.
+  await prisma.user.update({ where: { id: fx.learner.id }, data: { gamificationHidden: false } });
+});
 afterAll(async () => {
   await fx.cleanup();
   await prisma.user.deleteMany({ where: { id: { in: extraUserIds } } });
@@ -94,6 +100,8 @@ describe("XP", () => {
     expect((await xpRows()).map((row) => row.source)).toEqual(["chapter_completed"]);
 
     expect((await submitQuiz("a")).status).toBe(200); // second try, all right, makes the chapter eligible
+    // A course completes once the learner has left its written review, so the setup leaves one.
+    await leaveCourseReview(fx.course.id, fx.learner.id);
     expect((await markComplete(fx.chapterB.id)).status).toBe(204);
     const sources = (await xpRows()).map((row) => [row.source, row.amount]);
     expect(sources).toEqual(
@@ -244,6 +252,8 @@ describe("weekly goal and streak freezes", () => {
 describe("dashboard and preferences", () => {
   it("shows XP, level, freezes, course XP and the module stage", async () => {
     const res = await request(app).get("/api/v1/learner/dashboard").set(auth());
+    // TEMPORARY diagnostic: shows why the dashboard answered 500. Remove once the cause is fixed.
+    if (res.status !== 200) console.log("DASHBOARD_ERROR", res.status, JSON.stringify(res.body));
     expect(res.status).toBe(200);
     const { gamification, courses } = res.body.data;
     expect(gamification.features).toEqual({ xp: true, streakFreezes: true, levels: true, career: true, credits: true, leaderboards: true, leagueTiers: true, recovery: true });

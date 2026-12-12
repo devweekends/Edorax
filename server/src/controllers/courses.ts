@@ -93,7 +93,7 @@ export async function putRating(req: Request, res: Response) {
 
 // GET /api/v1/courses/:courseSlug/rating
 export async function getRating(req: Request, res: Response) {
-  ok(res, { rating: await getMyCourseRating(req.user!, req.params.courseSlug as string) });
+  ok(res, await getMyCourseRating(req.user!, req.params.courseSlug as string));
 }
 
 // GET /api/v1/courses/:courseSlug/score

@@ -257,6 +257,13 @@ export function buildMenteeDashboardViewModel(args: {
       actionLabel = "Review completed course";
       actionReason = "The course is complete and available to revisit.";
       priority = 50;
+      } else if (chaptersTotal > 0 && enrollment.chaptersCompleted >= chaptersTotal) {
+      // Every lesson is done but the course only completes once the learner reviews it.
+      state = "IN_PROGRESS";
+      actionLabel = "Write your review to finish";
+      actionReason = "You finished every chapter. Leave a short review to complete the course.";
+      href = overviewHref;
+      priority = 5;
     } else if (enrollment.percentComplete === 0 && (!enrollment.startedAt || !hasBegun(enrollment))) {
       // Enrolling sets startedAt, but a course nobody has opened is not "in progress".
       state = "NOT_STARTED";

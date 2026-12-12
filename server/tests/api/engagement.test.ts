@@ -4,7 +4,7 @@ import { createApp } from "../../src/app.js";
 import { prisma } from "../../src/db/prisma.js";
 import { createSession } from "../../src/services/auth/session.js";
 import { utcDateOnly } from "../../src/services/progress/heartbeat.js";
-import { completeChapter, createCourseFixture } from "../helpers/fixtures.js";
+import { completeChapter, createCourseFixture, leaveCourseReview } from "../helpers/fixtures.js";
 
 const app = createApp();
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -149,6 +149,8 @@ describe("POST /api/v1/events", () => {
     expect(repeated.body.data.events[0]).toMatchObject({ isNew: false, payload: { attempt: 1 } });
 
     expect((await submitQuiz("a")).status).toBe(200);
+    // A course completes once the learner has left its written review, so the setup leaves one.
+    await leaveCourseReview(fx.course.id, fx.learner.id);
     expect((await markComplete(fx.chapterB.id)).status).toBe(204);
     const passed = await track({ type: "quiz_submitted", chapterId: fx.chapterB.id });
     expect(passed.body.data.events.map((event: { type: string; isNew: boolean }) => [event.type, event.isNew])).toEqual([
