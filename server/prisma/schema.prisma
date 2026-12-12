@@ -388,6 +388,8 @@ model User {
   organizationsCreated          Organization[]        @relation("OrganizationCreator")
   organizationInvitesSent       OrganizationInvite[]  @relation("OrganizationInviteSender")
   instructorWithdrawals         InstructorWithdrawal[]
+  reviewDigestPreference        ReviewDigestPreference?
+  reviewDigestItems             ReviewDigestItemState[]
 }
 
 /// A learner's own AI provider key for AI interviews. Only the AES-256-GCM
@@ -1558,6 +1560,49 @@ model NotificationPreference {
   emailOptOut String[] @default([])
   inAppOptOut String[] @default([])
   updatedAt   DateTime @updatedAt
+}
+
+enum ReviewDigestFrequency {
+  OFF
+  WEEKLY
+  THREE_PER_WEEK
+  DAILY
+}
+
+/// Learner preferences and cadence bookkeeping for note review emails.
+model ReviewDigestPreference {
+  userId           String                @id
+  user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  frequency        ReviewDigestFrequency @default(WEEKLY)
+  itemsPerEmail    Int                   @default(5)
+  sendHourLocal    Int                   @default(8)
+  includeCode      Boolean               @default(false)
+  /// Local calendar day ("YYYY-MM-DD") most recently claimed or sent; prevents duplicate daily sends.
+  lastSentLocalDay String?               @db.VarChar(10)
+  lastSentAt       DateTime?
+  /// Set when automatically paused due to sustained inactivity so learners can explicitly resume.
+  pausedAt         DateTime?
+  updatedAt        DateTime              @updatedAt
+
+  @@index([frequency, pausedAt])
+}
+
+/// Per-item spaced-repetition scheduling and feedback state for Review Digest emails.
+model ReviewDigestItemState {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Stable item identity (e.g. "highlight:<id>", "note:<id>", "log:<chapterId>:<promptHash>", "open:<blockId>", "code:<blockId>").
+  itemKey     String    @db.VarChar(160)
+  reviewCount Int       @default(0)
+  lastSentAt  DateTime?
+  nextDueAt   DateTime?
+  discardedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, itemKey])
+  @@index([userId, discardedAt, nextDueAt])
 }
 
 enum EmailOutboxStatus {

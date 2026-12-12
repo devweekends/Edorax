@@ -7,6 +7,7 @@ import { pruneNotifications } from "../services/notifications/cleanup.js";
 import { relayUnpushedNotifications } from "../services/notifications/service.js";
 import { runWeeklyGoalReminders } from "../services/jobs/weekly-goal-reminders.js";
 import { runIntegrityRetention } from "../services/jobs/integrity-retention.js";
+import { runReviewDigestJob } from "../services/review-digest/service.js";
 import { previousLeagueWeek, resetLeaguesForWeek } from "../services/gamification/league.js";
 
 // POST /api/v1/jobs/study-reminders (alias: /inactivity-nudge) — call hourly from an external
@@ -40,4 +41,9 @@ export async function integrityRetention(_req: Request, res: Response) {
 // demotion) and records each learner's placement. Idempotent, so a retry is safe.
 export async function leaderboardReset(_req: Request, res: Response) {
   ok(res, await resetLeaguesForWeek(previousLeagueWeek()));
+}
+
+// POST /api/v1/jobs/review-digest — evaluates learners due for a note review email.
+export async function reviewDigest(_req: Request, res: Response) {
+  ok(res, await runReviewDigestJob());
 }

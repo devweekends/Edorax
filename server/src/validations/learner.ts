@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { STREAK_MILESTONES } from "../shared/lib/streak.js";
 import { realNameSchema } from "../shared/lib/auth-validation.js";
+import { REVIEW_DIGEST_FREQUENCIES } from "../shared/api/review-digest.js";
 
 export const firstRunBody = z.union([
   z.object({ skipped: z.literal(true) }).strict(),
@@ -73,3 +74,13 @@ export const leaderboardHubQuery = z.object({
 });
 
 export type LeaderboardHubQuery = z.infer<typeof leaderboardHubQuery>;
+
+export const reviewDigestUpdateBody = z
+  .object({
+    frequency: z.enum(REVIEW_DIGEST_FREQUENCIES).optional(),
+    itemsPerEmail: z.union([z.literal(3), z.literal(5), z.literal(10)]).optional(),
+    sendHourLocal: z.number().int().min(0).max(23).optional(),
+    includeCode: z.boolean().optional(),
+    resume: z.boolean().optional(),
+  })
+  .strict();

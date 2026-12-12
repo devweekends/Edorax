@@ -25,6 +25,11 @@ import { claimAchievement } from "../services/gamification/achievements.js";
 import { claimQuest as claimQuestService, loadWeeklyQuests } from "../services/gamification/quests.js";
 import { listUserHighlights } from "../services/chapters/highlights.js";
 import { listLearnerNotebookSolvedWork } from "../services/learner/notebook.js";
+import {
+  getReviewDigestSettings,
+  sendReviewDigestPreview,
+  updateReviewDigestSettings,
+} from "../services/review-digest/service.js";
 import type { LeaderboardHubQuery } from "../validations/learner.js";
 
 function displayName(user: { name: string | null; email: string }) {
@@ -199,4 +204,19 @@ export async function highlights(req: Request, res: Response) {
 
 export async function notebook(req: Request, res: Response) {
   ok(res, await listLearnerNotebookSolvedWork(req.user!.id));
+}
+
+// GET /api/v1/learner/review-digest
+export async function reviewDigestGet(req: Request, res: Response) {
+  ok(res, await getReviewDigestSettings(req.user!.id));
+}
+
+// PUT /api/v1/learner/review-digest
+export async function reviewDigestPut(req: Request, res: Response) {
+  ok(res, await updateReviewDigestSettings(req.user!.id, req.body));
+}
+
+// POST /api/v1/learner/review-digest/send-now
+export async function reviewDigestSendNow(req: Request, res: Response) {
+  ok(res, await sendReviewDigestPreview(req.user!.id));
 }

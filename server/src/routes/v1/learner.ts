@@ -14,6 +14,7 @@ import {
   leaderboardQuery,
   profileBody,
   publicProfileBody,
+  reviewDigestUpdateBody,
   rewardsActiveBody,
   streakMilestoneParams,
   weeklyGoalBody,
@@ -59,6 +60,18 @@ router.patch("/rewards/active", validateBody(rewardsActiveBody), learner.rewards
 router.get("/profile", learner.profile);
 router.get("/highlights", learner.highlights);
 router.get("/notebook", learner.notebook);
+router.get("/review-digest", learner.reviewDigestGet);
+router.put("/review-digest", validateBody(reviewDigestUpdateBody), learner.reviewDigestPut);
+router.post(
+  "/review-digest/send-now",
+  userRateLimit({
+    scope: "review-digest-send-now",
+    max: 3,
+    windowMs: 15 * 60_000,
+    message: "You just requested a review email preview. Try again in a few minutes.",
+  }),
+  learner.reviewDigestSendNow,
+);
 router.patch("/highlights/:highlightId", validate({ params: highlightIdParams, body: highlightUpdateBody }), chapters.patchHighlight);
 router.delete("/highlights/:highlightId", validateParams(highlightIdParams), chapters.deleteHighlight);
 router.get("/public-profile", learner.publicProfileGet);

@@ -5,6 +5,7 @@ import { runStudyReminders } from "../services/notifications/reminders.js";
 import { pruneNotifications } from "../services/notifications/cleanup.js";
 import { runWeeklyGoalReminders } from "../services/jobs/weekly-goal-reminders.js";
 import { runIntegrityRetention } from "../services/jobs/integrity-retention.js";
+import { runReviewDigestJob } from "../services/review-digest/service.js";
 import { runOrganizationScheduledReports } from "../services/organizations/scheduled-reports.js";
 import { gamificationFeatures } from "../services/gamification/flags.js";
 import { previousLeagueWeek, resetLeaguesForWeek } from "../services/gamification/league.js";
@@ -34,6 +35,7 @@ const CLEANUP_HOUR_UTC = 0;
  * services/notifications/reminders.ts). A few minutes past the hour keeps clear of the cleanup run.
  */
 const STUDY_REMINDER_MINUTE = 5;
+const REVIEW_DIGEST_MINUTE = 15;
 /**
  * Runs shortly after midnight UTC. Settlement is idempotent per closed week, so running daily
  * settles Monday 00:05 UTC automatically and catches up on the next day if a restart missed it.
@@ -70,6 +72,7 @@ export function nextJobRunAt(job: Pick<ScheduledJob, "hourUtc" | "minute">, from
 export function defaultJobs(): ScheduledJob[] {
   return [
     { name: "study-reminders", minute: STUDY_REMINDER_MINUTE, run: () => runStudyReminders() },
+    { name: "review-digest", minute: REVIEW_DIGEST_MINUTE, run: () => runReviewDigestJob() },
     {
       name: "daily-cleanup",
       hourUtc: CLEANUP_HOUR_UTC,

@@ -12,6 +12,8 @@ export type SendEmailInput = {
   subject: string;
   html: string;
   text: string;
+  /** Optional custom MIME headers (such as List-Unsubscribe / List-Unsubscribe-Post). */
+  headers?: Record<string, string>;
   /** Resend drops a repeat of the same key for 24h, so a retry after a timeout is not a second email. */
   idempotencyKey?: string;
 };
@@ -55,6 +57,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
       subject: input.subject,
       html: await renderEmailLayout(input, appBaseUrl()),
       text: input.text,
+      ...(input.headers ? { headers: input.headers } : {}),
     }),
   });
 
