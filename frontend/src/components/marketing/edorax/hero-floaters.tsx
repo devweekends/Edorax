@@ -4,7 +4,7 @@ import s from "./hero-floaters.module.css";
 // real moment from the product (a shell step passing, a lab check, a hint, a narrated
 // chapter), so the empty margins show what learning here looks like. They are decoration:
 // hidden from screen readers, never in the way of a click, and not shown where there is
-// no room for them (under 1280px wide).
+// no room for them (under 1240px wide).
 
 function Tick() {
   return (

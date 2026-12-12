@@ -3,7 +3,7 @@
   display: none;
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1240px) {
   .layer {
     display: block;
     position: absolute;
@@ -22,7 +22,7 @@
   animation: arrive 0.7s cubic-bezier(0.2, 0.85, 0.25, 1) forwards;
 }
 
-/* Measured from the middle of the page. From 1280px the cards sit under the line of the
+/* Measured from the middle of the page. From 1240px the cards sit under the line of the
    headline, beside the text and buttons (about 700px wide), which leaves them room. */
 .leftTop {
   top: 166px;
