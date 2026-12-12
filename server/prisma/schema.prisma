@@ -462,6 +462,8 @@ model UserProfile {
   headline         String?
   /// Appends " · Learning in public" to the headline on the public page.
   learningInPublic Boolean @default(false)
+  /// Learner-owned AI Tutor personalization profile, topic mastery, blind spots, and reading bookmarks.
+  tutorPersonalization Json?
   updatedAt DateTime @updatedAt
 }
 

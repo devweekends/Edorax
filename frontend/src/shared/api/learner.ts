@@ -235,3 +235,61 @@ export const INSTRUCTOR_ACCESS_ERROR_CODES = {
   ALREADY_INSTRUCTOR: "ALREADY_INSTRUCTOR",
   REQUEST_PENDING: "REQUEST_PENDING",
 } as const;
+
+export type TutorConfidenceLevel = "guess" | "unsure" | "certain";
+
+export type TutorTopicMastery = {
+  topic: string;
+  correct: number;
+  incorrect: number;
+  lastSeenAt: number;
+  confidenceSamples?: number;
+  blindSpots?: number;
+  luckyGuesses?: number;
+  calibratedCount?: number;
+  lastMisconception?: string;
+};
+
+export type TutorChapterBookmark = {
+  chapterId: string;
+  sentenceIndex: number;
+  totalSentences: number;
+  updatedAt: number;
+};
+
+export type TutorPersonalizationProfile = {
+  instructions?: string;
+  role?: string;
+  analogyDomain?: string;
+  learningGoal?: string;
+  languagePreference?: string;
+  customNotes?: string[];
+  useEdoraxSignals?: boolean;
+};
+
+export type TutorInferredSignals = {
+  onboardingSummary?: string;
+  recommendedDepth?: "simple" | "standard" | "deep";
+  skills: string[];
+  voiceStrongConcepts: string[];
+  voiceReviewConcepts: string[];
+};
+
+export type TutorMasterySummary = {
+  totalAnswered: number;
+  accuracyPct: number;
+  strengths: string[];
+  struggles: string[];
+  blindSpots: string[];
+  calibrationPct: number | null;
+  totalConfidenceSamples: number;
+  suggestedDepthNudge?: "simple" | "deep";
+};
+
+export type TutorPersonalizationView = {
+  profile: TutorPersonalizationProfile;
+  mastery: TutorTopicMastery[];
+  bookmarks: Record<string, TutorChapterBookmark>;
+  summary: TutorMasterySummary;
+  inferredSignals?: TutorInferredSignals;
+};

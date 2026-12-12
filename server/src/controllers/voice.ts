@@ -98,7 +98,10 @@ export async function abandonSession(req: Request, res: Response) {
 // POST /api/v1/voice/tts
 export async function synthesizeTts(req: Request, res: Response) {
   const body = req.body as VoiceTtsInput;
-  const { audio, contentType } = await synthesizeVoiceSpeech(req.user!.id, body.text);
+  const { audio, contentType } = await synthesizeVoiceSpeech(req.user!.id, body.text, {
+    voiceName: body.voiceName,
+    model: body.model,
+  });
   res.status(200);
   res.setHeader("Content-Type", contentType);
   res.setHeader("Cache-Control", "private, no-store");

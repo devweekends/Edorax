@@ -59,7 +59,9 @@ const {
   buildPracticeQuizUserPrompt,
   checkPracticeQuiz,
   generatePracticeQuiz,
+  isPositionalOrMetaOption,
   normalizeGeneratedQuestions,
+  scoreQuestionBias,
   sealPracticeAnswers,
   unsealPracticeAnswers,
 } = await import("../../../src/services/ai/chapter-qa/practice-quiz.js");
@@ -99,6 +101,8 @@ describe("practice quiz prompts", () => {
     });
     expect(system).toContain("Keep checkout price.");
     expect(system).not.toContain("SECRET-EXPLANATION");
+    expect(system).toContain("Balance option length and detail");
+    expect(system).toContain("All of the above");
   });
 
   it("escapes angle brackets in untrusted focus and excluded prompts", () => {
@@ -111,10 +115,29 @@ describe("practice quiz prompts", () => {
     expect(prompt.match(/<\/already-asked>/g)).toHaveLength(1);
     expect(prompt).not.toContain("<chapter>");
   });
+
+  it("weaves secondary review-priority into multi-question quizzes even when focus is set", () => {
+    const singlePrompt = buildPracticeQuizUserPrompt({
+      count: 1,
+      focus: "Connection pools",
+      reviewTopics: ["Retries", "Circuit breakers"],
+    });
+    expect(singlePrompt).toContain("<focus>Connection pools</focus>");
+    expect(singlePrompt).not.toContain("<review-priority>");
+
+    const multiPrompt = buildPracticeQuizUserPrompt({
+      count: 3,
+      focus: "Connection pools",
+      reviewTopics: ["Retries", "Circuit breakers"],
+    });
+    expect(multiPrompt).toContain("<focus>Connection pools</focus>");
+    expect(multiPrompt).toContain("<review-priority>");
+    expect(multiPrompt).toContain("Retries, Circuit breakers");
+  });
 });
 
 describe("normalizeGeneratedQuestions", () => {
-  it("normalizes option ids, maps correctOptionIds, and limits to maxCount", () => {
+  it("normalizes option ids, remaps shuffled correctOptionIds, and limits to maxCount", () => {
     const normalized = normalizeGeneratedQuestions(
       {
         questions: [
@@ -141,7 +164,8 @@ describe("normalizeGeneratedQuestions", () => {
           },
         ],
       },
-      1
+      1,
+      { randomInt: () => 0 } // swaps index 1 with index 0
     );
     expect(normalized).toHaveLength(1);
     expect(normalized[0]!.publicQuestion).toEqual({
@@ -149,11 +173,60 @@ describe("normalizeGeneratedQuestions", () => {
       quizType: "single",
       prompt: "Why copy the price?",
       options: [
-        { id: "a", label: "Catalog prices can change later" },
-        { id: "b", label: "It saves disk space" },
+        { id: "a", label: "It saves disk space" },
+        { id: "b", label: "Catalog prices can change later" },
       ],
     });
-    expect(normalized[0]!.sealedQuestion.correctOptionIds).toEqual(["a"]);
+    expect(normalized[0]!.sealedQuestion.correctOptionIds).toEqual(["b"]);
+  });
+
+  it("distributes single-choice correct answers across all slots and keeps True before False", () => {
+    const seenPositions = new Set<string>();
+    const rawSingle = {
+      questions: [
+        {
+          quizType: "single",
+          prompt: "Which statement holds?",
+          options: [
+            { id: "1", label: "Correct concept" },
+            { id: "2", label: "Distractor one" },
+            { id: "3", label: "Distractor two" },
+            { id: "4", label: "Distractor three" },
+          ],
+          correctOptionIds: ["1"],
+          explanation: "Concept applies.",
+        },
+      ],
+    };
+    for (let i = 0; i < 200; i++) {
+      const res = normalizeGeneratedQuestions(rawSingle, 1);
+      expect(res).toHaveLength(1);
+      seenPositions.add(res[0]!.sealedQuestion.correctOptionIds[0]!);
+    }
+    expect([...seenPositions].sort()).toEqual(["a", "b", "c", "d"]);
+
+    const tf = normalizeGeneratedQuestions(
+      {
+        questions: [
+          {
+            quizType: "true-false",
+            prompt: "Receipts freeze prices.",
+            options: [
+              { id: "f", label: "False" },
+              { id: "t", label: "True" },
+            ],
+            correctOptionIds: ["t"],
+            explanation: "Prices are snapshotted.",
+          },
+        ],
+      },
+      1
+    );
+    expect(tf[0]!.publicQuestion.options).toEqual([
+      { id: "a", label: "True" },
+      { id: "b", label: "False" },
+    ]);
+    expect(tf[0]!.sealedQuestion.correctOptionIds).toEqual(["a"]);
   });
 
   it("rejects single-choice questions with multiple correct answers or unknown option ids", () => {
@@ -234,9 +307,10 @@ describe("generatePracticeQuiz & checkPracticeQuiz", () => {
       ],
     });
     const { client, create } = fakeClient({ text: modelJson });
+    const identityRandomInt = (maxExclusive: number) => maxExclusive - 1;
     const generated = await generatePracticeQuiz(
       { chapterId: "ch1", user, count: 2, focus: "price snapshots", excludePrompts: ["Old prompt"] },
-      { client, sealKey: SEAL_KEY, now: () => 1_000 }
+      { client, sealKey: SEAL_KEY, now: () => 1_000, randomInt: identityRandomInt }
     );
 
     expect(create).toHaveBeenCalledOnce();
@@ -380,5 +454,150 @@ describe("practice quiz validations", () => {
       practiceQuizCheckBody.safeParse({ answerToken: "tok", answers: [{ id: "pq1", selected: ["a"] }] }).success
     ).toBe(true);
     expect(practiceQuizCheckBody.safeParse({ answerToken: "", answers: [] }).success).toBe(false);
+    expect(practiceQuizGenerateBody.safeParse({ depth: "deep" }).success).toBe(true);
+    expect(practiceQuizGenerateBody.safeParse({ depth: "invalid" }).success).toBe(false);
+  });
+
+  it("exposes progressive hints on generate and sealed sourceHeading on check", async () => {
+    const { client } = fakeClient({
+      text: JSON.stringify({
+        questions: [
+          {
+            quizType: "single",
+            prompt: "Why copy the price onto order lines?",
+            options: [
+              { id: "opt1", label: "Historical accuracy" },
+              { id: "opt2", label: "Faster joins" },
+            ],
+            correctOptionIds: ["opt1"],
+            hints: ["Think about what happens if catalog prices change next month.", "Receipts must stay immutable."],
+            explanation: "Copying preserves what was paid.",
+            sourceHeading: "Why prices are stored on the order",
+          },
+        ],
+      }),
+    });
+
+    const generated = await generatePracticeQuiz(
+      { chapterId: "ch1", user, count: 1, depth: "deep" },
+      { client, sealKey: SEAL_KEY, now: () => 1_000, randomInt: (n) => n - 1 }
+    );
+    expect(generated.questions[0]!.hints).toEqual([
+      "Think about what happens if catalog prices change next month.",
+      "Receipts must stay immutable.",
+    ]);
+    expect(JSON.stringify(generated.questions[0])).not.toContain("Why prices are stored on the order");
+
+    const checked = await checkPracticeQuiz(
+      { chapterId: "ch1", user, answerToken: generated.answerToken, answers: [{ id: "pq1", selected: ["a"] }] },
+      { sealKey: SEAL_KEY, now: () => 2_000 }
+    );
+    expect(checked.results[0]!.sourceHeading).toBe("Why prices are stored on the order");
+  });
+
+  it("filters positional meta-options, scores cue bias, prefers cleaner candidates, and stratifies 3Q single slots", () => {
+    expect(isPositionalOrMetaOption("All of the above")).toBe(true);
+    expect(isPositionalOrMetaOption("None of the above")).toBe(true);
+    expect(isPositionalOrMetaOption("Both A and B")).toBe(true);
+    expect(isPositionalOrMetaOption("Bounded timeouts prevent thread starvation")).toBe(false);
+
+    const biasedBias = scoreQuestionBias({
+      quizType: "single",
+      options: [
+        { id: "a", label: "It reduces tail latency because callers always cap total wait time (preventing cascade)" },
+        { id: "b", label: "Never fails" },
+        { id: "c", label: "Always skips retries" },
+        { id: "d", label: "Only increases RAM" },
+      ],
+      correctOptionIds: ["a"],
+    });
+    const cleanBias = scoreQuestionBias({
+      quizType: "single",
+      options: [
+        { id: "a", label: "Wait durations grow exponentially between retries" },
+        { id: "b", label: "Wait durations remain constant across all attempts" },
+        { id: "c", label: "Requests drop TLS negotiation on second attempts" },
+        { id: "d", label: "Callers double payload compression on timeouts" },
+      ],
+      correctOptionIds: ["a"],
+    });
+    expect(biasedBias).toBeGreaterThan(cleanBias);
+
+    const ranked = normalizeGeneratedQuestions(
+      {
+        questions: [
+          {
+            quizType: "single",
+            prompt: "Biased candidate",
+            options: [
+              { id: "1", label: "It helps because callers typically bound total wait time (avoiding queue starvation cleanly)" },
+              { id: "2", label: "Never timeouts" },
+              { id: "3", label: "Always retries forever" },
+              { id: "4", label: "Only uses UDP" },
+            ],
+            correctOptionIds: ["1"],
+            explanation: "Bounded timeouts protect queues.",
+          },
+          {
+            quizType: "single",
+            prompt: "Clean candidate",
+            options: [
+              { id: "1", label: "Per-attempt sockets enforce bounded TCP handshake delays" },
+              { id: "2", label: "Per-attempt sockets disable certificate checking entirely" },
+              { id: "3", label: "Per-attempt sockets bypass kernel send buffers" },
+              { id: "4", label: "Per-attempt sockets reuse expired DNS responses" },
+            ],
+            correctOptionIds: ["1"],
+            explanation: "Handshake timeouts prevent indefinite stalls.",
+          },
+          {
+            quizType: "single",
+            prompt: "Meta option candidate",
+            options: [
+              { id: "1", label: "All of the above" },
+              { id: "2", label: "Some retries" },
+              { id: "3", label: "Zero retries" },
+            ],
+            correctOptionIds: ["1"],
+            explanation: "Invalid meta option.",
+          },
+        ],
+      },
+      1,
+      { preferLeastBiased: true }
+    );
+    expect(ranked).toHaveLength(1);
+    expect(ranked[0]!.publicQuestion.prompt).toBe("Clean candidate");
+
+    // Multi-question single-choice batch stratifies slots so 3 questions get 3 distinct answer positions.
+    const slotCounts = { a: 0, b: 0, c: 0, d: 0 };
+    const threeSingleRaw = {
+      questions: [1, 2, 3].map((n) => ({
+        quizType: "single" as const,
+        prompt: `Question ${n}`,
+        options: [
+          { id: "1", label: "Accurate chapter mechanism statement" },
+          { id: "2", label: "Plausible misconception number one" },
+          { id: "3", label: "Plausible misconception number two" },
+          { id: "4", label: "Plausible misconception number three" },
+        ],
+        correctOptionIds: ["1"],
+        explanation: "Because.",
+      })),
+    };
+    for (let i = 0; i < 200; i++) {
+      const batch = normalizeGeneratedQuestions(threeSingleRaw, 3);
+      expect(batch).toHaveLength(3);
+      const slots = batch.map((q) => q.sealedQuestion.correctOptionIds[0]!);
+      expect(new Set(slots).size).toBe(3);
+      for (const s of slots) slotCounts[s as keyof typeof slotCounts]++;
+    }
+    expect(slotCounts.a).toBeGreaterThan(80);
+    expect(slotCounts.b).toBeGreaterThan(80);
+    expect(slotCounts.c).toBeGreaterThan(80);
+    expect(slotCounts.d).toBeGreaterThan(80);
+
+    expect(buildPracticeQuizUserPrompt({ count: 3, trueFalseTarget: "false" })).toContain("make the correct answer FALSE");
+    expect(buildPracticeQuizUserPrompt({ count: 3, trueFalseTarget: "true" })).toContain("make the correct answer TRUE");
   });
 });

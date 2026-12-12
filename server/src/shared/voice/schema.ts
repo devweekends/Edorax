@@ -86,8 +86,29 @@ export const VoiceTurnInputSchema = z.object({
 });
 export type VoiceTurnInput = z.infer<typeof VoiceTurnInputSchema>;
 
+export const VOICE_TTS_VOICES = [
+  "Kore",
+  "Puck",
+  "Zephyr",
+  "Aoede",
+  "Charon",
+  "Fenrir",
+  "Leda",
+  "Orus",
+] as const;
+export type VoiceTtsVoiceName = (typeof VOICE_TTS_VOICES)[number];
+
+export const VOICE_TTS_MODELS = [
+  "gemini-3.8-flash-lite-tts",
+  "gemini-2.5-flash-preview-tts",
+  "gemini-2.5-pro-preview-tts",
+] as const;
+export type VoiceTtsModelName = (typeof VOICE_TTS_MODELS)[number];
+
 export const VoiceTtsInputSchema = z.object({
   text: z.string().trim().min(1).max(VOICE_LIMITS.ttsTextMax),
+  voiceName: z.enum(VOICE_TTS_VOICES).optional(),
+  model: z.enum(VOICE_TTS_MODELS).optional(),
 });
 export type VoiceTtsInput = z.infer<typeof VoiceTtsInputSchema>;
 

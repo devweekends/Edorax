@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useState, useCallback } from "react";
+import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { useBrowserStorage, useHydrated } from "@/lib/use-browser-storage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,11 +32,24 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import type { HelpThreadView } from "@/shared/api/help";
 import { HeadingNotesProvider } from "@/components/learn/heading-note";
 import { ChapterAudio } from "@/components/learn/chapter-audio";
-import { CourseRatingPrompt } from "@/components/learn/course-rating-modal";
+import { CourseRatingModal, CourseRatingPrompt } from "@/components/learn/course-rating-modal";
 import { ReaderRatingButton } from "@/components/learn/course-rating-link";
 import { AskChapterPanel } from "@/components/learn/ask-chapter-panel";
-import { AskChapterProvider } from "@/components/learn/ask-chapter-context";
+import {
+  AskChapterProvider,
+  useAskChapter,
+  type ChapterFlowControls,
+} from "@/components/learn/ask-chapter-context";
+import { ChapterCompleteCelebrationModal } from "@/components/learn/chapter-complete-celebration-modal";
+import { markChapterComplete } from "@/server/actions/progress";
+import { playFeedback } from "@/lib/sound-feedback";
+import { toast } from "@/components/ui/app-toast";
+import { fireMiniConfetti } from "@buildment/learning-ui/components/learn/mini-confetti";
 import { AskAiFloating } from "@/components/learn/ask-ai-floating";
+import { ChapterReadAloudProvider } from "@/components/learn/chapter-read-aloud-context";
+import { ChapterReadAloudBar, ReadAloudTrigger } from "@/components/learn/chapter-read-aloud";
+import { ChapterCheckpointModal } from "@/components/learn/chapter-checkpoint-modal";
+import { ChapterTutorSidebar, TutorSidebarToggle } from "@/components/learn/chapter-tutor-sidebar";
 import type { ChapterNarration } from "@/lib/narration";
 import { PredictRevealProvider } from "@buildment/learning-ui/components/learn/predict-reveal";
 import { ChapterLinkProvider } from "@buildment/learning-ui/components/learn/chapter-link-context";
@@ -60,6 +73,61 @@ function FocusProgressBar({ scrollRef }: { scrollRef: React.RefObject<HTMLElemen
         style={{ width: `${progress}%` }}
       />
     </div>
+  );
+}
+
+function ChapterTocToggle({
+  rightCollapsed,
+  onToggle,
+  dockedDesktop,
+}: {
+  rightCollapsed: boolean;
+  onToggle: () => void;
+  dockedDesktop: boolean;
+}) {
+  const { ask, windowOpen, closeWindow } = useAskChapter();
+  const tutorDockedOpen = dockedDesktop && windowOpen && ask.available;
+  return (
+    <TocToggle
+      collapsed={rightCollapsed || tutorDockedOpen}
+      onClick={() => {
+        if (tutorDockedOpen) {
+          closeWindow();
+          if (rightCollapsed) onToggle();
+          return;
+        }
+        onToggle();
+      }}
+    />
+  );
+}
+
+function ChapterRightRail({
+  headings,
+  rightCollapsed,
+  onToggle,
+  isMobile,
+  focusMode,
+}: {
+  headings: Heading[];
+  rightCollapsed: boolean;
+  onToggle: () => void;
+  isMobile: boolean;
+  focusMode: boolean;
+}) {
+  const { ask, windowOpen } = useAskChapter();
+  const dockedDesktop = !isMobile && !focusMode;
+  const tutorDockedOpen = dockedDesktop && windowOpen && ask.available;
+  return (
+    <>
+      <ChapterTutorSidebar docked={dockedDesktop} />
+      <ChapterToc
+        headings={headings}
+        collapsed={rightCollapsed || tutorDockedOpen}
+        onToggle={onToggle}
+        mobileSheet={isMobile || focusMode}
+      />
+    </>
   );
 }
 
@@ -171,13 +239,131 @@ export function ChapterReaderShell({
   const [mentorOpen, setMentorOpen] = useState(false);
   const openMentor = useCallback(() => setMentorOpen(true), []);
   const study = useStudySession(chapterId);
+  const [markedCompleteChapterId, setMarkedCompleteChapterId] = useState<string | null>(null);
+  const effectiveChapterComplete = chapterComplete || markedCompleteChapterId === chapterId;
+  const [tutorCelebrationOpen, setTutorCelebrationOpen] = useState(false);
+  const [tutorMarkingComplete, setTutorMarkingComplete] = useState(false);
+  const [tutorRatingOpen, setTutorRatingOpen] = useState(false);
+  const [tutorReportOpen, setTutorReportOpen] = useState(false);
   const layoutBeforeFocus = useRef({ left: true, right: true });
   const skipFocusRestore = useRef(false);
   const wantsFullscreen = useRef(false);
 
   // After a long while on an unfinished chapter, the helper mascot offers a mentor.
-  useMascot({ watchChapter: chapterComplete ? null : { chapterId, estimatedMinutes } });
+  const { track } = useMascot({
+    watchChapter: effectiveChapterComplete ? null : { chapterId, estimatedMinutes },
+  });
   const quizAutoFocusSlug = useRef<string | null>(null);
+
+  const courseCompletedCount =
+    modules.reduce((total, module) => total + module.completedCount, 0) +
+    (!chapterComplete && markedCompleteChapterId === chapterId ? 1 : 0);
+  const courseTotalCount = modules.reduce((total, module) => total + module.chapters.length, 0);
+  const nextChapterHref = next ? `/courses/${courseSlug}/${next.slug}` : undefined;
+
+  const markCompleteFromTutor = useCallback(
+    async (opts?: { openCelebrationModal?: boolean }) => {
+      if (
+        tutorMarkingComplete ||
+        effectiveChapterComplete ||
+        !canMarkComplete ||
+        reflectionPending
+      ) {
+        return false;
+      }
+      setTutorMarkingComplete(true);
+      try {
+        const result = await markChapterComplete({ chapterId });
+        if (!result.ok) {
+          toast(result.error, "error");
+          return false;
+        }
+        setMarkedCompleteChapterId(chapterId);
+        if (
+          scrollRef.current &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ) {
+          fireMiniConfetti(scrollRef.current);
+        }
+        playFeedback("completion");
+        track({ type: "chapter_completed", chapterId });
+        if (opts?.openCelebrationModal !== false) {
+          setTutorCelebrationOpen(true);
+        }
+        router.refresh();
+        return true;
+      } finally {
+        setTutorMarkingComplete(false);
+      }
+    },
+    [
+      canMarkComplete,
+      chapterId,
+      effectiveChapterComplete,
+      reflectionPending,
+      router,
+      track,
+      tutorMarkingComplete,
+    ]
+  );
+
+  const replayCelebrationFromTutor = useCallback(() => {
+    if (
+      scrollRef.current &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      fireMiniConfetti(scrollRef.current);
+    }
+    playFeedback("completion");
+    setTutorCelebrationOpen(true);
+  }, []);
+
+  const chapterFlow = useMemo<ChapterFlowControls>(
+    () => ({
+      courseSlug,
+      recap,
+      chapterComplete: effectiveChapterComplete,
+      canMarkComplete,
+      reflectionPending,
+      checkpointsCompleted,
+      checkpointsTotal,
+      courseCompleted: courseCompletedCount,
+      courseTotal: courseTotalCount,
+      nextHref: nextChapterHref,
+      nextTitle: next?.title,
+      nextLocked,
+      canRateCourse,
+      myCourseRating,
+      studySessionSeconds: study.sessionSeconds,
+      studyChapterTotalSeconds: study.chapterTotalSeconds,
+      markingComplete: tutorMarkingComplete,
+      markComplete: markCompleteFromTutor,
+      replayCelebration: replayCelebrationFromTutor,
+      openCourseRating: () => setTutorRatingOpen(true),
+      openLessonFeedback: () => setTutorReportOpen(true),
+    }),
+    [
+      canMarkComplete,
+      canRateCourse,
+      checkpointsCompleted,
+      checkpointsTotal,
+      courseCompletedCount,
+      courseSlug,
+      courseTotalCount,
+      effectiveChapterComplete,
+      markCompleteFromTutor,
+      myCourseRating,
+      next?.title,
+      nextChapterHref,
+      nextLocked,
+      recap,
+      reflectionPending,
+      replayCelebrationFromTutor,
+      study.chapterTotalSeconds,
+      study.sessionSeconds,
+      tutorMarkingComplete,
+    ]
+  );
 
   // Single coalesced refresh for every block, checklist, learning log, and future
   // component whose API call updates chapter progress on the server.
@@ -341,7 +527,14 @@ export function ChapterReaderShell({
   }, [chapterSlug, showSkeleton]);
 
   return (
-    <AskChapterProvider chapterId={chapterId} headings={headings} enabled={readerMode !== "QUIZ"} onAskMentor={openMentor}>
+    <AskChapterProvider
+      chapterId={chapterId}
+      headings={headings}
+      enabled={readerMode !== "QUIZ"}
+      onAskMentor={openMentor}
+      chapterFlow={chapterFlow}
+    >
+    <ChapterReadAloudProvider articleRef={articleRef} scrollRef={scrollRef} chapterId={chapterId} enabled={readerMode !== "QUIZ"}>
     <div
       data-reader-mode={readerMode}
       className={cn("relative h-[100dvh] overflow-hidden bg-background text-foreground", focusMode && "bg-background")}
@@ -375,7 +568,7 @@ export function ChapterReaderShell({
               <CheckpointHeaderLabel
                 completed={checkpointsCompleted}
                 total={checkpointsTotal}
-                chapterComplete={chapterComplete}
+                chapterComplete={effectiveChapterComplete}
               />
               <StudyClock
                 className="hidden sm:flex"
@@ -414,11 +607,13 @@ export function ChapterReaderShell({
                   <ThemeToggle />
                   <FocusModeToggle active={focusMode} onClick={toggleFocusMode} />
                 </div>
-                <div className="hidden md:block">
-                  <TocToggle
-                  collapsed={rightCollapsed}
-                  onClick={() => setRightCollapsed(!rightCollapsed)}
-                />
+                <div className="hidden items-center gap-1.5 md:flex">
+                  {readerMode !== "QUIZ" ? <TutorSidebarToggle /> : null}
+                  <ChapterTocToggle
+                    rightCollapsed={rightCollapsed}
+                    onToggle={() => setRightCollapsed(!rightCollapsed)}
+                    dockedDesktop={!isMobile && !focusMode}
+                  />
                 </div>
                 <UserMenuDropdown user={user} compact signOutAction={signOutAction} />
               </div>
@@ -472,6 +667,7 @@ export function ChapterReaderShell({
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-mono text-xs tabular-nums text-muted-foreground">{lessonLabel}</p>
                     <div className="flex items-center gap-1">
+                      {readerMode !== "QUIZ" ? <ReadAloudTrigger /> : null}
                       {prev ? <EarlierAnswersButton /> : null}
                       <ReportIssueDialog
                         courseId={courseId}
@@ -575,7 +771,9 @@ export function ChapterReaderShell({
                   <ChapterHighlights chapterId={chapterId} initialHighlights={highlights} articleRef={articleRef} focusMode={focusMode} focusHighlightId={focusHighlightId} />
                 ) : null}
 
-                {readerMode !== "QUIZ" ? <AskChapterPanel /> : null}
+                {readerMode !== "QUIZ" ? (
+                  <AskChapterPanel dockedDesktop={!isMobile && !focusMode} />
+                ) : null}
 
                 {!(focusMode && readerMode === "QUIZ") ? (
                   <ChapterNav
@@ -584,15 +782,15 @@ export function ChapterReaderShell({
                     next={next}
                     nextLocked={nextLocked}
                     chapterId={chapterId}
-                    chapterComplete={chapterComplete}
+                    chapterComplete={effectiveChapterComplete}
                     canMarkComplete={canMarkComplete}
                     checkpointsCompleted={checkpointsCompleted}
                     checkpointsTotal={checkpointsTotal}
                     nextHref={next ? `/courses/${courseSlug}/${next.slug}` : undefined}
                     nextTitle={next?.title}
                     reflectionPending={reflectionPending}
-                    courseCompleted={modules.reduce((total, module) => total + module.completedCount, 0)}
-                    courseTotal={modules.reduce((total, module) => total + module.chapters.length, 0)}
+                    courseCompleted={courseCompletedCount}
+                    courseTotal={courseTotalCount}
                     recap={recap}
                   />
                 ) : null}
@@ -630,24 +828,56 @@ export function ChapterReaderShell({
               </EarlierAnswersProvider>
             </main>
 
-            <ChapterToc
+            <ChapterRightRail
               headings={headings}
-              collapsed={rightCollapsed}
+              rightCollapsed={rightCollapsed}
               onToggle={() => setRightCollapsed(!rightCollapsed)}
-              mobileSheet={isMobile || focusMode}
+              isMobile={isMobile}
+              focusMode={focusMode}
             />
           </div>
         </div>
 
         {focusMode && <ReaderFocusDock onExitFocus={() => void exitFocusMode()} />}
-        <AskAiFloating focusMode={focusMode} />
+        {readerMode !== "QUIZ" ? <ChapterCheckpointModal /> : null}
+        <ChapterReadAloudBar focusMode={focusMode} />
+        <AskAiFloating focusMode={focusMode} dockedDesktop={!isMobile && !focusMode} />
         <CourseRatingPrompt
           courseSlug={courseSlug}
           courseTitle={courseTitle}
           shouldPrompt={promptCourseRating}
         />
+        <ChapterCompleteCelebrationModal
+          open={tutorCelebrationOpen}
+          onClose={() => setTutorCelebrationOpen(false)}
+          courseSlug={courseSlug}
+          recap={recap}
+          courseCompleted={courseCompletedCount}
+          courseTotal={courseTotalCount}
+          nextHref={nextLocked && !effectiveChapterComplete ? undefined : nextChapterHref}
+          nextTitle={next?.title}
+        />
+        <CourseRatingModal
+          open={tutorRatingOpen}
+          onClose={() => setTutorRatingOpen(false)}
+          courseSlug={courseSlug}
+          courseTitle={courseTitle}
+          initialRating={myCourseRating?.rating ?? 0}
+          initialReview={myCourseRating?.review ?? ""}
+          dismissLabel="Cancel"
+          onSubmitted={() => router.refresh()}
+        />
+        <ReportIssueDialog
+          courseId={courseId}
+          chapterId={chapterId}
+          chapterTitle={chapterTitle}
+          open={tutorReportOpen}
+          onOpenChange={setTutorReportOpen}
+          hideTrigger
+        />
       </ReaderShellFade>
     </div>
+    </ChapterReadAloudProvider>
     </AskChapterProvider>
   );
 }

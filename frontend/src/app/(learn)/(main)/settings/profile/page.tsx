@@ -10,6 +10,7 @@ import { serverApiFetch } from "@/lib/api-server";
 import { ProfileForm } from "@/components/auth/profile-form";
 import { PasswordForm } from "@/components/auth/password-form";
 import { AiKeySettings } from "@/components/learner/ai-key-settings";
+import { VoiceModelSettings } from "@/components/learner/voice-model-settings";
 import { ProfileSettingsHero } from "@/components/auth/profile-settings-hero";
 import { GamificationPreferences } from "@/components/auth/gamification-preferences";
 import { ProfileSettingsTabs } from "@/components/auth/profile-settings-tabs";
@@ -74,6 +75,7 @@ export default async function ProfileSettingsPage() {
               content: (
                 <div className="space-y-4">
                   <AiKeySettings initial={aiStatus} />
+                  <VoiceModelSettings />
                   {gamification && gameFeaturesOn ? <GamificationPreferences initial={gamification} /> : null}
                 </div>
               ),

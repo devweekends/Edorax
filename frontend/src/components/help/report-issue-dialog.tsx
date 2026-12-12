@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { CheckCircle2, Flag, X } from "lucide-react";
 import { reportLessonIssue } from "@/server/actions/lesson-report";
@@ -23,16 +23,31 @@ export function ReportIssueDialog({
   chapterId,
   chapterTitle,
   variant = "icon",
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
 }: {
   courseId: string;
   chapterId: string;
   chapterTitle: string;
   /** "button" is the labelled Give feedback button in the lesson top bar; "icon" is the small flag by the title. */
   variant?: "icon" | "button";
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pendingQuoteRef = useRef("");
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (!isControlled) setInternalOpen(next);
+      onOpenChange?.(next);
+    },
+    [isControlled, onOpenChange]
+  );
   const [category, setCategory] = useState<Category>("ERROR");
   const [body, setBody] = useState("");
   const [quote, setQuote] = useState("");
@@ -44,7 +59,8 @@ export function ReportIssueDialog({
 
   // The dialog is a native modal that outlives client-side navigation, so close it when the page changes.
   useEffect(() => {
-    setOpen(false);
+    const dialog = dialogRef.current;
+    if (dialog?.open) dialog.close();
   }, [pathname]);
 
   useEffect(() => {
@@ -74,7 +90,9 @@ export function ReportIssueDialog({
 
   function close() {
     if (pending) return;
-    setOpen(false);
+    setSubmitted(false);
+    setError(null);
+    if (open) setOpen(false);
   }
 
   async function submit() {
@@ -113,21 +131,23 @@ export function ReportIssueDialog({
 
   return (
     <>
-      <button
-        type="button"
-        onMouseDown={captureSelection}
-        onClick={start}
-        title="Report an issue with this lesson"
-        aria-label="Report an issue with this lesson"
-        className={
-          variant === "button"
-            ? "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border-2 border-primary bg-primary/5 px-2.5 text-[15px] font-semibold text-primary transition-colors outline-none hover:bg-primary/10 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow sm:px-4"
-            : "inline-flex size-8 items-center justify-center rounded-[8px] text-muted-foreground/70 transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
-        }
-      >
-        <Flag className={variant === "button" ? "size-5 shrink-0" : "size-4 shrink-0"} aria-hidden />
-        {variant === "button" ? <span className="hidden sm:inline">Give feedback</span> : null}
-      </button>
+      {!hideTrigger ? (
+        <button
+          type="button"
+          onMouseDown={captureSelection}
+          onClick={start}
+          title="Report an issue with this lesson"
+          aria-label="Report an issue with this lesson"
+          className={
+            variant === "button"
+              ? "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border-2 border-primary bg-primary/5 px-2.5 text-[15px] font-semibold text-primary transition-colors outline-none hover:bg-primary/10 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow sm:px-4"
+              : "inline-flex size-8 items-center justify-center rounded-[8px] text-muted-foreground/70 transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
+          }
+        >
+          <Flag className={variant === "button" ? "size-5 shrink-0" : "size-4 shrink-0"} aria-hidden />
+          {variant === "button" ? <span className="hidden sm:inline">Give feedback</span> : null}
+        </button>
+      ) : null}
 
       <dialog
         ref={dialogRef}

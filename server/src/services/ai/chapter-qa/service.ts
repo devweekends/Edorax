@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { env, learnerQaAvailable } from "../../../config/env.js";
 import { prisma } from "../../../db/prisma.js";
+import type { ChapterAskDepth, ChapterAskStyle } from "../../../shared/api/chapters.js";
 import { applyTokens, contentTokenValues } from "../../../shared/lib/content-tokens.js";
 import { resolveCourseFamily } from "../../../shared/lib/course-tracks.js";
 import type { ChapterQuestionAnswer, ChapterQuestionStatus } from "./types.js";
@@ -11,6 +12,7 @@ import { bypassProgressGatingForEmail } from "../../auth/seed-access.js";
 import { requireBlockSubmissionAccess } from "../../enrollment/api-learn-access.js";
 import { ChapterLockedError, assertChapterUnlocked } from "../../progress/gate.js";
 import { AiError, createChatCompletion, type ChatMessage } from "../openrouter.js";
+import { loadTutorPersonalizationForPrompt } from "../../learner/tutor-personalization.js";
 import { readCourseAssistant } from "./assistant.js";
 import { ANSWER_MAX_TOKENS, buildMessages, buildSystemPrompt, modelSettings, type PreviousTurn } from "./prompt.js";
 import { resolveQaProvider, upstreamErrorStatus } from "./provider.js";
@@ -81,7 +83,14 @@ type Prepared = {
   remaining: { remaining: number; dailyLimit: number };
 };
 
-export type AskInput = { chapterId: string; user: SessionUser | undefined; question: string; previous?: PreviousTurn };
+export type AskInput = {
+  chapterId: string;
+  user: SessionUser | undefined;
+  question: string;
+  previous?: PreviousTurn;
+  style?: ChapterAskStyle;
+  depth?: ChapterAskDepth;
+};
 
 /** Access, limits and the model request, shared by the single and streaming paths. A question is reserved here. */
 async function prepareQuestion(input: AskInput): Promise<Prepared> {
@@ -91,13 +100,19 @@ async function prepareQuestion(input: AskInput): Promise<Prepared> {
   const family = resolveCourseFamily(chapter.course.familySlug, chapter.course.variantFamily);
   const source = applyTokens(chapter.compiled ?? chapter.source, contentTokenValues(family, enrollment.variantSlug));
   const assistant = readCourseAssistant(chapter.course.assistant);
+  const { promptBlock } = await loadTutorPersonalizationForPrompt(learner.id, {
+    enrollmentId: enrollment.id,
+    chapterId: chapter.id,
+  });
   const systemPrompt = buildSystemPrompt({
     courseTitle: chapter.course.title,
     chapterTitle: chapter.title,
     source,
     guidance: assistant.guidance,
+    style: input.style,
+    depth: input.depth,
   });
-  const messages = buildMessages(input.question, input.previous);
+  const messages = buildMessages(input.question, input.previous, promptBlock);
 
   const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id });
   try {

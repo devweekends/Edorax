@@ -73,3 +73,37 @@ export const leaderboardHubQuery = z.object({
 });
 
 export type LeaderboardHubQuery = z.infer<typeof leaderboardHubQuery>;
+
+export const tutorPersonalizationProfileBody = z.object({
+  instructions: z.string().trim().max(500).optional().default(""),
+  role: z.string().trim().max(120).optional().default(""),
+  analogyDomain: z.string().trim().max(100).optional().default(""),
+  learningGoal: z.string().trim().max(160).optional().default(""),
+  languagePreference: z.string().trim().max(80).optional().default(""),
+  customNotes: z.array(z.string().trim().min(1).max(160)).max(8).optional().default([]),
+  useEdoraxSignals: z.boolean().optional(),
+});
+export type TutorPersonalizationProfileBody = z.infer<typeof tutorPersonalizationProfileBody>;
+
+export const tutorMasteryOutcomeBody = z.object({
+  topic: z.string().trim().min(1).max(80),
+  correct: z.boolean(),
+  confidence: z.enum(["guess", "unsure", "certain"]).optional(),
+  misconception: z.string().trim().max(220).optional(),
+});
+export type TutorMasteryOutcomeBody = z.infer<typeof tutorMasteryOutcomeBody>;
+
+const FORBIDDEN_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+export const tutorBookmarkBody = z.object({
+  chapterId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[a-zA-Z0-9_-]+$/, "Invalid chapterId")
+    .refine((value) => !FORBIDDEN_OBJECT_KEYS.has(value), "Invalid chapterId"),
+  sentenceIndex: z.number().int().min(0).max(5000),
+  totalSentences: z.number().int().min(1).max(5000),
+});
+export type TutorBookmarkBody = z.infer<typeof tutorBookmarkBody>;

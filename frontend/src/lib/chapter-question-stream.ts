@@ -1,5 +1,6 @@
 import { apiHeaders, fetchApiResponse, parseApiResponse } from "@/lib/api-client";
 import { STREAM_ERROR_MARK, splitStreamed, type QaTurn } from "@/lib/chapter-question";
+import type { ChapterAskDepth, ChapterAskStyle } from "@/shared/api/chapters";
 
 export type StreamResult = { remaining: number; dailyLimit: number; answer: string };
 
@@ -17,6 +18,8 @@ function headerNumber(response: Response, name: string, fallback: number): numbe
 export async function streamChapterAnswer(input: {
   chapterId: string;
   question: string;
+  style?: ChapterAskStyle;
+  depth?: ChapterAskDepth;
   previous?: QaTurn;
   signal?: AbortSignal;
   fallback: Omit<StreamResult, "answer">;
@@ -26,7 +29,13 @@ export async function streamChapterAnswer(input: {
     method: "POST",
     signal: input.signal,
     headers: { ...apiHeaders({ json: true }), Accept: "text/plain, application/json" },
-    body: JSON.stringify({ question: input.question, stream: true, ...(input.previous ? { previous: input.previous } : {}) }),
+    body: JSON.stringify({
+      question: input.question,
+      stream: true,
+      ...(input.style ? { style: input.style } : {}),
+      ...(input.depth ? { depth: input.depth } : {}),
+      ...(input.previous ? { previous: input.previous } : {}),
+    }),
   });
   if (!response.ok || !response.headers.get("content-type")?.startsWith("text/plain") || !response.body) {
     // Throws ApiError for an error envelope; a surprise success shape is treated as a failure too.

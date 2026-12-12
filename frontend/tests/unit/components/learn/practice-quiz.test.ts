@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   RECENT_PROMPTS_MAX,
   allQuestionsAnswered,
+  evaluateConfidenceFeedback,
   friendlyPracticeQuizError,
   mergeRecentPrompts,
   practiceFocusChips,
@@ -66,5 +67,15 @@ describe("friendlyPracticeQuizError", () => {
     expect(friendlyPracticeQuizError({ status: 500, message: "secret trace" })).toBe(
       "We could not generate a practice quiz just now. Please try again in a moment."
     );
+  });
+});
+
+describe("evaluateConfidenceFeedback", () => {
+  it("distinguishes calibrated certainty from confidence traps and lucky guesses", () => {
+    expect(evaluateConfidenceFeedback(true, undefined)).toBeNull();
+    expect(evaluateConfidenceFeedback(true, "certain")?.tone).toBe("ok");
+    expect(evaluateConfidenceFeedback(true, "guess")?.label).toContain("Lucky guess");
+    expect(evaluateConfidenceFeedback(false, "certain")?.tone).toBe("warn");
+    expect(evaluateConfidenceFeedback(false, "guess")?.label).toContain("Good metacognition");
   });
 });

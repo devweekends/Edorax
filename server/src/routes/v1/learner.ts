@@ -16,6 +16,9 @@ import {
   publicProfileBody,
   rewardsActiveBody,
   streakMilestoneParams,
+  tutorBookmarkBody,
+  tutorMasteryOutcomeBody,
+  tutorPersonalizationProfileBody,
   weeklyGoalBody,
   firstRunBody,
 } from "../../validations/learner.js";
@@ -65,6 +68,30 @@ router.get("/public-profile", learner.publicProfileGet);
 router.patch("/public-profile", validateBody(publicProfileBody), learner.publicProfilePatch);
 router.get("/my-profile", learner.myProfileGet);
 router.patch("/profile", validateBody(profileBody), learner.patchProfile);
+router.get("/tutor-personalization", learner.tutorPersonalizationGet);
+router.put(
+  "/tutor-personalization",
+  userRateLimit({ scope: "tutor-personalization-put", max: 30, message: "Too many personalization updates. Please wait a moment." }),
+  validateBody(tutorPersonalizationProfileBody),
+  learner.tutorPersonalizationPut
+);
+router.post(
+  "/tutor-personalization/mastery",
+  userRateLimit({ scope: "tutor-mastery", max: 60, message: "Too many mastery updates. Please wait a moment." }),
+  validateBody(tutorMasteryOutcomeBody),
+  learner.tutorPersonalizationMasteryPost
+);
+router.delete(
+  "/tutor-personalization/mastery",
+  userRateLimit({ scope: "tutor-mastery-delete", max: 15, message: "Too many mastery resets. Please wait a moment." }),
+  learner.tutorPersonalizationMasteryDelete
+);
+router.put(
+  "/tutor-personalization/bookmark",
+  userRateLimit({ scope: "tutor-bookmark", max: 60, message: "Too many bookmark updates. Please wait a moment." }),
+  validateBody(tutorBookmarkBody),
+  learner.tutorPersonalizationBookmarkPut
+);
 router.post("/instructor-access-requests", validateBody(instructorAccessRequestBody), learner.requestInstructor);
 
 // The learner's own OpenRouter key for AI interviews. Saving and testing each
