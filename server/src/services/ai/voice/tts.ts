@@ -1,13 +1,31 @@
 import { env, isVoiceTtsConfigured } from "../../../config/env.js";
+import { prisma } from "../../../db/prisma.js";
+import type { VoiceTtsModelName, VoiceTtsVoiceName } from "../../../shared/voice/schema.js";
 import { AppError } from "../../../utils/errors.js";
+import { logger } from "../../../utils/logger.js";
+import { parseEncryptionKey } from "../credential-crypto.js";
+import { loadAiKeyForUse } from "../credentials.js";
 import { releasePlatformCall, reservePlatformCall } from "../platform-usage.js";
 
 const TTS_TIMEOUT_MS = 25_000;
+const ALLOWED_AUDIO_MIME_TYPES = new Set([
+  "audio/wav",
+  "audio/mpeg",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/webm",
+]);
 
 export type TtsAudioResult = {
   audio: Buffer;
   contentType: string;
 };
+
+/** `platform` is true when the platform's own key pays for the call, so it counts against the daily caps. */
+type TtsBackend =
+  | { kind: "gemini"; apiKey: string; platform: boolean }
+  | { kind: "openai"; apiKey: string; platform: true }
+  | { kind: "elevenlabs"; apiKey: string; platform: true };
 
 function wrapPcmAsWav(pcm: Buffer, sampleRate = 24_000): Buffer {
   const header = Buffer.alloc(44);
@@ -51,55 +69,114 @@ async function fetchWithRetry(fetchImpl: typeof fetch, url: string, init: Reques
   throw new AppError("Voice synthesis timed out.", 504, "TTS_UNAVAILABLE");
 }
 
+async function resolveTtsBackend(userId: string, encryptionKey?: Buffer | null): Promise<TtsBackend | null> {
+  const key = encryptionKey !== undefined ? encryptionKey : parseEncryptionKey(env.AI_KEY_ENCRYPTION_KEY);
+  if (key) {
+    const row = await prisma.aiCredential.findUnique({
+      where: { userId },
+      select: { provider: true },
+    });
+    if (row?.provider === "GEMINI") {
+      const loaded = await loadAiKeyForUse(userId, { encryptionKey: key });
+      return { kind: "gemini", apiKey: loaded.apiKey, platform: false };
+    }
+  }
+
+  if (env.VOICE_TTS_PROVIDER === "gemini" && env.GEMINI_API_KEY) {
+    return { kind: "gemini", apiKey: env.GEMINI_API_KEY, platform: true };
+  }
+  if (env.VOICE_TTS_PROVIDER === "openai" && env.OPENAI_API_KEY) {
+    return { kind: "openai", apiKey: env.OPENAI_API_KEY, platform: true };
+  }
+  if (env.VOICE_TTS_PROVIDER === "elevenlabs" && env.ELEVENLABS_API_KEY) {
+    return { kind: "elevenlabs", apiKey: env.ELEVENLABS_API_KEY, platform: true };
+  }
+
+  return null;
+}
+
+/** Returns true when Cloud TTS can run via platform config or the learner's saved Gemini BYOK key. */
+export async function isVoiceTtsAvailable(userId: string, encryptionKey?: Buffer | null): Promise<boolean> {
+  if (!env.VOICE_AI_ENABLED) return false;
+  if (isVoiceTtsConfigured()) return true;
+  const key = encryptionKey !== undefined ? encryptionKey : parseEncryptionKey(env.AI_KEY_ENCRYPTION_KEY);
+  if (!key) return false;
+  const row = await prisma.aiCredential.findUnique({ where: { userId }, select: { provider: true } });
+  return row?.provider === "GEMINI";
+}
+
+const OPENAI_VOICE_MAP: Record<VoiceTtsVoiceName, string> = {
+  Kore: "alloy",
+  Puck: "echo",
+  Zephyr: "nova",
+  Aoede: "shimmer",
+  Charon: "onyx",
+  Fenrir: "fable",
+  Leda: "coral",
+  Orus: "ash",
+};
+
 /**
- * Optional server-side TTS synthesis for Voice AI replies.
- * Returns 501 TTS_NOT_CONFIGURED when VOICE_TTS_PROVIDER=none so the browser
- * falls back cleanly to built-in SpeechSynthesis without failing the call.
+ * Server-side TTS synthesis for Read-Aloud and Voice AI replies.
+ * Uses a learner's saved Gemini BYOK key first (without platform daily caps), or falls
+ * back to the configured platform TTS provider under daily caps.
  */
 export async function synthesizeVoiceSpeech(
   userId: string,
   text: string,
-  deps: { fetchImpl?: typeof fetch } = {}
+  deps: {
+    fetchImpl?: typeof fetch;
+    encryptionKey?: Buffer | null;
+    voiceName?: VoiceTtsVoiceName;
+    model?: VoiceTtsModelName;
+  } = {}
 ): Promise<TtsAudioResult> {
-  if (!isVoiceTtsConfigured()) {
-    throw new AppError("Server TTS is not configured.", 501, "TTS_NOT_CONFIGURED");
-  }
   if (!env.VOICE_AI_ENABLED) {
     throw new AppError("Voice AI is turned off on this server.", 503, "VOICE_DISABLED");
   }
 
-  // The speech provider is billed to the platform for every call, so it counts against a daily
-  // cap (per learner and for everyone) that is reserved before the provider is called.
-  const reservationId = await reservePlatformCall({
-    userId,
-    feature: "voice-tts",
-    limits: {
-      perUserDaily: env.VOICE_TTS_DAILY_LIMIT,
-      globalDaily: env.VOICE_TTS_GLOBAL_DAILY_LIMIT,
-      perMinute: 20,
-      userMessage: "You reached today's limit for spoken replies. Reading the text still works. Try again tomorrow.",
-      globalMessage: "Spoken replies are busy right now. Reading the text still works.",
-    },
-  });
+  const backend = await resolveTtsBackend(userId, deps.encryptionKey);
+  if (!backend) {
+    throw new AppError("Server TTS is not configured.", 501, "TTS_NOT_CONFIGURED");
+  }
+
+  // Only calls paid by the platform's own key count against per-learner and global daily caps.
+  const reservationId = backend.platform
+    ? await reservePlatformCall({
+        userId,
+        feature: "voice-tts",
+        limits: {
+          perUserDaily: env.VOICE_TTS_DAILY_LIMIT,
+          globalDaily: env.VOICE_TTS_GLOBAL_DAILY_LIMIT,
+          perMinute: 20,
+          userMessage: "You reached today's limit for spoken replies. Reading the text still works. Try again tomorrow.",
+          globalMessage: "Spoken replies are busy right now. Reading the text still works.",
+        },
+      })
+    : null;
   try {
-    return await synthesizeWithProvider(text, deps);
+    return await synthesizeWithProvider(backend, text, deps);
   } catch (error) {
-    if ((error as UnbilledError).unbilled) await releasePlatformCall(reservationId);
+    if (reservationId && (error as UnbilledError).unbilled) await releasePlatformCall(reservationId);
     throw error;
   }
 }
 
-async function synthesizeWithProvider(text: string, deps: { fetchImpl?: typeof fetch }): Promise<TtsAudioResult> {
-
+async function synthesizeWithProvider(
+  backend: TtsBackend,
+  text: string,
+  deps: { fetchImpl?: typeof fetch; voiceName?: VoiceTtsVoiceName; model?: VoiceTtsModelName }
+): Promise<TtsAudioResult> {
   const fetchImpl = deps.fetchImpl ?? fetch;
 
-  if (env.VOICE_TTS_PROVIDER === "gemini" && env.GEMINI_API_KEY) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_TTS_MODEL)}:generateContent`;
+  if (backend.kind === "gemini") {
+    const ttsModel = !backend.platform && deps.model ? deps.model : env.GEMINI_TTS_MODEL;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent`;
     const response = await fetchWithRetry(fetchImpl, url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-goog-api-key": env.GEMINI_API_KEY,
+        "x-goog-api-key": backend.apiKey,
       },
       body: JSON.stringify({
         contents: [{ parts: [{ text }] }],
@@ -108,7 +185,7 @@ async function synthesizeWithProvider(text: string, deps: { fetchImpl?: typeof f
           speechConfig: {
             voiceConfig: {
               prebuiltVoiceConfig: {
-                voiceName: env.GEMINI_TTS_VOICE,
+                voiceName: deps.voiceName ?? env.GEMINI_TTS_VOICE,
               },
             },
           },
@@ -117,6 +194,10 @@ async function synthesizeWithProvider(text: string, deps: { fetchImpl?: typeof f
     });
 
     if (!response.ok) {
+      logger.warn(
+        { provider: backend.kind, platform: backend.platform, status: response.status },
+        "voice tts provider request failed"
+      );
       throw providerFailure(response.status);
     }
 
@@ -140,37 +221,43 @@ async function synthesizeWithProvider(text: string, deps: { fetchImpl?: typeof f
       const sampleRate = rateMatch ? Number(rateMatch[1]) : 24_000;
       return { audio: wrapPcmAsWav(rawBytes, sampleRate), contentType: "audio/wav" };
     }
-    return { audio: rawBytes, contentType: mime.split(";")[0] || "audio/wav" };
+    const rawType = (mime.split(";")[0] ?? "").trim();
+    const safeContentType = ALLOWED_AUDIO_MIME_TYPES.has(rawType) ? rawType : "audio/wav";
+    return { audio: rawBytes, contentType: safeContentType };
   }
 
-  if (env.VOICE_TTS_PROVIDER === "openai" && env.OPENAI_API_KEY) {
+  if (backend.kind === "openai") {
     const response = await fetchWithRetry(fetchImpl, "https://api.openai.com/v1/audio/speech", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${env.OPENAI_API_KEY}`,
+        Authorization: `Bearer ${backend.apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
         model: "gpt-4o-mini-tts",
-        voice: env.OPENAI_TTS_VOICE,
+        voice: deps.voiceName ? OPENAI_VOICE_MAP[deps.voiceName] : env.OPENAI_TTS_VOICE,
         input: text,
         response_format: "mp3",
       }),
     });
 
     if (!response.ok) {
+      logger.warn(
+        { provider: backend.kind, platform: backend.platform, status: response.status },
+        "voice tts provider request failed"
+      );
       throw providerFailure(response.status);
     }
     const audio = Buffer.from(await response.arrayBuffer());
     return { audio, contentType: "audio/mpeg" };
   }
 
-  if (env.VOICE_TTS_PROVIDER === "elevenlabs" && env.ELEVENLABS_API_KEY) {
+  if (backend.kind === "elevenlabs") {
     const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(env.ELEVENLABS_VOICE_ID)}`;
     const response = await fetchWithRetry(fetchImpl, url, {
       method: "POST",
       headers: {
-        "xi-api-key": env.ELEVENLABS_API_KEY,
+        "xi-api-key": backend.apiKey,
         "Content-Type": "application/json",
         Accept: "audio/mpeg",
       },
@@ -181,6 +268,10 @@ async function synthesizeWithProvider(text: string, deps: { fetchImpl?: typeof f
     });
 
     if (!response.ok) {
+      logger.warn(
+        { provider: backend.kind, platform: backend.platform, status: response.status },
+        "voice tts provider request failed"
+      );
       throw providerFailure(response.status);
     }
     const audio = Buffer.from(await response.arrayBuffer());

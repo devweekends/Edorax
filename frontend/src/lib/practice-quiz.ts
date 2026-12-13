@@ -52,6 +52,62 @@ export function practiceFocusChips(headings: readonly { text: string }[]): strin
   return chips;
 }
 
+export type ConfidenceLevel = "guess" | "unsure" | "certain";
+
+export type ConfidenceCalibration = {
+  label: string;
+  note: string;
+  tone: "ok" | "warn" | "neutral";
+};
+
+/** Evaluates calibration between the learner's pre-answer confidence and correctness. */
+export function evaluateConfidenceFeedback(
+  isCorrect: boolean,
+  confidence?: ConfidenceLevel
+): ConfidenceCalibration | null {
+  if (!confidence) return null;
+  if (isCorrect) {
+    if (confidence === "guess") {
+      return {
+        label: "Lucky guess — double check why",
+        note: "You got this right on a guess. Review the explanation so the reasoning sticks.",
+        tone: "neutral",
+      };
+    }
+    if (confidence === "certain") {
+      return {
+        label: "Solid mastery",
+        note: "Your confidence matched your accuracy.",
+        tone: "ok",
+      };
+    }
+    return {
+      label: "Good instinct",
+      note: "Reading the explanation should turn this into steady recall.",
+      tone: "ok",
+    };
+  }
+  if (confidence === "certain") {
+    return {
+      label: "Confidence trap — worth reviewing",
+      note: "When you feel certain and miss, there is usually a subtle misconception to clear up.",
+      tone: "warn",
+    };
+  }
+  if (confidence === "guess") {
+    return {
+      label: "Good metacognition",
+      note: "You spotted what felt unfamiliar. Ask the Tutor or jump to the section to lock it in.",
+      tone: "neutral",
+    };
+  }
+  return {
+    label: "Close, needs clarification",
+    note: "Ask the Tutor why the right option holds and revisit the chapter passage.",
+    tone: "neutral",
+  };
+}
+
 const GENERIC_QUIZ_FAILURE = "We could not generate a practice quiz just now. Please try again in a moment.";
 
 /** Maps API errors to safe, learner-friendly messages. */

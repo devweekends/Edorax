@@ -40,6 +40,10 @@ export const askChapterBody = z.object({
   question: z.string().trim().min(3).max(500),
   /** Ask for the answer as a plain text stream instead of one JSON response. */
   stream: z.boolean().optional(),
+  /** Direct explanation vs Socratic guiding hint mode. */
+  style: z.enum(["direct", "socratic"]).optional(),
+  /** Explanation depth preset mapped to server-controlled prompt rules. */
+  depth: z.enum(["simple", "standard", "deep"]).optional(),
   /** A follow-up carries the one turn before it; the service cuts both halves to size. */
   previous: z.object({ question: z.string().trim().min(1).max(500), answer: z.string().trim().min(1).max(6000) }).optional(),
 });
@@ -53,9 +57,37 @@ export const practiceQuizGenerateBody = z.object({
     .max(300)
     .optional()
     .transform((value) => (value && value.length > 0 ? value : undefined)),
+  depth: z.enum(["simple", "standard", "deep"]).optional(),
   excludePrompts: z.array(z.string().trim().min(1).max(300)).max(15).optional(),
 });
 export type PracticeQuizGenerateBody = z.infer<typeof practiceQuizGenerateBody>;
+
+export const chapterDiagramBody = z.object({
+  kind: z.enum(["auto", "flowchart", "mindmap", "sequence", "timeline", "comparison"]).optional(),
+  focus: z
+    .string()
+    .trim()
+    .max(400)
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : undefined)),
+  depth: z.enum(["simple", "standard", "deep"]).optional(),
+});
+export type ChapterDiagramBody = z.infer<typeof chapterDiagramBody>;
+
+export const chapterCheckpointsBody = z.object({
+  sentences: z
+    .array(
+      z.object({
+        index: z.number().int().min(0).max(5000),
+        text: z.string().trim().min(1).max(600),
+      })
+    )
+    .min(1)
+    .max(100),
+  depth: z.enum(["simple", "standard", "deep"]).optional(),
+  preferredAction: z.enum(["auto", "explain", "quiz", "voice", "summarize", "pause-only"]).optional(),
+});
+export type ChapterCheckpointsBody = z.infer<typeof chapterCheckpointsBody>;
 
 export const practiceQuizCheckBody = z.object({
   answerToken: z.string().trim().min(1).max(16_000),
@@ -71,3 +103,16 @@ export const practiceQuizCheckBody = z.object({
 });
 export type PracticeQuizCheckBody = z.infer<typeof practiceQuizCheckBody>;
 
+
+export const chapterTeachBackPromptBody = z.object({
+  topic: z.string().trim().max(200).optional(),
+  excerpt: z.string().trim().min(10).max(2400),
+  depth: z.enum(["simple", "standard", "deep"]).optional(),
+});
+export type ChapterTeachBackPromptBody = z.infer<typeof chapterTeachBackPromptBody>;
+
+export const chapterTeachBackEvaluateBody = z.object({
+  rubricToken: z.string().trim().min(1).max(16_000),
+  answer: z.string().trim().min(1).max(1600),
+});
+export type ChapterTeachBackEvaluateBody = z.infer<typeof chapterTeachBackEvaluateBody>;

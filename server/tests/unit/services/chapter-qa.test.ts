@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANSWER_MAX_TOKENS,
   buildMessages,
   buildSystemPrompt,
   buildUserMessage,
@@ -175,6 +176,14 @@ describe("follow-up questions", () => {
     expect(buildMessages("why?")).toEqual([{ role: "user", content: buildUserMessage("why?") }]);
   });
 
+  it("places learner personalization in the user turn rather than the system prompt", () => {
+    const sys = buildSystemPrompt({ courseTitle: "C", chapterTitle: "T", source: "Body." });
+    const msgs = buildMessages("why?", undefined, "<learner-profile>\n- Role: SRE\n</learner-profile>");
+    expect(sys).not.toContain("<learner-profile>");
+    expect(String(msgs[0]!.content)).toContain("<learner-profile>");
+    expect(String(msgs[0]!.content)).toContain("<question>");
+  });
+
   it("carries exactly one earlier turn, then the new question", () => {
     const messages = buildMessages("and then?", { question: "what is a confounder?", answer: "A hidden cause." });
     expect(messages.map((message) => message.role)).toEqual(["user", "assistant", "user"]);
@@ -226,13 +235,40 @@ describe("course guidance and effort", () => {
   });
 
   it("keeps thinking off at low effort and gives medium and high room to think", () => {
-    expect(modelSettings("low")).toEqual({ max_tokens: 400, output_config: { effort: "low" }, thinking: { type: "disabled" } });
+    expect(modelSettings("low")).toEqual({
+      max_tokens: ANSWER_MAX_TOKENS,
+      output_config: { effort: "low" },
+      thinking: { type: "disabled" },
+    });
     const medium = modelSettings("medium");
     const high = modelSettings("high");
     expect(medium.thinking).toBeUndefined();
     expect(medium.output_config).toEqual({ effort: "medium" });
     expect(high.output_config).toEqual({ effort: "high" });
-    expect(medium.max_tokens).toBeGreaterThan(400);
+    expect(medium.max_tokens).toBeGreaterThan(ANSWER_MAX_TOKENS);
     expect(high.max_tokens).toBeGreaterThan(medium.max_tokens);
+  });
+});
+
+describe("socratic style and depth presets", () => {
+  it("adds socratic instructions when style is socratic while keeping quiz rules", () => {
+    const prompt = buildSystemPrompt({ courseTitle: "C", chapterTitle: "T", source: "Body.", style: "socratic" });
+    expect(prompt).toContain("Socratic hint mode is ON");
+    expect(prompt).toContain("Never reveal answers to chapter quizzes");
+  });
+
+  it("adds depth instructions for simple, standard, and deep modes", () => {
+    const simple = buildSystemPrompt({ courseTitle: "C", chapterTitle: "T", source: "Body.", depth: "simple" });
+    const standard = buildSystemPrompt({ courseTitle: "C", chapterTitle: "T", source: "Body.", depth: "standard" });
+    const deep = buildSystemPrompt({ courseTitle: "C", chapterTitle: "T", source: "Body.", depth: "deep" });
+    expect(simple).toContain("Depth: SIMPLE");
+    expect(standard).toContain("Depth: STANDARD");
+    expect(deep).toContain("Depth: DEEP");
+  });
+
+  it("validates style and depth enums on askChapterBody", () => {
+    expect(askChapterBody.safeParse({ question: "why?", style: "socratic", depth: "simple" }).success).toBe(true);
+    expect(askChapterBody.safeParse({ question: "why?", style: "invalid" }).success).toBe(false);
+    expect(askChapterBody.safeParse({ question: "why?", depth: "expert" }).success).toBe(false);
   });
 });

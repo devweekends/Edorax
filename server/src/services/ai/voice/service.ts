@@ -1,4 +1,4 @@
-import { env, isVoiceTtsConfigured, voiceAiPlatformAvailable } from "../../../config/env.js";
+import { env, voiceAiPlatformAvailable } from "../../../config/env.js";
 import { prisma } from "../../../db/prisma.js";
 import type { Prisma, VoiceSession } from "../../../generated/prisma/index.js";
 import type { VoiceSessionView, VoiceStatusResponse, VoiceStreamEvent } from "../../../shared/voice/api.js";
@@ -17,6 +17,7 @@ import type { SessionUser } from "../../../types/auth.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError, TooManyRequestsError } from "../../../utils/errors.js";
 import { loadBlockForSubmission } from "../../blocks/access.js";
 import { loadAskableChapter } from "../chapter-qa/service.js";
+import { loadTutorPersonalizationForPrompt } from "../../learner/tutor-personalization.js";
 import { teachingText } from "../chapter-qa/teaching-text.js";
 import { startOfUtcDay } from "../chapter-qa/usage.js";
 import { parseEncryptionKey } from "../credential-crypto.js";
@@ -48,6 +49,7 @@ import {
   type VoicePromptContext,
 } from "./prompts.js";
 import { isVoiceSttAvailable } from "./stt.js";
+import { isVoiceTtsAvailable } from "./tts.js";
 
 export type VoiceServiceDeps = {
   fetchImpl?: typeof fetch;
@@ -259,7 +261,7 @@ export async function getVoiceStatus(userId: string, deps: VoiceServiceDeps = {}
   }
 
   const sttAvailable = await isVoiceSttAvailable(userId, deps.encryptionKey);
-  const ttsAvailable = isVoiceTtsConfigured();
+  const ttsAvailable = await isVoiceTtsAvailable(userId, deps.encryptionKey);
 
   if (byokEncryptionAvailable(deps)) {
     const cred = await prisma.aiCredential.findUnique({ where: { userId }, select: { id: true, provider: true } });
@@ -460,6 +462,10 @@ export async function submitVoiceTurn(
   });
 
   const combinedContext = [row.promptContext, trusted.blockPromptContext].filter(Boolean).join("\n\n") || null;
+  const { promptBlock } = await loadTutorPersonalizationForPrompt(
+    user.id,
+    row.chapterId ? { chapterId: row.chapterId } : undefined
+  );
   const promptCtx: VoicePromptContext = {
     mode,
     title: row.title,
@@ -470,6 +476,7 @@ export async function submitVoiceTurn(
     focus: [],
     turnCount: row.turnCount,
     maxTurns: row.maxTurns,
+    personalization: promptBlock || undefined,
   };
 
   const userTurn: VoiceTurn = {
@@ -582,6 +589,10 @@ export async function finishVoiceSession(
   });
 
   const combinedContext = [row.promptContext, trusted.blockPromptContext].filter(Boolean).join("\n\n") || null;
+  const { promptBlock } = await loadTutorPersonalizationForPrompt(
+    user.id,
+    row.chapterId ? { chapterId: row.chapterId } : undefined
+  );
   const promptCtx: VoicePromptContext = {
     mode,
     title: row.title,
@@ -592,6 +603,7 @@ export async function finishVoiceSession(
     focus: [],
     turnCount: row.turnCount,
     maxTurns: row.maxTurns,
+    personalization: promptBlock || undefined,
   };
 
   const cred = await resolveVoiceCredential(user.id, deps, now);

@@ -1179,3 +1179,34 @@ body:has([data-audiobook-bar]) {
   font-size: 0.95rem;
   line-height: 1.4;
 }
+
+/* Live read-aloud highlights (CSS Custom Highlight API; zero DOM mutation). */
+:root {
+  --edorax-read-sentence-bg: rgba(255, 201, 51, 0.22);
+  --edorax-read-word-bg: rgba(255, 201, 51, 0.72);
+  --edorax-read-word-color: #0a0f2c;
+}
+
+.dark {
+  --edorax-read-sentence-bg: rgba(255, 201, 51, 0.2);
+  --edorax-read-word-bg: rgba(255, 201, 51, 0.64);
+  --edorax-read-word-color: #0a0f2c;
+}
+
+::highlight(edorax-read-sentence) {
+  background-color: var(--edorax-read-sentence-bg);
+}
+
+::highlight(edorax-read-word) {
+  background-color: var(--edorax-read-word-bg);
+  color: var(--edorax-read-word-color);
+}
+
+[data-edorax-click-to-read="true"] p,
+[data-edorax-click-to-read="true"] li,
+[data-edorax-click-to-read="true"] blockquote,
+[data-edorax-click-to-read="true"] h2,
+[data-edorax-click-to-read="true"] h3,
+[data-edorax-click-to-read="true"] h4 {
+  cursor: pointer;
+}

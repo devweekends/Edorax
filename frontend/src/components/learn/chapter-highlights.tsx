@@ -1,17 +1,20 @@
 "use client";
 
 import { useMemo } from "react";
-import { HighlightsLayer } from "@buildment/learning-ui/components/learn/highlights-layer";
+import { Lightbulb, Sparkles, Volume2 } from "lucide-react";
+import { HighlightsLayer, type SelectionToolbarAction } from "@buildment/learning-ui/components/learn/highlights-layer";
 import type { HighlightStore } from "@buildment/learning-ui/components/learn/highlight-types";
 import { saveHighlight, updateHighlight, deleteHighlight } from "@/server/actions/highlights";
 import type { HighlightView } from "@/server/actions/highlights";
 import { toast } from "@/components/ui/app-toast";
 import { useAskChapter } from "@/components/learn/ask-chapter-context";
+import { useChapterReadAloudOptional } from "@/components/learn/chapter-read-aloud-context";
+import { buildQuotedQuestion } from "@/lib/read-aloud/prompts";
 
 /**
  * Highlights and notes for the chapter in the reader. The selection toolbar, note card and chapter list live in the
- * shared learning package so the desktop app uses the same ones. This file only connects them to the web server actions
- * and keeps the floating button clear of the Ask AI button and the reader dock.
+ * shared learning package so the desktop app uses the same ones. This file connects them to the web server actions,
+ * keeps the floating button clear of Ask AI and the reader dock, and adds Read / Explain / Simplify quick actions.
  */
 export function ChapterHighlights({
   chapterId,
@@ -30,7 +33,8 @@ export function ChapterHighlights({
 }) {
   // The Ask AI button sits in the same bottom-right corner (ask-ai-floating.tsx). When it is there,
   // this button stacks above it (3rem button + 0.75rem gap) instead of covering it.
-  const { ask } = useAskChapter();
+  const { ask, sendAsk, openWindow } = useAskChapter();
+  const readAloud = useChapterReadAloudOptional();
   const stacked = ask.available;
   const toggleClassName = focusMode
     ? stacked ? "bottom-[calc(5rem+3.75rem)]" : "bottom-20"
@@ -52,6 +56,39 @@ export function ChapterHighlights({
     [chapterId],
   );
 
+  const selectionActions = useMemo<SelectionToolbarAction[]>(() => {
+    const actions: SelectionToolbarAction[] = [];
+    if (readAloud?.enabled) {
+      actions.push({
+        id: "read",
+        label: "Read",
+        icon: <Volume2 className="size-3.5" aria-hidden />,
+        onSelect: (_quote, range) => readAloud.playRange(range),
+      });
+    }
+    if (ask.available) {
+      actions.push({
+        id: "explain",
+        label: "Explain",
+        icon: <Sparkles className="size-3.5" aria-hidden />,
+        onSelect: (quote) => {
+          openWindow();
+          void sendAsk(buildQuotedQuestion("Explain this clearly: ", quote));
+        },
+      });
+      actions.push({
+        id: "simplify",
+        label: "Simplify",
+        icon: <Lightbulb className="size-3.5" aria-hidden />,
+        onSelect: (quote) => {
+          openWindow();
+          void sendAsk(buildQuotedQuestion("Explain in simpler words with an example: ", quote));
+        },
+      });
+    }
+    return actions;
+  }, [readAloud, ask, sendAsk, openWindow]);
+
   return (
     <HighlightsLayer
       articleRef={articleRef}
@@ -62,6 +99,7 @@ export function ChapterHighlights({
       libraryHref="/highlights"
       toggleClassName={toggleClassName}
       panelClassName={panelClassName}
+      selectionActions={selectionActions}
     />
   );
 }
