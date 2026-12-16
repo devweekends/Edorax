@@ -8,6 +8,7 @@ import {
   isAskable,
   pushHistory,
   remainingLabel,
+  retentionNotice,
   showCounter,
   splitStreamed,
   starterQuestions,
@@ -66,11 +67,27 @@ describe("starterQuestions", () => {
 });
 
 describe("pushHistory", () => {
+  it("keeps the exchange id so a follow-up can name the answer it continues", () => {
+    const history = pushHistory([], { question: "q1", answer: "a1", id: "row1" });
+    expect(history[0]).toEqual({ question: "q1", answer: "a1", id: "row1" });
+  });
+
   it("keeps the newest first and only the last three", () => {
     let history = pushHistory([], { question: "q1", answer: "a1" });
     for (const n of [2, 3, 4]) history = pushHistory(history, { question: `q${n}`, answer: `a${n}` });
     expect(history).toHaveLength(HISTORY_MAX);
     expect(history.map((turn) => turn.question)).toEqual(["q4", "q3", "q2"]);
+  });
+});
+
+describe("retentionNotice", () => {
+  it("tells learners how long their questions are kept and why", () => {
+    expect(retentionNotice(90)).toBe("Your questions and the answers are kept for 90 days so the course team can improve the assistant.");
+  });
+
+  it("says nothing when the API did not report a period", () => {
+    expect(retentionNotice(undefined)).toBeNull();
+    expect(retentionNotice(0)).toBeNull();
   });
 });
 

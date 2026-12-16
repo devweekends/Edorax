@@ -143,6 +143,21 @@ const schema = z.object({
   /** Questions the whole platform may answer per UTC day, the cap on the Anthropic bill. */
   LEARNER_QA_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(1).max(100_000).default(500),
   /**
+   * Days the text of a chapter question and its answer (and any learner feedback comment) is kept for
+   * administrators to review answer quality. After that the daily retention job removes the text and
+   * keeps only usage counts and non-content labels. See docs/18-ai-answer-quality.mdx.
+   */
+  LEARNER_QA_RETENTION_DAYS: z.coerce.number().int().min(7).max(730).default(90),
+  /**
+   * Independent model that scores stored answers when an administrator asks for an AI evaluation. Uses
+   * ANTHROPIC_API_KEY first, then OPENROUTER_API_KEY / GEMINI_API_KEY (with that provider's QA model).
+   * It never runs on its own, and its scores are kept apart from human-verified accuracy.
+   */
+  AI_QA_EVAL_MODEL: z.string().trim().min(1).default("claude-sonnet-5-5"),
+  /** AI evaluations one administrator may run per UTC day, and the whole platform. */
+  AI_QA_EVAL_DAILY_LIMIT: z.coerce.number().int().min(1).max(2_000).default(100),
+  AI_QA_EVAL_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(1).max(20_000).default(300),
+  /**
    * Open questions written from a learner's earlier answers (`personalize: true`) use the
    * learner's own AI key. This caps how many prompts one learner can have written per UTC
    * day; past the cap, or without a key, the learner sees the authored question.
@@ -404,6 +419,9 @@ export const polarPaymentsConfigured = Boolean(env.POLAR_ACCESS_TOKEN && env.POL
 
 /** Automatic AI first-pass reviews for open answers, on the platform key. */
 export const aiReviewAutoDraftAvailable = env.AI_REVIEW_AUTO_DRAFT && Boolean(env.ANTHROPIC_API_KEY);
+export const helpReplyDraftAvailable =
+  env.AI_REVIEW_AUTO_DRAFT &&
+  Boolean(env.ANTHROPIC_API_KEY || env.OPENROUTER_API_KEY);
 
 /**
  * Instant short-answer grading for learners without their own key runs on the platform key, so

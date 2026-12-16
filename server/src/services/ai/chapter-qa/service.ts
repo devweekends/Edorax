@@ -12,6 +12,7 @@ import { requireBlockSubmissionAccess } from "../../enrollment/api-learn-access.
 import { ChapterLockedError, assertChapterUnlocked } from "../../progress/gate.js";
 import { AiError, createChatCompletion, type ChatMessage } from "../openrouter.js";
 import { readCourseAssistant } from "./assistant.js";
+import { describeQuestion, recordAnswer, resolveFollowUpParent } from "./answer-log.js";
 import { ANSWER_MAX_TOKENS, buildMessages, buildSystemPrompt, modelSettings, type PreviousTurn } from "./prompt.js";
 import { resolveQaProvider, upstreamErrorStatus } from "./provider.js";
 import { recordTokens, releaseQuestion, remainingToday, reserveQuestion } from "./usage.js";
@@ -65,10 +66,11 @@ export async function loadAskableChapter(chapterId: string, user: SessionUser | 
 }
 
 export async function chapterQuestionStatus(chapterId: string, user: SessionUser | undefined): Promise<ChapterQuestionStatus> {
-  if (!learnerQaAvailable) return { available: false, remaining: 0, dailyLimit: env.LEARNER_QA_DAILY_LIMIT, starters: [] };
+  const retentionDays = env.LEARNER_QA_RETENTION_DAYS;
+  if (!learnerQaAvailable) return { available: false, remaining: 0, dailyLimit: env.LEARNER_QA_DAILY_LIMIT, starters: [], retentionDays };
   const { chapter, learner } = await loadAskableChapter(chapterId, user);
   const { starters } = readCourseAssistant(chapter.course.assistant);
-  return { available: true, ...(await remainingToday(learner.id)), starters: starters ?? [] };
+  return { available: true, ...(await remainingToday(learner.id)), starters: starters ?? [], retentionDays };
 }
 
 type Prepared = {
@@ -81,7 +83,7 @@ type Prepared = {
   remaining: { remaining: number; dailyLimit: number };
 };
 
-export type AskInput = { chapterId: string; user: SessionUser | undefined; question: string; previous?: PreviousTurn };
+export type AskInput = { chapterId: string; user: SessionUser | undefined; question: string; previous?: PreviousTurn; previousId?: string };
 
 /** Access, limits and the model request, shared by the single and streaming paths. A question is reserved here. */
 async function prepareQuestion(input: AskInput): Promise<Prepared> {
@@ -99,7 +101,12 @@ async function prepareQuestion(input: AskInput): Promise<Prepared> {
   });
   const messages = buildMessages(input.question, input.previous);
 
-  const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id });
+  // The text and labels travel with the usage row (see answer-log.ts). A follow-up is linked to its
+  // earlier exchange only when that exchange is this learner's own.
+  const followUpOfId = await resolveFollowUpParent({ userId: learner.id, chapterId: chapter.id, previousId: input.previousId });
+  const details = describeQuestion(input.question, { isFollowUp: Boolean(input.previous), followUpOfId });
+
+  const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id, details });
   try {
     return {
       chapterId: chapter.id,
@@ -136,9 +143,13 @@ export async function askAboutChapter(input: AskInput, deps: ChapterQaDeps = {})
   // Once the provider has answered, the call is paid for: the question stays counted even if
   // the answer is unusable, so nobody gets free calls by making answers fail.
   let billed = false;
+  let declined = false;
+  const startedAt = Date.now();
+  let model = env.LEARNER_QA_MODEL;
   try {
     const provider = resolveQaProvider(deps.client);
     if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+    if (provider.kind === "chat") model = provider.model;
 
     let answer: string;
     if (provider.kind === "anthropic") {
@@ -149,7 +160,8 @@ export async function askAboutChapter(input: AskInput, deps: ChapterQaDeps = {})
         .flatMap((block) => (block.type === "text" ? [block.text] : []))
         .join("")
         .trim();
-      answer = message.stop_reason === "refusal" ? DECLINED : text;
+      declined = message.stop_reason === "refusal";
+      answer = declined ? DECLINED : text;
     } else {
       answer = await createChatCompletion({
         provider: provider.provider,
@@ -164,7 +176,8 @@ export async function askAboutChapter(input: AskInput, deps: ChapterQaDeps = {})
     }
 
     if (!answer) throw new AppError(TRY_LATER, 502, "QA_FAILED");
-    return { answer, ...(await remainingToday(prepared.learnerId)) };
+    await recordAnswer(prepared.reservation, { question: input.question, answer, latencyMs: Date.now() - startedAt, model, declined });
+    return { answer, questionId: prepared.reservation, ...(await remainingToday(prepared.learnerId)) };
   } catch (error) {
     if (!billed) await releaseQuestion(prepared.reservation).catch(() => undefined);
     throw failure(error, prepared.chapterId);
@@ -177,6 +190,8 @@ export const STREAM_ERROR_MARK = "\u0000";
 export type StreamedQuestion = {
   /** The learner's questions left today, counting this one. */
   remaining: { remaining: number; dailyLimit: number };
+  /** Id of the stored exchange, so the learner can rate this answer. */
+  questionId: string;
   /** Writes the answer as it is generated. Never throws: a late failure is written as STREAM_ERROR_MARK plus a message. */
   run: (write: (chunk: string) => void) => Promise<void>;
 };
@@ -190,22 +205,31 @@ export async function streamAnswerAboutChapter(input: AskInput, deps: ChapterQaD
   const run = async (write: (chunk: string) => void) => {
     let wrote = false;
     let billed = false;
+    let collected = "";
+    let declined = false;
+    const startedAt = Date.now();
+    let model = env.LEARNER_QA_MODEL;
     try {
       const provider = resolveQaProvider(deps.client);
       if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+      if (provider.kind === "chat") model = provider.model;
 
       if (provider.kind === "anthropic") {
         const stream = provider.client.messages.stream(prepared.params);
         stream.on("text", (delta) => {
           if (!wrote && !delta.trim()) return;
           wrote = true;
+          collected += delta;
           write(delta);
         });
         const message = await stream.finalMessage();
         billed = true;
         await recordTokens(prepared.reservation, { inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens });
-        if (message.stop_reason === "refusal" && !wrote) write(DECLINED);
-        else if (!wrote) throw new AppError(TRY_LATER, 502, "QA_FAILED");
+        if (message.stop_reason === "refusal" && !wrote) {
+          declined = true;
+          collected = DECLINED;
+          write(DECLINED);
+        } else if (!wrote) throw new AppError(TRY_LATER, 502, "QA_FAILED");
       } else {
         const answer = await createChatCompletion({
           provider: provider.provider,
@@ -219,13 +243,21 @@ export async function streamAnswerAboutChapter(input: AskInput, deps: ChapterQaD
         billed = true;
         if (!answer.trim()) throw new AppError(TRY_LATER, 502, "QA_FAILED");
         wrote = true;
+        collected = answer;
         write(answer);
       }
+      await recordAnswer(prepared.reservation, {
+        question: input.question,
+        answer: collected,
+        latencyMs: Date.now() - startedAt,
+        model,
+        declined,
+      });
     } catch (error) {
       // Text already streamed means the provider was generating, and billing, this answer.
       if (!billed && !wrote) await releaseQuestion(prepared.reservation).catch(() => undefined);
       write(STREAM_ERROR_MARK + failure(error, prepared.chapterId).message);
     }
   };
-  return { remaining: prepared.remaining, run };
+  return { remaining: prepared.remaining, questionId: prepared.reservation, run };
 }

@@ -12,6 +12,11 @@ import {
 } from "@/lib/chapter-question";
 import { streamChapterAnswer, type StreamResult } from "@/lib/chapter-question-stream";
 import { markdownToPlainText } from "@/lib/safe-markdown";
+import type { AnswerFeedbackInput, FeedbackRating } from "@/shared/api/ai-quality";
+
+/** Where the optional rating for the current answer stands. Nothing is asked until the learner chooses to. */
+export type AnswerFeedbackState = { status: "idle" | "sending" | "sent" | "error"; rating: FeedbackRating | null };
+const NO_FEEDBACK: AnswerFeedbackState = { status: "idle", rating: null };
 
 /** Last questions and answers per chapter, kept for as long as the page is open (never saved anywhere). */
 const sessionHistory = new Map<string, QaTurn[]>();
@@ -30,6 +35,8 @@ export function useChapterAsk(chapterId: string, headings: { text: string }[], e
   const [followUp, setFollowUp] = useState<QaTurn | null>(null);
   const [history, setHistory] = useState<QaTurn[]>(() => sessionHistory.get(chapterId) ?? []);
   const [copied, setCopied] = useState(false);
+  const [questionId, setQuestionId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<AnswerFeedbackState>(NO_FEEDBACK);
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -65,6 +72,8 @@ export function useChapterAsk(chapterId: string, headings: { text: string }[], e
     setError(null);
     setAsked(trimmed);
     setAnswer("");
+    setQuestionId(null);
+    setFeedback(NO_FEEDBACK);
     setFollowUp(null);
     setQuestion("");
     let result: StreamResult;
@@ -73,6 +82,7 @@ export function useChapterAsk(chapterId: string, headings: { text: string }[], e
         chapterId,
         question: trimmed,
         previous: context ?? undefined,
+        previousId: context?.id,
         fallback: { remaining: status.remaining, dailyLimit: status.dailyLimit },
         onText: setAnswer,
       });
@@ -86,7 +96,12 @@ export function useChapterAsk(chapterId: string, headings: { text: string }[], e
       return;
     }
     if (result.answer.trim()) {
-      const next = pushHistory(sessionHistory.get(chapterId) ?? [], { question: trimmed, answer: result.answer.trim() });
+      setQuestionId(result.questionId);
+      const next = pushHistory(sessionHistory.get(chapterId) ?? [], {
+        question: trimmed,
+        answer: result.answer.trim(),
+        ...(result.questionId ? { id: result.questionId } : {}),
+      });
       sessionHistory.set(chapterId, next);
       setHistory(next);
     }
@@ -106,7 +121,22 @@ export function useChapterAsk(chapterId: string, headings: { text: string }[], e
   }
 
   function startFollowUp() {
-    if (asked) setFollowUp({ question: asked, answer });
+    if (asked) setFollowUp({ question: asked, answer, ...(questionId ? { id: questionId } : {}) });
+  }
+
+  /**
+   * Send the learner's optional rating for the answer on screen. Choosing again replaces the earlier rating.
+   * A failure is shown quietly and never blocks asking or reading.
+   */
+  async function sendFeedback(input: AnswerFeedbackInput) {
+    if (!questionId || feedback.status === "sending") return;
+    setFeedback({ status: "sending", rating: input.rating });
+    try {
+      await apiFetch<void>(`/api/v1/chapters/${chapterId}/ask/${questionId}/feedback`, { method: "PUT", json: input });
+      setFeedback({ status: "sent", rating: input.rating });
+    } catch {
+      setFeedback({ status: "error", rating: input.rating });
+    }
   }
 
   return {
@@ -128,9 +158,12 @@ export function useChapterAsk(chapterId: string, headings: { text: string }[], e
     outOfQuestions,
     locked,
     finished,
+    questionId,
+    feedback,
     ask,
     copyAnswer,
     startFollowUp,
+    sendFeedback,
   };
 }
 

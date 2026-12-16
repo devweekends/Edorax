@@ -8,7 +8,8 @@ import { SafeMarkdown } from "@/components/learn/safe-markdown";
 import { PracticeQuizPanel } from "@/components/learn/practice-quiz-panel";
 import { VoiceAiWidget } from "@/components/voice/VoiceAiWidget";
 import { useAskChapter } from "@/components/learn/ask-chapter-context";
-import { QUESTION_MAX, isAskable, remainingLabel, showCounter } from "@/lib/chapter-question";
+import { AnswerFeedback } from "@/components/learn/answer-feedback";
+import { QUESTION_MAX, isAskable, remainingLabel, retentionNotice, showCounter } from "@/lib/chapter-question";
 import { markdownToPlainText } from "@/lib/safe-markdown";
 import { cn } from "@/lib/utils";
 
@@ -219,24 +220,28 @@ export function AskChapterBody({ className }: { className?: string }) {
             </div>
           ) : null}
           {finished ? (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={chapter.copyAnswer}>
-                {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-                {copied ? "Copied" : "Copy"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  chapter.startFollowUp();
-                  box.current?.focus();
-                }}
-              >
-                <CornerDownRight aria-hidden />
-                Ask a follow-up
-              </Button>
-            </div>
+            <>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={chapter.copyAnswer}>
+                  {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    chapter.startFollowUp();
+                    box.current?.focus();
+                  }}
+                >
+                  <CornerDownRight aria-hidden />
+                  Ask a follow-up
+                </Button>
+              </div>
+              {/* Optional: only shown when the API gave this answer an id, and never required before the next question. */}
+              {chapter.questionId ? <AnswerFeedback key={chapter.questionId} chapter={chapter} /> : null}
+            </>
           ) : null}
         </div>
       ) : null}
@@ -270,7 +275,10 @@ export function AskChapterBody({ className }: { className?: string }) {
         </div>
       ) : null}
 
-      <p className="border-t border-border pt-3 text-[13px] text-muted-foreground">Answers come from AI and can be wrong. Check the chapter.</p>
+      <p className="border-t border-border pt-3 text-[13px] text-muted-foreground">
+        Answers come from AI and can be wrong. Check the chapter.
+        {retentionNotice(status.retentionDays) ? ` ${retentionNotice(status.retentionDays)}` : null}
+      </p>
     </div>
   );
 }

@@ -2101,10 +2101,28 @@ model AdminAuditLog {
   @@index([actorId])
 }
 
-/// One "Ask about this chapter" question. Rows only count usage: neither the question
-/// nor the answer is stored, and there is no key here. The daily and per-minute limits
-/// read these rows, so they survive restarts. Course and chapter ids are plain strings
-/// so the usage history outlives an archived or deleted chapter.
+enum AiAnswerRating {
+  HELPFUL
+  NOT_HELPFUL
+}
+
+/// Who produced an evaluation. RULE = deterministic heuristics, AI = an independent model,
+/// HUMAN = an administrator. Scores from different kinds are never merged.
+enum AiEvaluatorKind {
+  RULE
+  AI
+  HUMAN
+}
+
+/// One "Ask about this chapter" exchange: the usage row the daily and per-minute limits read,
+/// plus (since docs/18-ai-answer-quality.mdx) the text and signals needed to judge answer quality.
+///
+/// Question and answer text are kept for LEARNER_QA_RETENTION_DAYS (default 90). The retention job
+/// then nulls the text, the question hash and the feedback comment and sets `contentPurgedAt`; the
+/// row itself stays so usage counts and the non-content labels (category, signals, rating) survive.
+/// Only administrators can read the text (/api/v1/admin/ai-quality), and each read of one exchange is
+/// written to AdminAuditLog. Course and chapter ids are plain strings so the history outlives an
+/// archived or deleted chapter. There is no key here.
 model LearnerQuestion {
   id           String   @id @default(cuid())
   userId       String
@@ -2115,8 +2133,79 @@ model LearnerQuestion {
   outputTokens Int      @default(0)
   createdAt    DateTime @default(now())
 
+  /// The learner's question (max 500 chars). Null on rows from before this column and after retention.
+  question     String?  @db.Text
+  /// The model's answer. Null when the call was billed but returned nothing usable, and after retention.
+  answer       String?  @db.Text
+  /// Rule-based topic from shared/api/ai-quality.ts (QUESTION_CATEGORIES). Null on older rows.
+  category     String?  @db.VarChar(24)
+  /// Rule-based learner signals, e.g. SIMPLIFY_REQUEST, CORRECTION, CLARIFICATION.
+  signals      String[] @default([])
+  /// sha256 of the normalised question, so repeated questions group without comparing text.
+  questionHash String?  @db.VarChar(64)
+  /// Model id that produced the answer.
+  model        String?  @db.VarChar(120)
+  /// Time the provider took to finish the answer, in milliseconds. Null when not measured.
+  latencyMs    Int?
+  answerChars  Int?
+  /// The assistant declined (off-topic or refused). A decline is not a quality failure by itself.
+  declined     Boolean  @default(false)
+  isFollowUp   Boolean  @default(false)
+  /// The earlier exchange this one follows up, when the browser named one that belongs to this learner.
+  followUpOfId String?
+  contentPurgedAt DateTime?
+
+  /// Optional learner feedback on this answer. Null means the learner gave none, not that it was good.
+  feedbackRating   AiAnswerRating?
+  /// Only with NOT_HELPFUL: keys from shared/api/ai-quality.ts (FEEDBACK_REASONS).
+  feedbackReasons  String[]        @default([])
+  feedbackComment  String?         @db.Text
+  feedbackAt       DateTime?
+
+  evaluations  AiAnswerEvaluation[]
+
   @@index([createdAt])
   @@index([userId, createdAt])
+  @@index([courseId, createdAt])
+  @@index([chapterId, createdAt])
+  @@index([feedbackRating, createdAt])
+  @@index([questionHash])
+}
+
+/// A judgement of one answer. At most one row per exchange and evaluator kind (re-running replaces it).
+///
+/// `accuracy` is deliberately separate: only a HUMAN reviewer may set it (a database CHECK enforces
+/// this), because no automatic check proves factual correctness. The AI evaluator instead records
+/// `groundedness`, how well the answer agrees with the chapter text, which is a consistency check
+/// against reference material and not a claim that the answer is correct.
+model AiAnswerEvaluation {
+  id          String          @id @default(cuid())
+  questionId  String
+  learnerQuestion LearnerQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  evaluator   AiEvaluatorKind
+  /// 1 (poor) to 5 (good). Null when the evaluator could not judge that dimension.
+  relevance    Int?
+  completeness Int?
+  clarity      Int?
+  /// HUMAN only. 1 (wrong) to 5 (verified correct).
+  accuracy     Int?
+  /// AI only: SUPPORTED, PARTIAL, UNSUPPORTED or NOT_COVERED against the chapter text.
+  groundedness String?         @db.VarChar(16)
+  /// Issue keys (AI_EVALUATION_FLAGS / HUMAN_REVIEW_FLAGS in shared/api/ai-quality.ts).
+  flags       String[]        @default([])
+  /// Why each score was given: { relevance?, completeness?, clarity?, groundedness?, note? }. Emptied by retention.
+  rationale   Json            @default("{}")
+  /// Model id for AI rows.
+  model       String?         @db.VarChar(120)
+  /// Administrator who wrote a HUMAN row (a plain id, so the review outlives the account).
+  reviewerId  String?
+  inputTokens  Int            @default(0)
+  outputTokens Int            @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([questionId, evaluator])
+  @@index([evaluator, createdAt])
 }
 
 /// One model call paid for with the platform's own AI key (short-answer grading without a

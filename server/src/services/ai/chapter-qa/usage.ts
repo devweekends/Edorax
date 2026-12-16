@@ -1,6 +1,7 @@
 import { env } from "../../../config/env.js";
 import { prisma } from "../../../db/prisma.js";
 import { AppError, TooManyRequestsError } from "../../../utils/errors.js";
+import type { QuestionDetails } from "./answer-log.js";
 
 // Chapter question limits, counted from LearnerQuestion rows so they survive restarts
 // and hold across replicas. A row is reserved before the model is called and released if
@@ -20,8 +21,14 @@ export async function remainingToday(userId: string, now = new Date()): Promise<
   return { remaining: Math.max(0, env.LEARNER_QA_DAILY_LIMIT - used), dailyLimit: env.LEARNER_QA_DAILY_LIMIT };
 }
 
-/** Check the three limits and record the question in one step. Returns the row id. */
-export async function reserveQuestion(input: { userId: string; courseId: string; chapterId: string }, now = new Date()): Promise<string> {
+/**
+ * Check the three limits and record the question in one step. Returns the row id. The text and labels in
+ * `details` ride on the same row, so a question released after a failed call takes its text with it.
+ */
+export async function reserveQuestion(
+  input: { userId: string; courseId: string; chapterId: string; details?: QuestionDetails },
+  now = new Date()
+): Promise<string> {
   return prisma.$transaction(async (tx) => {
     // One lock for every reservation keeps the platform-wide count exact; the work under it is three counts and an insert.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('learner-qa'))`;
@@ -40,7 +47,23 @@ export async function reserveQuestion(input: { userId: string; courseId: string;
     if (lastMinute >= MINUTE_LIMIT) {
       throw new TooManyRequestsError("You are asking quickly. Wait a minute and try again.");
     }
-    const row = await tx.learnerQuestion.create({ data: input, select: { id: true } });
+    const { details, ...usage } = input;
+    const row = await tx.learnerQuestion.create({
+      data: {
+        ...usage,
+        ...(details
+          ? {
+              question: details.question,
+              category: details.category,
+              signals: details.signals,
+              questionHash: details.questionHash,
+              isFollowUp: details.isFollowUp,
+              followUpOfId: details.followUpOfId,
+            }
+          : {}),
+      },
+      select: { id: true },
+    });
     return row.id;
   });
 }

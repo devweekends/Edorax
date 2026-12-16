@@ -1,11 +1,18 @@
 // Rules for the "Ask about this chapter" box, mirrored from the API so the button and counter agree with it.
 
 /** What the API returns; the server declares the same shapes in services/ai/chapter-qa/types.ts. */
-export type ChapterQuestionStatus = { available: boolean; remaining: number; dailyLimit: number; starters: string[] };
-export type ChapterQuestionAnswer = { answer: string; remaining: number; dailyLimit: number };
+export type ChapterQuestionStatus = {
+  available: boolean;
+  remaining: number;
+  dailyLimit: number;
+  starters: string[];
+  /** Days the question and answer text is kept for administrators. Absent from an older API. */
+  retentionDays?: number;
+};
+export type ChapterQuestionAnswer = { answer: string; questionId: string; remaining: number; dailyLimit: number };
 
-/** One question with the answer it got. */
-export type QaTurn = { question: string; answer: string };
+/** One question with the answer it got. `id` is the stored exchange, which feedback and follow-ups refer to. */
+export type QaTurn = { question: string; answer: string; id?: string };
 
 export const QUESTION_MIN = 3;
 export const QUESTION_MAX = 500;
@@ -30,6 +37,12 @@ export function showCounter(length: number): boolean {
 export function remainingLabel(remaining: number, dailyLimit: number): string {
   if (remaining <= 0) return `No questions left today (${dailyLimit} a day)`;
   return `${remaining} of ${dailyLimit} questions left today`;
+}
+
+/** Shown under the box so learners know their questions are kept, for how long and why. Null when the API did not say. */
+export function retentionNotice(retentionDays: number | undefined): string | null {
+  if (!retentionDays || retentionDays < 1) return null;
+  return `Your questions and the answers are kept for ${retentionDays} days so the course team can improve the assistant.`;
 }
 
 const HEADING_MAX = 60;
