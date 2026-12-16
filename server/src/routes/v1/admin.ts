@@ -2,6 +2,7 @@ import { instructorWithdrawalsEnabled, requireInstructorWithdrawals } from "../.
 import { prisma } from "../../db/prisma.js";
 import { loadCourseScoreRanking } from "../../services/courses/scores.js";
 import { loadCourseScoreReport } from "../../services/courses/score-reports.js";
+import { loadCourseAnalytics } from "../../services/admin/course-analytics.js";
 import { approveManualAccess, listManualInstructorPayouts, markManualInstructorPayoutPaid, rejectManualAccess } from "../../services/enrollment/manual-access.js";
 import { created, noContent, ok } from "../../utils/responses.js";
 import { adminEnrollmentUpdateBody, enrollmentParams, refundBody } from "../../validations/enrollments.js";
@@ -24,6 +25,8 @@ import {
   bulkIdsOnlyBody,
   bulkSuspendBody,
   courseIdParams,
+  courseAnalyticsQuery,
+  type CourseAnalyticsQuery,
   courseOrgAccessBody,
   courseOrgAccessBulkBody,
   courseOrgAccessParams,
@@ -173,6 +176,10 @@ router.post("/organizations/:orgId/credits", validateParams(orgIdParams), valida
 
 router.get("/overview", admin.getOverview);
 router.get("/metrics", validateQuery(metricsQuery), admin.getMetrics);
+// Course performance, learner behaviour and review analytics, from existing enrollment, activity and rating rows.
+router.get("/course-analytics", validateQuery(courseAnalyticsQuery), async (req, res) => {
+  ok(res, await loadCourseAnalytics(req.query as CourseAnalyticsQuery));
+});
 router.get("/module-version-feedback", admin.getModuleVersionFeedback);
 router.get("/courses", validateQuery(listCoursesQuery), admin.listCourses);
 router.post("/organizations/:orgId/free-access", validate({ params: orgIdParams, body: courseOrgAccessBulkBody }), admin.setOrgCoursesFreeAccess);

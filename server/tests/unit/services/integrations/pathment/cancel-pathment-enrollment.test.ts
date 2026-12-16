@@ -38,6 +38,7 @@ function mockDb(overrides: {
       ),
     },
     couponUsage: { findUnique: vi.fn().mockResolvedValue(null) },
+    enrollmentStatusEvent: { create: vi.fn().mockResolvedValue({}) },
     organizationCouponPool: { updateMany: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(1),
   };
@@ -80,6 +81,16 @@ describe("cancelPathmentEnrollment", () => {
     expect(result.cancelled).toBe(true);
     expect(result.enrollment.lifecycle).toBe("CANCELLED");
     expect(db._tx.$executeRaw).toHaveBeenCalled();
+    // The status change is logged in the same transaction, with the cause.
+    expect(db._tx.enrollmentStatusEvent.create).toHaveBeenCalledWith({
+      data: {
+        enrollmentId: "enr-1",
+        courseId: "course-1",
+        fromStatus: "IN_PROGRESS",
+        toStatus: "DROPPED",
+        reason: "ORG_CANCELLED",
+      },
+    });
   });
 
   it("is idempotent when already cancelled", async () => {
@@ -99,6 +110,7 @@ describe("cancelPathmentEnrollment", () => {
     expect(result.alreadyCancelled).toBe(true);
     expect(result.cancelled).toBe(false);
     expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db._tx.enrollmentStatusEvent.create).not.toHaveBeenCalled();
   });
 
   it("returns 404 when no enrollment", async () => {

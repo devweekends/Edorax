@@ -2,6 +2,7 @@ import { z } from "zod";
 import { id } from "./common.js";
 import { params } from "./common.js";
 import { MODULE_VERSION_NOTE_MAX } from "../shared/api/module-versions.js";
+import { COURSE_REVIEW_MAX_TAGS, COURSE_REVIEW_TAG_KEYS } from "../shared/api/course-review-tags.js";
 import {
   CHAPTER_SCORE_MAX_TAGS,
   CHAPTER_SCORE_TAG_KEYS,
@@ -24,6 +25,15 @@ export const courseRatingBody = z.object({
   rating: z.number().int().min(1).max(5),
   /** Optional written review, shown publicly on the course page. */
   review: z.string().trim().max(1000).nullable().optional(),
+  /**
+   * Optional tapped reasons. Leave the field out to keep the reasons already saved; send an empty
+   * list to clear them.
+   */
+  tags: z
+    .array(z.enum(COURSE_REVIEW_TAG_KEYS))
+    .max(COURSE_REVIEW_MAX_TAGS)
+    .transform((keys) => [...new Set(keys)])
+    .optional(),
 });
 export type CourseRatingBody = z.infer<typeof courseRatingBody>;
 

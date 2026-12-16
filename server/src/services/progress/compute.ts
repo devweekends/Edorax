@@ -27,6 +27,7 @@ import { awardChapterCompletionXp, awardXp } from "../gamification/xp.js";
 import { xpKeys } from "../../shared/gamification/xp.js";
 import { gamificationFeatures } from "../gamification/flags.js";
 import { COURSE_COMPLETED_CREDITS, creditKeys, earnCredits } from "../gamification/credits.js";
+import { progressStatusReason, recordEnrollmentStatusChange } from "../enrollment/status-events.js";
 import { calculateQuizAssessment } from "./quiz-assessment.js";
 import { markChapterProgressUpdated } from "./request-sync.js";
 
@@ -226,6 +227,8 @@ export async function recomputeEnrollmentRollup(
   const allChaptersComplete = totalChapters > 0 && chaptersCompleted >= totalChapters;
   const roundedPercent = totalChapters > 0 ? Math.round((chaptersCompleted / totalChapters) * 100) : 0;
   const percentComplete = allChaptersComplete ? 100 : Math.min(99, roundedPercent);
+  const nextStatus =
+    options?.preserveActivity && enrollment.status === "DROPPED" ? "DROPPED" : allChaptersComplete ? "COMPLETED" : "IN_PROGRESS";
 
   await tx.enrollment.update({
     where: { id: enrollmentId },
@@ -235,9 +238,16 @@ export async function recomputeEnrollmentRollup(
       maxScore,
       percentComplete,
       ...(options?.preserveActivity ? {} : { lastActiveAt: new Date(), startedAt: enrollment.startedAt ?? new Date() }),
-      status: options?.preserveActivity && enrollment.status === "DROPPED" ? "DROPPED" : allChaptersComplete ? "COMPLETED" : "IN_PROGRESS",
+      status: nextStatus,
       completedAt: allChaptersComplete ? (enrollment.completedAt ?? new Date()) : null,
     },
+  });
+  await recordEnrollmentStatusChange(tx, {
+    enrollmentId,
+    courseId: enrollment.courseId,
+    from: enrollment.status,
+    to: nextStatus,
+    reason: progressStatusReason(enrollment.status, nextStatus),
   });
 
   // Written in this transaction so it commits with the completion; once per enrollment (dedupe).

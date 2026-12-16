@@ -10,6 +10,8 @@ import { releaseForEnrollment } from "./releases.js";
 export type CourseRatingView = {
   rating: number;
   review: string | null;
+  /** Tapped reasons, keys from COURSE_REVIEW_TAGS. */
+  tags: string[];
   updatedAt: string;
 };
 
@@ -55,7 +57,7 @@ function reviewerLabel(user: { name: string | null; email: string }): string {
 export async function saveCourseRating(
   user: SessionUser,
   courseSlug: string,
-  input: { rating: number; review?: string | null },
+  input: { rating: number; review?: string | null | undefined; tags?: string[] | undefined },
 ): Promise<CourseRatingView> {
   const course = await publishedCourse(courseSlug);
   const enrollment = await prisma.enrollment.findUnique({
@@ -93,9 +95,10 @@ export async function saveCourseRating(
   const saved = await prisma.$transaction(async (tx) => {
     const row = await tx.courseRating.upsert({
       where: { courseId_userId: { courseId: course.id, userId: user.id } },
-      create: { courseId: course.id, userId: user.id, rating: input.rating, review },
-      update: { rating: input.rating, review },
-      select: { rating: true, review: true, updatedAt: true },
+      create: { courseId: course.id, userId: user.id, rating: input.rating, review, tags: input.tags ?? [] },
+      // Tags left out of the request keep their saved value, so an older client cannot erase them.
+      update: { rating: input.rating, review, ...(input.tags ? { tags: input.tags } : {}) },
+      select: { rating: true, review: true, tags: true, updatedAt: true },
     });
     // Keep the catalog aggregate in the same transaction as the write.
     const aggregate = await tx.courseRating.aggregate({
@@ -110,7 +113,7 @@ export async function saveCourseRating(
     return row;
   });
 
-  return { rating: saved.rating, review: saved.review, updatedAt: saved.updatedAt.toISOString() };
+  return { rating: saved.rating, review: saved.review, tags: saved.tags, updatedAt: saved.updatedAt.toISOString() };
 }
 
 export async function getMyCourseRating(
@@ -124,9 +127,9 @@ export async function getMyCourseRating(
   if (!course) throw new NotFoundError("Course not found");
   const row = await prisma.courseRating.findUnique({
     where: { courseId_userId: { courseId: course.id, userId: user.id } },
-    select: { rating: true, review: true, updatedAt: true },
+    select: { rating: true, review: true, tags: true, updatedAt: true },
   });
-  return row ? { rating: row.rating, review: row.review, updatedAt: row.updatedAt.toISOString() } : null;
+  return row ? { rating: row.rating, review: row.review, tags: row.tags, updatedAt: row.updatedAt.toISOString() } : null;
 }
 
 export async function listCourseReviews(

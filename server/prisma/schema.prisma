@@ -600,6 +600,8 @@ model CourseRating {
   rating    Int
   /// Optional written review. Public when present.
   review    String?  @db.Text
+  /// Optional tapped reasons, keys from COURSE_REVIEW_TAGS (shared/api/course-review-tags.ts).
+  tags      String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -937,6 +939,7 @@ model Enrollment {
   highlights        ChapterHighlight[]
   moduleVersionFeedback ModuleVersionFeedback[]
   dailyActivity     DailyActivity[]
+  statusEvents      EnrollmentStatusEvent[]
   studySessions     StudySession[]
   integrityAttempts IntegrityAttempt[]
   payment           Payment?
@@ -1373,6 +1376,27 @@ model DailyActivity {
 
   @@unique([enrollmentId, date])
   @@index([enrollmentId, date])
+}
+
+/// One row each time an enrollment's status changes (started, completed, dropped, reactivated), so
+/// the admin course analytics can date a drop-off and say what caused it. Written by
+/// services/enrollment/status-events.ts from every place that writes Enrollment.status. History
+/// starts when this table was added; earlier changes were not recorded and cannot be recovered.
+model EnrollmentStatusEvent {
+  id           String       @id @default(cuid())
+  enrollmentId String
+  enrollment   Enrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  /// Copied from the enrollment so the analytics can filter by course without a join.
+  courseId     String
+  /// Null when the status was first set.
+  fromStatus   EnrollStatus?
+  toStatus     EnrollStatus
+  /// What caused the change: STARTED, COMPLETED, REACTIVATED, REOPENED or ORG_CANCELLED.
+  reason       String
+  createdAt    DateTime     @default(now())
+
+  @@index([courseId, toStatus, createdAt])
+  @@index([enrollmentId, createdAt])
 }
 
 /// Estimated active seconds anywhere in the signed-in app, per user per UTC day. Study time is

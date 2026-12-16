@@ -52,7 +52,7 @@ export function ReaderRatingButton({
 }: {
   courseSlug: string;
   courseTitle: string;
-  rating: { rating: number; review: string | null } | null;
+  rating: { rating: number; review: string | null; tags?: string[] } | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -78,6 +78,7 @@ export function ReaderRatingButton({
         courseTitle={courseTitle}
         initialRating={rating?.rating ?? 0}
         initialReview={rating?.review ?? ""}
+        initialTags={rating?.tags}
         dismissLabel="Cancel"
         onSubmitted={() => router.refresh()}
       />

@@ -4,6 +4,7 @@ import { pathmentAssignmentId } from "./enrollment-idempotency.js";
 import { PathmentEnrollmentError } from "./create-pathment-enrollment.js";
 import { cancelIssuedCouponUsage } from "../../coupons/issue.js";
 import { releaseOrganizationCredits } from "../../organizations/credits.js";
+import { ENROLLMENT_STATUS_REASONS, recordEnrollmentStatusChange } from "../../enrollment/status-events.js";
 
 export type CancelPathmentEnrollmentInput = {
   organizationId: string;
@@ -150,7 +151,7 @@ export async function cancelPathmentEnrollment(
       where: { enrollmentId: enrollment.id, status: "PENDING" },
       data: { status: "FAILED" },
     });
-    return tx.enrollment.update({
+    const cancelled = await tx.enrollment.update({
       where: { id: enrollment.id },
       data: {
         lifecycle: "CANCELLED",
@@ -158,6 +159,14 @@ export async function cancelPathmentEnrollment(
       },
       include: { learnerProfile: true, user: true, course: true },
     });
+    await recordEnrollmentStatusChange(tx, {
+      enrollmentId: enrollment.id,
+      courseId: enrollment.courseId,
+      from: enrollment.status,
+      to: "DROPPED",
+      reason: ENROLLMENT_STATUS_REASONS.ORG_CANCELLED,
+    });
+    return cancelled;
   });
 
   return { enrollment: updated, cancelled: true as const, alreadyCancelled: false as const };
