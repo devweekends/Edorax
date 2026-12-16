@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronsUpDown, GraduationCap, LayoutDashboard, Loader2, LogOut, Moon, Plug, Settings, Shield, Sun, User } from "lucide-react";
+import { Building2, Check, ChevronsUpDown, GraduationCap, Home, LayoutDashboard, Loader2, LogOut, Moon, Plug, Settings, Shield, Sun, User } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -14,7 +14,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { setActiveSurfaceAction } from "@/server/actions/active-surface";
+import { switchWorkspaceScopeAction } from "@/server/actions/workspace-scope";
 import { requestInstructorAccessAction } from "@/server/actions/instructor-access";
+import type { MyOrganization } from "@/shared/api/organizations";
 import type { InstructorAccessView } from "@/shared/lib/instructor-access";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
@@ -25,6 +27,8 @@ export function WorkspaceAccountMenu({
   current,
   user,
   instructorAccess,
+  organizations = [],
+  activeOrganizationId = null,
   signOutAction,
   compact = false,
   rail = false,
@@ -32,6 +36,8 @@ export function WorkspaceAccountMenu({
   current: "learn" | "teach" | "admin";
   user: { name?: string | null; email?: string | null; image?: string | null; role?: string };
   instructorAccess?: InstructorAccessView;
+  organizations?: MyOrganization[];
+  activeOrganizationId?: string | null;
   signOutAction: () => Promise<void>;
   compact?: boolean;
   /**
@@ -50,7 +56,8 @@ export function WorkspaceAccountMenu({
   const role = instructorAccess?.role ?? user.role;
   const isAdmin = role === "ADMIN";
   const canTeach = isAdmin || role === "MENTOR";
-  const label = { learn: "Learner", teach: "Instructor", admin: "Admin" }[current];
+  const activeOrg = activeOrganizationId ? organizations.find((org) => org.id === activeOrganizationId) ?? null : null;
+  const label = activeOrg ? activeOrg.name : { learn: "Personal account", teach: "Instructor", admin: "Admin" }[current];
   const name = user.name || user.email || label;
   const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const profile = { learn: "/settings/profile", teach: "/workspace/settings/profile", admin: "/admin/settings/profile" }[current];
@@ -80,7 +87,7 @@ export function WorkspaceAccountMenu({
         {!compact && <>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">{name}</span>
-            <span className="block truncate text-xs text-muted-foreground">{label} workspace</span>
+            <span className="block truncate text-xs text-muted-foreground">{label}</span>
           </span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
         </>}
@@ -93,16 +100,49 @@ export function WorkspaceAccountMenu({
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        {organizations.length > 0 && (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Account &amp; organizations</DropdownMenuLabel>
+              <DropdownMenuItem
+                className="min-h-9 gap-2 px-2"
+                disabled={pending || (!activeOrganizationId && current === "learn")}
+                onClick={() => runAction(() => switchWorkspaceScopeAction("personal"))}
+              >
+                <Home className="size-4" />
+                <span className="flex-1 truncate">Personal account</span>
+                {!activeOrganizationId && current === "learn" && <Check className="size-4" aria-label="Active scope" />}
+              </DropdownMenuItem>
+              {organizations.map((org) => {
+                const OrgIcon = org.type === "COMPANY" ? Building2 : GraduationCap;
+                const isSelected = activeOrganizationId === org.id;
+                return (
+                  <DropdownMenuItem
+                    key={org.id}
+                    className="min-h-9 gap-2 px-2"
+                    disabled={pending || isSelected}
+                    onClick={() => runAction(() => switchWorkspaceScopeAction(org.id))}
+                  >
+                    <OrgIcon className="size-4 text-[#2434E0]" />
+                    <span className="flex-1 truncate">{org.name}</span>
+                    {isSelected && <Check className="size-4" aria-label="Active scope" />}
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuGroup>
           <DropdownMenuLabel>Workspace</DropdownMenuLabel>
           {surfaces.filter((surface) => surface.visible).map(({ key, label: surfaceLabel, icon: Icon }) => (
-            <DropdownMenuItem key={key} className="min-h-9 gap-2 px-2" disabled={pending || current === key} onClick={() => runAction(() => {
+            <DropdownMenuItem key={key} className="min-h-9 gap-2 px-2" disabled={pending || (!activeOrganizationId && current === key)} onClick={() => runAction(() => {
               if (key === "admin") return router.push("/admin");
               return setActiveSurfaceAction(key);
             })}>
               <Icon className="size-4" />
               <span className="flex-1">{surfaceLabel}</span>
-              {current === key && <Check className="size-4" aria-label="Current workspace" />}
+              {!activeOrganizationId && current === key && <Check className="size-4" aria-label="Current workspace" />}
             </DropdownMenuItem>
           ))}
           {!canTeach && instructorAccess?.requestStatus === "pending" && (

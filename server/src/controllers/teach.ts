@@ -307,14 +307,14 @@ export async function getCourseActivity(req: Request, res: Response) {
 
 // GET /api/v1/teach/review?courseId=
 export async function getReviewQueue(req: Request, res: Response) {
-  const { courseId, learnerId } = req.query as { courseId?: string; learnerId?: string };
-  ok(res, await reviews.loadReviewQueue(req.user!, courseId, learnerId));
+  const { courseId, learnerId, organizationId } = req.query as { courseId?: string; learnerId?: string; organizationId?: string };
+  ok(res, await reviews.loadReviewQueue(req.user!, courseId, learnerId, organizationId));
 }
 
 // GET /api/v1/teach/review/reviewed
 export async function getReviewedAnswers(req: Request, res: Response) {
-  const { courseId, learnerId } = req.query as { courseId?: string; learnerId?: string };
-  ok(res, await reviews.loadReviewedAnswers(req.user!, courseId, learnerId));
+  const { courseId, learnerId, organizationId } = req.query as { courseId?: string; learnerId?: string; organizationId?: string };
+  ok(res, await reviews.loadReviewedAnswers(req.user!, courseId, learnerId, organizationId));
 }
 
 // GET /api/v1/teach/review/:responseId

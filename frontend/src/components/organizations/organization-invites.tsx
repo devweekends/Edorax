@@ -1,167 +1,318 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Link2 } from "lucide-react";
+import { Check, Link2, Trash2, Upload } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { apiFetch } from "@/lib/api-client";
 import { copyToClipboard } from "@/lib/clipboard";
 import { organizationErrorText, organizationRoleLabel } from "@/lib/organizations";
 import { LocalDate } from "@/components/classes/local-date";
 import type { OrganizationDetail, OrganizationInviteRow, OrganizationRole } from "@/shared/api/organizations";
 
-function CopyLinkButton({ url, label = "Copy link" }: { url: string; label?: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+function extractEmails(raw: string): string[] {
+  const matches = raw.match(EMAIL_RE) ?? [];
+  return [...new Set(matches.map((e) => e.toLowerCase()))].slice(0, 500);
+}
+
+function CopyLinkButton({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
   const copy = async () => {
-    setState((await copyToClipboard(url)) ? "copied" : "failed");
-    window.setTimeout(() => setState("idle"), 2000);
+    const ok = await copyToClipboard(url);
+    setCopied(ok);
+    window.setTimeout(() => setCopied(false), 2000);
   };
   return (
-    <Button type="button" variant="outline" size="xs" onClick={() => void copy()}>
-      {state === "copied" ? <Check /> : <Link2 />}
-      {state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : label}
+    <Button type="button" variant="ghost" size="xs" onClick={() => void copy()}>
+      {copied ? <Check className="size-3.5" /> : <Link2 className="size-3.5" />}
+      {copied ? "Copied" : "Copy link"}
     </Button>
   );
 }
 
 export function OrganizationInvites({ detail }: { detail: OrganizationDetail }) {
   const router = useRouter();
-  const [role, setRole] = useState<OrganizationRole>("MENTOR");
-  const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [cancelling, setCancelling] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const [created, setCreated] = useState<OrganizationInviteRow | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [csvEmails, setCsvEmails] = useState("");
-  const [bulkCreated, setBulkCreated] = useState<OrganizationInviteRow[]>([]);
-  const base = `/api/v1/organizations/${encodeURIComponent(detail.id)}/invites`;
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const create = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const [emailsInput, setEmailsInput] = useState("");
+  const [role, setRole] = useState<OrganizationRole>("LEARNER");
+  const [busy, setBusy] = useState<"send" | "csv" | "link" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
+
+  const base = `/api/v1/organizations/${encodeURIComponent(detail.id)}/invites`;
+  const learnerLabel = organizationRoleLabel("LEARNER", detail.type);
+  const mentorLabel = organizationRoleLabel("MENTOR", detail.type);
+  const adminLabel = organizationRoleLabel("ADMIN", detail.type);
+
+  const sendInvites = async (e: React.FormEvent) => {
+    e.preventDefault();
     setError(null);
-    setBusy(true);
+    setNotice(null);
+
+    const parsed = extractEmails(emailsInput);
+    if (parsed.length === 0) {
+      setError("Enter at least one valid email address.");
+      return;
+    }
+
+    setBusy("send");
     try {
-      const row = await apiFetch<OrganizationInviteRow>(base, { method: "POST", json: { role, email: email.trim() || null } });
-      setCreated(row);
-      setEmail("");
+      if (parsed.length === 1 || role === "ADMIN") {
+        for (const addr of parsed) {
+          await apiFetch<OrganizationInviteRow>(base, {
+            method: "POST",
+            json: { role, email: addr },
+          });
+        }
+      } else {
+        await apiFetch<OrganizationInviteRow[]>(`${base}/bulk`, {
+          method: "POST",
+          json: { role, emails: parsed },
+        });
+      }
+      setEmailsInput("");
+      setNotice(`Sent ${parsed.length} ${parsed.length === 1 ? "invite" : "invites"}.`);
       router.refresh();
-    } catch (e) {
-      setError(organizationErrorText(e));
+    } catch (err) {
+      setError(organizationErrorText(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
-  const cancel = async (invite: OrganizationInviteRow) => {
+  const handleCsvFile = async (file: File) => {
+    setError(null);
+    setNotice(null);
+    const text = await file.text();
+    const parsed = extractEmails(text);
+    if (parsed.length === 0) {
+      setError("No valid email addresses found in that file.");
+      return;
+    }
+
+    const bulkRole: "LEARNER" | "MENTOR" = role === "MENTOR" ? "MENTOR" : "LEARNER";
+    setBusy("csv");
+    try {
+      const rows = await apiFetch<OrganizationInviteRow[]>(`${base}/bulk`, {
+        method: "POST",
+        json: { role: bulkRole, emails: parsed },
+      });
+      setNotice(`Imported ${rows.length} ${rows.length === 1 ? "invite" : "invites"} from ${file.name}.`);
+      router.refresh();
+    } catch (err) {
+      setError(organizationErrorText(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const copyNewLink = async () => {
+    setError(null);
+    setNotice(null);
+    setBusy("link");
+    try {
+      const row = await apiFetch<OrganizationInviteRow>(base, {
+        method: "POST",
+        json: { role, email: null },
+      });
+      await copyToClipboard(row.url);
+      setNotice("One-time invite link created and copied.");
+      router.refresh();
+    } catch (err) {
+      setError(organizationErrorText(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const revoke = async (invite: OrganizationInviteRow) => {
     setCancelling(invite.id);
     setError(null);
     try {
       await apiFetch<void>(`${base}/${encodeURIComponent(invite.id)}`, { method: "DELETE" });
-      if (created?.id === invite.id) setCreated(null);
       setConfirming(null);
       router.refresh();
-    } catch (e) {
-      setError(organizationErrorText(e));
+    } catch (err) {
+      setError(organizationErrorText(err));
     } finally {
       setCancelling(null);
     }
   };
 
-  const createBulk = async () => {
-    setBusy(true); setError(null);
-    try {
-      const emails = [...new Set(csvEmails.split(/[\n,;\t]+/).map((value) => value.trim().replace(/^"|"$/g, "")).filter(Boolean))];
-      const rows = await apiFetch<OrganizationInviteRow[]>(`${base}/bulk`, { method: "POST", json: { role: "LEARNER", emails } });
-      setBulkCreated(rows); setCsvEmails(""); router.refresh();
-    } catch (e) { setError(organizationErrorText(e)); }
-    finally { setBusy(false); }
-  };
-
   return (
-    <section aria-label="Invites" className="space-y-7">
-      <form onSubmit={(event) => void create(event)} className="space-y-5 rounded-2xl border border-border/80 bg-card shadow-[0_1px_2px_rgb(10_15_44/4%)] p-5">
-        <h2 className="text-2xl font-semibold tracking-tight text-foreground">Invite someone</h2>
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Role</legend>
-          <div className="flex flex-wrap gap-4 text-sm">
-            {(["MENTOR", "LEARNER", "ADMIN"] as const).map((value) => (
-              <label key={value} className="inline-flex min-h-11 items-center gap-2">
-                <input type="radio" name="invite-role" value={value} checked={role === value} onChange={() => setRole(value)} className="size-4" />
-                {organizationRoleLabel(value, detail.type)}
-              </label>
-            ))}
+    <section aria-label="Invites" className="space-y-6">
+      <div className="rounded-xl border border-border bg-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">Invite people</h2>
+            <p className="text-xs text-muted-foreground">
+              Enter one or more emails, upload a CSV, or copy a one-time link.
+            </p>
           </div>
-          <p className="text-sm text-muted-foreground">{role === "MENTOR" ? "Mentors create and manage the organization’s courses and classes." : role === "LEARNER" ? (detail.type === "COMPANY" ? "Employees join training groups and use organization access." : "Learners join classes and use organization access.") : "Admins can see every group and manage people."}</p>
-        </fieldset>
-        <div className="space-y-2">
-          <Label htmlFor="invite-email">Email (optional)</Label>
-          <Input id="invite-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} placeholder="teacher@example.com" />
-          <p className="text-sm text-muted-foreground">Leave empty for a link anyone can use once.</p>
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,.txt,text/csv,text/plain"
+              className="sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleCsvFile(f);
+                e.target.value = "";
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              loading={busy === "csv"}
+              disabled={busy !== null}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="size-3.5" />
+              Upload CSV
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              loading={busy === "link"}
+              disabled={busy !== null}
+              onClick={() => void copyNewLink()}
+            >
+              <Link2 className="size-3.5" />
+              Copy invite link
+            </Button>
+          </div>
         </div>
-        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-        <Button type="submit" loading={busy} disabled={busy}>
-          Create invite link
-        </Button>
-        {created ? (
-          <div role="status" className="space-y-2 rounded-md border border-border bg-muted/40 p-3">
-            <p className="text-sm font-semibold">Invite link ready. Send it to the person you are inviting.</p>
-            <p className="break-all rounded-sm bg-background px-2 py-1.5 font-mono text-xs">{created.url}</p>
-            <CopyLinkButton url={created.url} label="Copy" />
-          </div>
+
+        <form onSubmit={(e) => void sendInvites(e)} className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input
+            type="text"
+            value={emailsInput}
+            onChange={(e) => setEmailsInput(e.target.value)}
+            placeholder="name@example.com, person2@example.com"
+            aria-label="Email addresses"
+            className="h-9 flex-1"
+          />
+          <select
+            aria-label="Role"
+            value={role}
+            onChange={(e) => setRole(e.target.value as OrganizationRole)}
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none"
+          >
+            <option value="LEARNER">{learnerLabel}</option>
+            <option value="MENTOR">{mentorLabel}</option>
+            <option value="ADMIN">{adminLabel}</option>
+          </select>
+          <Button type="submit" size="sm" loading={busy === "send"} disabled={busy !== null || !emailsInput.trim()}>
+            Send invite
+          </Button>
+        </form>
+
+        {error ? (
+          <p role="alert" className="mt-3 text-xs text-destructive">
+            {error}
+          </p>
         ) : null}
-      </form>
-      <section className="space-y-3 rounded-2xl border border-border/80 bg-card shadow-[0_1px_2px_rgb(10_15_44/4%)] p-5">
-        <h2 className="text-base font-semibold tracking-tight text-foreground">Invite {detail.type === "COMPANY" ? "employees" : "learners"} from CSV</h2>
-        <p className="text-sm text-muted-foreground">Paste an email column or a comma separated list, up to 500 people.</p>
-        <textarea className="min-h-28 w-full rounded-md border border-input bg-background shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 p-3 text-sm" aria-label="Invitee email CSV" value={csvEmails} onChange={(event) => setCsvEmails(event.target.value)} placeholder="person@example.com\nperson2@example.com" />
-        <Button type="button" loading={busy} disabled={busy || !csvEmails.trim()} onClick={() => void createBulk()}>Create {detail.type === "COMPANY" ? "employee" : "learner"} invites</Button>
-        {bulkCreated.length ? <ul className="space-y-1 text-sm text-muted-foreground">{bulkCreated.map((invite) => <li key={invite.id}>{invite.email}: <a className="underline" href={invite.url}>invite link</a></li>)}</ul> : null}
-      </section>
+        {notice ? (
+          <p role="status" className="mt-3 text-xs font-medium text-[#2434E0]">
+            {notice}
+          </p>
+        ) : null}
+      </div>
 
       <div className="space-y-3">
-        <h2 className="text-base font-semibold tracking-tight text-foreground">Open invites</h2>
-        {detail.invites.length ? (
-          <ul className="space-y-3">
-            {detail.invites.map((invite) => (
-              <li key={invite.id} className="rounded-2xl border border-border/80 bg-card shadow-[0_1px_2px_rgb(10_15_44/4%)] p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold">{organizationRoleLabel(invite.role, detail.type)}</p>
-                    <p className="truncate text-sm text-muted-foreground">{invite.email ?? "Anyone with the link"}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Expires <LocalDate iso={invite.expiresAt} />
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <CopyLinkButton url={invite.url} />
-                    {confirming === invite.id ? null : (
-                      <Button type="button" variant="outline" size="xs" onClick={() => setConfirming(invite.id)}>
-                        Cancel
-                      </Button>
-                    )}
-                  </div>
-                </div>
-                {confirming === invite.id ? (
-                  <div role="alertdialog" aria-label="Cancel invite" className="mt-3 flex flex-col gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-sm">Cancel this invite? The link will stop working.</p>
-                    <div className="flex shrink-0 gap-2">
-                      <Button type="button" variant="destructive" size="xs" loading={cancelling === invite.id} disabled={cancelling !== null} onClick={() => void cancel(invite)}>
-                        Yes, cancel invite
-                      </Button>
-                      <Button type="button" variant="ghost" size="xs" disabled={cancelling !== null} onClick={() => setConfirming(null)}>
-                        Keep
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-foreground">Pending invites</h3>
+          <Badge variant="secondary">{detail.invites.length}</Badge>
+        </div>
+
+        {detail.invites.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-xs text-muted-foreground">
+            No pending invites.
+          </p>
         ) : (
-          <p className="rounded-2xl border border-dashed border-border bg-card bg-card/50 px-4 py-6 text-center text-sm text-muted-foreground">No open invites.</p>
+          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border/70 bg-muted/30 text-xs font-medium text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2.5">Recipient</th>
+                  <th className="px-3 py-2.5">Role</th>
+                  <th className="px-3 py-2.5">Expires</th>
+                  <th className="px-4 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {detail.invites.map((invite) => (
+                  <Fragment key={invite.id}>
+                    <tr className="hover:bg-muted/20">
+                      <td className="px-4 py-2.5 font-medium text-foreground">
+                        {invite.email ?? "One-time invite link"}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <Badge variant="secondary">{organizationRoleLabel(invite.role, detail.type)}</Badge>
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-muted-foreground">
+                        <LocalDate iso={invite.expiresAt} />
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <CopyLinkButton url={invite.url} />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label="Revoke invite"
+                            onClick={() => setConfirming(invite.id)}
+                          >
+                            <Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                    {confirming === invite.id ? (
+                      <tr>
+                        <td colSpan={4} className="bg-destructive/5 px-4 py-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span>Revoke this invite?</span>
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="xs"
+                                loading={cancelling === invite.id}
+                                disabled={cancelling !== null}
+                                onClick={() => void revoke(invite)}
+                              >
+                                Revoke
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                disabled={cancelling !== null}
+                                onClick={() => setConfirming(null)}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </section>

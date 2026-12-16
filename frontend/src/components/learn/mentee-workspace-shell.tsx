@@ -5,13 +5,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { StreakPopover } from "@/components/learn/streak-popover";
-import { Award, BookOpenText, Building2, CircleHelp, Coins, Compass, Flame, GraduationCap, Highlighter, Home, PanelLeft, Star, Trophy, TrendingUp, User, type LucideIcon } from "lucide-react";
+import { Award, BookOpenText, CircleHelp, Coins, Compass, Flame, GraduationCap, Highlighter, Home, PanelLeft, Star, Trophy, TrendingUp, User, type LucideIcon } from "lucide-react";
 import { WorkspaceAccountMenu } from "@/components/workspace/workspace-account-menu";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { helpUiCopy } from "@/shared/lib/help-ui-copy";
 import type { InstructorAccessView } from "@/shared/lib/instructor-access";
+import type { MyOrganization } from "@/shared/api/organizations";
 import { LEARN_AREAS, areaForPath } from "@/lib/learn-areas";
 import { AREA_ICON } from "@/components/areas/area-icon";
 import { useSidebarCollapsed } from "@/lib/sidebar-collapsed";
@@ -89,7 +90,7 @@ export function MenteeWorkspaceShell({
   openHelpRequests,
   pendingReviews,
   classCount = 0,
-  organizationCount = 0,
+  organizations = [],
   signOutAction,
   stats,
 }: {
@@ -99,10 +100,9 @@ export function MenteeWorkspaceShell({
   assignedCourses: number;
   openHelpRequests: number;
   pendingReviews: number;
-  /** How many classes the learner is in. The "My classes" link only shows when this is above zero. */
+  /** Standalone classes (not part of an organization). */
   classCount?: number;
-  /** How many organisations the person belongs to. The "Organisations" link only shows when this is above zero. */
-  organizationCount?: number;
+  organizations?: MyOrganization[];
   signOutAction: () => Promise<void>;
   stats?: LearnerStats;
 }) {
@@ -180,13 +180,6 @@ export function MenteeWorkspaceShell({
     active: pathname.startsWith("/my-classes"),
     count: classCount,
   };
-  const organizations: LearnerNavItem = {
-    label: "Organisations",
-    href: "/organizations",
-    icon: Building2,
-    active: pathname.startsWith("/organizations"),
-    count: organizationCount,
-  };
   const profile: LearnerNavItem = {
     label: "Profile",
     href: "/profile",
@@ -215,7 +208,17 @@ export function MenteeWorkspaceShell({
   const sidebarGroups: { label?: string; items: LearnerNavItem[] }[] = [
     { items: [home] },
     { label: "Learn", items: areaItems },
-    { label: "You", items: [myLearning, ...(classCount > 0 ? [myClasses] : []), ...(organizationCount > 0 ? [organizations] : []), youItems[0]!, profile, certificates, ...youItems.slice(1)] },
+    {
+      label: "You",
+      items: [
+        myLearning,
+        ...(classCount > 0 ? [myClasses] : []),
+        youItems[0]!,
+        profile,
+        certificates,
+        ...youItems.slice(1),
+      ],
+    },
   ];
   // Five slots on a phone: the areas share one "Learn" tab that opens the hub, and the hub's tabs switch between them.
   const mobileItems: LearnerNavItem[] = [
@@ -232,7 +235,7 @@ export function MenteeWorkspaceShell({
         </Link>
         <div className="flex items-center gap-1">
           <NotificationBell />
-          <WorkspaceAccountMenu current="learn" user={user} instructorAccess={instructorAccess} signOutAction={signOutAction} compact />
+          <WorkspaceAccountMenu current="learn" user={user} instructorAccess={instructorAccess} organizations={organizations} signOutAction={signOutAction} compact />
         </div>
       </header>
 
@@ -316,7 +319,7 @@ export function MenteeWorkspaceShell({
         </nav>
 
         <div className={cn("shrink-0 border-t border-border", collapsed ? "mx-3 flex justify-center py-3" : "p-2")}>
-          <WorkspaceAccountMenu current="learn" user={user} instructorAccess={instructorAccess} signOutAction={signOutAction} rail={collapsed} />
+          <WorkspaceAccountMenu current="learn" user={user} instructorAccess={instructorAccess} organizations={organizations} signOutAction={signOutAction} rail={collapsed} />
         </div>
       </aside>
 

@@ -3,7 +3,7 @@ import type { MentorHelpInboxView } from "../../shared/api/teach.js";
 import { prisma } from "../../db/prisma.js";
 import type { SessionUser } from "../../types/auth.js";
 import type { HelpInboxQuery } from "../../validations/teach.js";
-import { mentoredCoursesWhere } from "./access.js";
+import { mentoredCoursesWhere, resolveOrganizationTeachScope, type OrganizationTeachScope } from "./access.js";
 import { WAITING_ON_MENTOR_SELECT, countsAsOpenForMentor } from "./help-waiting.js";
 import { learnerLabel } from "./reviews.js";
 import { helpAttachmentUrl } from "../help/attachments.js";
@@ -11,20 +11,37 @@ import { helpAttachmentUrl } from "../help/attachments.js";
 // The mentor's question inbox across every course they teach. Thread detail,
 // replies and resolution reuse the shared /api/v1/help endpoints.
 
-export async function countOpenHelpRequests(user: SessionUser): Promise<number> {
+function matchesOrgScope(scope: OrganizationTeachScope | null, courseId: string, menteeId: string): boolean {
+  if (!scope) return true;
+  return scope.orgOwnedCourseIds.has(courseId) || scope.classMemberCoursePairs.has(`${menteeId}:${courseId}`);
+}
+
+export async function countOpenHelpRequests(user: SessionUser, scope: OrganizationTeachScope | null = null): Promise<number> {
+  if (scope && scope.allCourseIds.length === 0) return 0;
   // Same rule as the lists (help-waiting.ts): questions and reports, plus conversations the
   // instructor started once the learner has replied.
   const open = await prisma.helpThread.findMany({
-    where: { status: "OPEN", kind: { in: ["QUESTION", "LESSON_REPORT", "MESSAGE"] }, course: mentoredCoursesWhere(user) },
-    select: WAITING_ON_MENTOR_SELECT,
+    where: {
+      status: "OPEN",
+      kind: { in: ["QUESTION", "LESSON_REPORT", "MESSAGE"] },
+      ...(scope ? { courseId: { in: scope.allCourseIds } } : { course: mentoredCoursesWhere(user) }),
+    },
+    select: { ...WAITING_ON_MENTOR_SELECT, courseId: true, menteeId: true },
   });
-  return open.filter(countsAsOpenForMentor).length;
+  return open.filter((row) => countsAsOpenForMentor(row) && matchesOrgScope(scope, row.courseId, row.menteeId)).length;
 }
 
 export async function loadMentorHelpInbox(user: SessionUser, query: HelpInboxQuery): Promise<MentorHelpInboxView> {
+  const orgScope = query.organizationId ? await resolveOrganizationTeachScope(user, query.organizationId) : null;
   const [courses, openCount] = await Promise.all([
-    prisma.course.findMany({ where: mentoredCoursesWhere(user), orderBy: { title: "asc" }, select: { id: true, title: true } }),
-    countOpenHelpRequests(user),
+    orgScope && orgScope.allCourseIds.length === 0
+      ? []
+      : prisma.course.findMany({
+          where: orgScope ? { id: { in: orgScope.allCourseIds } } : mentoredCoursesWhere(user),
+          orderBy: { title: "asc" },
+          select: { id: true, title: true },
+        }),
+    countOpenHelpRequests(user, orgScope),
   ]);
   const courseIds = courses.map((course) => course.id);
   const status = query.status ?? "open";
@@ -65,7 +82,11 @@ export async function loadMentorHelpInbox(user: SessionUser, query: HelpInboxQue
   // Conversations the instructor started (messages, kudos) only show in the everyday view once the
   // learner has written back; all of them stay under "Your messages".
   const learnerWroteLast = (thread: (typeof fetched)[number]) => thread.messages[0]?.authorId === thread.menteeId;
-  const threads = kind === "all" ? fetched.filter((thread) => thread.kind !== "MESSAGE" || learnerWroteLast(thread)) : fetched;
+  const threads = fetched.filter(
+    (thread) =>
+      matchesOrgScope(orgScope, thread.courseId, thread.menteeId) &&
+      (kind !== "all" || thread.kind !== "MESSAGE" || learnerWroteLast(thread)),
+  );
 
   // Screenshots across each whole conversation, so one in an older message is still announced.
   const withScreenshots = threads.length

@@ -316,7 +316,7 @@ export async function loadTeacherClass(user: SessionUser, classId: string): Prom
 
 const joinSelect = {
   id: true, name: true, teacherId: true, startsAt: true, endsAt: true, archivedAt: true,
-  teacher: { select: { name: true } },
+  teacher: { select: { name: true, image: true } },
   organization: { select: { id: true, name: true, type: true } },
   courses: { orderBy: { order: "asc" }, select: { course: { select: { ...courseRefSelect, status: true } } } },
 } satisfies Prisma.TeachingClassSelect;
@@ -409,6 +409,7 @@ export async function listMyClasses(user: SessionUser): Promise<MyClassesView> {
               course: {
                 select: {
                   ...courseRefSelect,
+                  coverUrl: true,
                   status: true,
                   activeReleaseId: true,
                   familySlug: true,
@@ -467,6 +468,7 @@ export async function listMyClasses(user: SessionUser): Promise<MyClassesView> {
       id: row.id,
       name: row.name,
       teacherName: row.teacher.name,
+      teacherImage: row.teacher.image ?? null,
       organization: row.organization ? { id: row.organization.id, name: row.organization.name, type: row.organization.type } : null,
       startsAt: iso(row.startsAt),
       endsAt: iso(row.endsAt),
@@ -479,6 +481,7 @@ export async function listMyClasses(user: SessionUser): Promise<MyClassesView> {
           organizationId: course.organizationId,
           slug: course.slug,
           title: course.title,
+          coverUrl: course.coverUrl ?? null,
           pricingType: course.pricingType,
           priceCents: course.priceCents,
           currency: course.currency,

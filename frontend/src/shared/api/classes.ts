@@ -125,6 +125,7 @@ export type JoinClassResult = {
 };
 
 export type MyClassCourse = ClassCourseRef & {
+  coverUrl?: string | null;
   state: ClassEnrollmentState;
   percentComplete: number;
   /** Modules that have a due date, soonest first. */
@@ -135,6 +136,7 @@ export type MyClass = {
   id: string;
   name: string;
   teacherName: string | null;
+  teacherImage?: string | null;
   organization?: { id: string; name: string; type: OrganizationType } | null;
   startsAt: string | null;
   endsAt: string | null;

@@ -23,9 +23,11 @@ export type OrganizationMemberRow = {
   userId: string;
   name: string;
   email: string | null;
+  image?: string | null;
   role: OrganizationRole;
   joinedAt: string;
   classCount: number;
+  classIds?: string[];
 };
 
 export type OrganizationInviteRow = {
@@ -40,9 +42,9 @@ export type OrganizationInviteRow = {
 export type OrganizationClassRow = {
   id: string;
   name: string;
-  teacher: { id: string; name: string };
+  teacher: { id: string; name: string; image?: string | null };
   memberCount: number;
-  courses: Array<{ id: string; slug: string; title: string }>;
+  courses: Array<{ id: string; slug: string; title: string; coverUrl?: string | null }>;
   archived: boolean;
   startsAt: string | null;
   endsAt: string | null;
@@ -70,7 +72,7 @@ export type OrganizationDetail = {
   emailDomain: string | null;
   activeApiKey: string | null;
   creditPurchases: Array<{ id: string; kind: string; credits: number; seatQuantity: number | null; amountCents: number; currency: string; status: string; createdAt: string; paidAt: string | null }>;
-  courses: Array<{ id: string; slug: string; title: string; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; visibility: "PUBLIC" | "ORGANIZATION"; pricingType: "FREE" | "PAID"; priceCents: number | null; currency: string; /** Members' price when the course is both internal and external; null otherwise. */ internalPricingType: "FREE" | "PAID" | null; internalPriceCents: number | null }>;
+  courses: Array<{ id: string; slug: string; title: string; coverUrl?: string | null; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; visibility: "PUBLIC" | "ORGANIZATION"; pricingType: "FREE" | "PAID"; priceCents: number | null; currency: string; /** Members' price when the course is both internal and external; null otherwise. */ internalPricingType: "FREE" | "PAID" | null; internalPriceCents: number | null }>;
   createdAt: string;
   stats: OrganizationStats;
   members: OrganizationMemberRow[];

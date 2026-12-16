@@ -2,6 +2,7 @@ import { prisma } from "../../db/prisma.js";
 import type { SessionUser } from "../../types/auth.js";
 import { BadRequestError, NotFoundError } from "../../utils/errors.js";
 import { canAccessHelpThread } from "./access.js";
+import { hasOrganizationLearnerAccess } from "../teach/access.js";
 
 // Screenshots on help messages and lesson feedback. The browser shrinks each image before
 // it uploads, so the cap is generous. The bytes live in the database, which means this works
@@ -70,16 +71,21 @@ export async function readHelpAttachment(
       bytes: true,
       message: {
         select: {
-          thread: { select: { menteeId: true, course: { select: { mentorId: true } } } },
+          thread: { select: { menteeId: true, courseId: true, course: { select: { mentorId: true } } } },
         },
       },
     },
   });
   if (!row) throw new NotFoundError("Image not found");
   const thread = row.message?.thread;
-  const allowed = thread
+  const direct = thread
     ? canAccessHelpThread(user, { menteeId: thread.menteeId }, thread.course)
     : row.uploaderId === user.id;
+  const allowed =
+    direct ||
+    (thread && thread.menteeId !== user.id
+      ? await hasOrganizationLearnerAccess(user.id, thread.courseId, thread.menteeId)
+      : false);
   // The same answer for "missing" and "not yours", so ids cannot be probed.
   if (!allowed) throw new NotFoundError("Image not found");
   return { bytes: row.bytes, contentType: row.contentType };

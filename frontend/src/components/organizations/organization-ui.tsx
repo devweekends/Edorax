@@ -59,8 +59,8 @@ const TONE = {
 /** A number with a label and a tinted icon, like the admin dashboard tiles. */
 export function StatTile({ label, value, note, icon: Icon, tone = "primary" }: { label: string; value: string; note?: string; icon: LucideIcon; tone?: keyof typeof TONE }) {
   return <div className="flex flex-col rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-    <div className="flex items-center justify-between gap-3"><p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">{label}</p><span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", TONE[tone])}><Icon className="size-4" aria-hidden /></span></div>
-    <p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value}</p>
+    <div className="flex items-center justify-between gap-2"><p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{label}</p><span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", TONE[tone])}><Icon className="size-4" aria-hidden /></span></div>
+    <p className="mt-3 whitespace-nowrap text-xl font-semibold tracking-tight tabular-nums sm:text-2xl">{value}</p>
     {note ? <p className="mt-auto pt-3 text-xs text-muted-foreground">{note}</p> : null}
   </div>;
 }

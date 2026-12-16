@@ -172,7 +172,7 @@ describe("organisation mentors run classes", () => {
     const res = await request(app).get(`/api/v1/organizations/${orgId}`).set(as("owner"));
     expect(res.status).toBe(200);
     expect(res.body.data.stats).toEqual({ teachers: 3, classes: 1, learners: 1, activeLearners7d: 1 });
-    expect(res.body.data.classes).toEqual([expect.objectContaining({ id: classId, name: "Evening batch", memberCount: 1, canOpen: true, teacher: { id: users.teacher.id, name: "The teacher" } })]);
+    expect(res.body.data.classes).toEqual([expect.objectContaining({ id: classId, name: "Evening batch", memberCount: 1, canOpen: true, teacher: expect.objectContaining({ id: users.teacher.id, name: "The teacher" }) })]);
     expect(res.body.data.members.find((member: { userId: string }) => member.userId === users.teacher.id)).toMatchObject({ role: "MENTOR", classCount: 1 });
 
     expect((await request(app).get(`/api/v1/teach/classes/${classId}/gradebook`).set(as("owner"))).status).toBe(200);
@@ -184,6 +184,31 @@ describe("organisation mentors run classes", () => {
     expect(view.body.data.classes[0]).toMatchObject({ id: classId, canOpen: false });
     expect((await request(app).get(`/api/v1/teach/classes/${classId}`).set(as("second"))).status).toBe(404);
     expect((await request(app).get(`/api/v1/teach/classes/${classId}/gradebook/export`).set(as("second"))).status).toBe(404);
+  });
+
+  it("hides fellow learners and staff emails from organization learners", async () => {
+    const peer = await prisma.user.create({
+      data: { email: `peer-${fx.tag}@test.local`, name: "Peer Student", role: "MENTEE", emailVerified: new Date() },
+    });
+    await prisma.organizationMember.createMany({
+      data: [
+        { organizationId: orgId, userId: fx.learner.id, role: "LEARNER" },
+        { organizationId: orgId, userId: peer.id, role: "LEARNER" },
+      ],
+    });
+    try {
+      const res = await request(app).get(`/api/v1/organizations/${orgId}`).set({ Authorization: `Bearer ${fx.learnerToken}` });
+      expect(res.status).toBe(200);
+      expect(res.body.data.viewerRole).toBe("LEARNER");
+      const returnedIds = res.body.data.members.map((m: { userId: string }) => m.userId);
+      expect(returnedIds).toContain(fx.learner.id);
+      expect(returnedIds).not.toContain(peer.id);
+      const staff = res.body.data.members.find((m: { userId: string }) => m.userId === users.teacher.id);
+      expect(staff?.email).toBeNull();
+    } finally {
+      await prisma.organizationMember.deleteMany({ where: { organizationId: orgId, userId: { in: [fx.learner.id, peer.id] } } });
+      await prisma.user.deleteMany({ where: { id: peer.id } });
+    }
   });
 });
 

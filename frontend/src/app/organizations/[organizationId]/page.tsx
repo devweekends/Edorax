@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Building2, GraduationCap } from "lucide-react";
 import type { ClassCourseOptionsView } from "@/shared/api/classes";
+import type { LearnerOrgTrainingView } from "@/shared/api/learner-org-training";
 import type { OrganizationDetail } from "@/shared/api/organizations";
 import type { MyOrganizationsView } from "@/shared/api/organizations";
 import { requireVerifiedUser } from "@/server/auth/guards";
@@ -24,27 +26,40 @@ import { OrganizationEnrollments } from "@/components/organizations/organization
 import { OrganizationAuditLog } from "@/components/organizations/organization-audit-log";
 import { OrganizationClasses } from "@/components/organizations/organization-classes";
 import { OrganizationMonitoring } from "@/components/organizations/organization-monitoring";
+import { OrganizationReviewsPanel } from "@/components/organizations/organization-reviews-panel";
+import { OrganizationQuestionsPanel } from "@/components/organizations/organization-questions-panel";
 
 export const metadata: Metadata = { title: "Organisation" };
 
-export default async function OrganizationPage({ params, searchParams }: { params: Promise<{ organizationId: string }>; searchParams: Promise<{ tab?: string; billing?: string }> }) {
+export default async function OrganizationPage({ params, searchParams }: { params: Promise<{ organizationId: string }>; searchParams: Promise<{ tab?: string; billing?: string; learnerId?: string }> }) {
   const [{ organizationId }, query] = await Promise.all([params, searchParams]);
   const user = await requireVerifiedUser();
-  const [detail, { courses: options }, { organizations }] = await Promise.all([
+  const [detail, { organizations }] = await Promise.all([
     serverApiFetchOrNotFound<OrganizationDetail>(`/api/v1/organizations/${encodeURIComponent(organizationId)}`),
-    serverApiFetch<ClassCourseOptionsView>("/api/v1/teach/classes/course-options").catch(() => ({ courses: [] })),
     serverApiFetch<MyOrganizationsView>("/api/v1/organizations"),
   ]);
   const isAdmin = detail.viewerRole === "ADMIN";
   const isMentor = detail.viewerRole === "MENTOR";
+  const isStaff = isAdmin || isMentor;
+  const [{ courses: options }, learnerTraining] = await Promise.all([
+    isStaff
+      ? serverApiFetch<ClassCourseOptionsView>("/api/v1/teach/classes/course-options").catch(() => ({ courses: [] }))
+      : Promise.resolve({ courses: [] }),
+    !isStaff
+      ? serverApiFetch<LearnerOrgTrainingView>("/api/v1/learner/org-training").catch(() => null)
+      : Promise.resolve(null),
+  ]);
+  const orgTraining = learnerTraining?.organizations.find((o) => o.id === detail.id) ?? null;
 
   const panels: OrganizationSection[] = [
-    { key: "overview", label: "Overview", node: <OrganizationOverview detail={detail} options={options} /> },
+    { key: "overview", label: "Overview", node: <OrganizationOverview detail={detail} options={options} viewerId={user.id} orgTraining={orgTraining} /> },
     ...(isAdmin || isMentor ? [{ key: "monitoring", label: "Monitoring", node: <OrganizationMonitoring detail={detail} /> }] : []),
     ...(isAdmin && detail.type === "EDUCATION" ? [{ key: "analytics", label: "Analytics", node: <EducatorAnalyticsPanel detail={detail} /> }] : []),
     ...(isAdmin && detail.type === "COMPANY" ? [{ key: "analytics", label: "Analytics", node: <CompanyAnalyticsPanel detail={detail} /> }] : []),
-    { key: "classes", label: "Classes", node: <OrganizationClasses detail={detail} options={options} /> },
-    { key: "people", label: "People", node: <OrganizationPeople detail={detail} viewerId={user.id} /> },
+    { key: "classes", label: "Classes", node: <OrganizationClasses detail={detail} options={options} orgTraining={orgTraining} /> },
+    ...(isAdmin || isMentor ? [{ key: "reviews", label: "Reviews", node: <OrganizationReviewsPanel key={query.learnerId ?? "all"} detail={detail} initialLearnerId={query.learnerId} /> }] : []),
+    ...(isAdmin || isMentor ? [{ key: "questions", label: "Questions", node: <OrganizationQuestionsPanel key={query.learnerId ?? "all"} detail={detail} initialLearnerId={query.learnerId} /> }] : []),
+    ...(isAdmin || isMentor ? [{ key: "people", label: "People", node: <OrganizationPeople detail={detail} viewerId={user.id} /> }] : []),
     ...(isAdmin || isMentor ? [{ key: "courses", label: "Courses", node: <OrganizationCourses detail={detail} /> }] : []),
     ...(isAdmin || isMentor ? [{ key: "reports", label: "Reports", node: <OrganizationReports detail={detail} /> }] : []),
     ...(isAdmin
@@ -65,12 +80,22 @@ export default async function OrganizationPage({ params, searchParams }: { param
     <OrganizationShell user={user} signOutAction={signOutAction} organizations={organizations} organization={{ id: detail.id, type: detail.type }} sections={panels.map(({ key, label }) => ({ key, label }))} activeKey={query.tab ?? "overview"}>
       <div className="space-y-6">
       <header className="border-b border-border pb-6">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">{detail.type === "COMPANY" ? "Company workspace" : "Education workspace"}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-3">
-            <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{detail.name}</h1>
-            <Badge variant="secondary">{detail.type === "COMPANY" ? "Company" : "Education"}</Badge>
-            <Badge variant="outline">You are {detail.viewerRole === "ADMIN" ? "an" : "a"} {ROLE_LABEL[detail.viewerRole].toLowerCase()}</Badge>
+        <div className="flex items-start gap-4">
+          <div
+            aria-hidden
+            className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#2434E0] text-white"
+          >
+            {detail.type === "COMPANY" ? <Building2 className="size-6" /> : <GraduationCap className="size-6" />}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
+              {detail.type === "COMPANY" ? "Company training" : isStaff ? "Education workspace" : "Academy"}
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{detail.name}</h1>
+              <Badge variant="secondary">{detail.type === "COMPANY" ? "Company" : "Education"}</Badge>
+              <Badge variant="outline">You are {detail.viewerRole === "ADMIN" ? "an" : "a"} {ROLE_LABEL[detail.viewerRole].toLowerCase()}</Badge>
+            </div>
           </div>
         </div>
       </header>

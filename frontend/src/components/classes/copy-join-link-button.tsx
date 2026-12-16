@@ -5,7 +5,17 @@ import { Check, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { copyToClipboard } from "@/lib/clipboard";
 
-export function CopyJoinLinkButton({ joinUrl, size = "xs" }: { joinUrl: string; size?: "xs" | "sm" }) {
+export function CopyJoinLinkButton({
+  joinUrl,
+  size = "xs",
+  variant = "outline",
+  className,
+}: {
+  joinUrl: string;
+  size?: "xs" | "sm";
+  variant?: "outline" | "secondary";
+  className?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -20,7 +30,7 @@ export function CopyJoinLinkButton({ joinUrl, size = "xs" }: { joinUrl: string; 
   };
 
   return (
-    <Button type="button" variant="outline" size={size} onClick={() => void copy()}>
+    <Button type="button" variant={variant} size={size} className={className} onClick={() => void copy()}>
       {copied ? <Check /> : <Link2 />}
       {copied ? "Copied" : failed ? "Could not copy" : "Copy join link"}
     </Button>

@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 // The question list with a selection bar: tick the threads you are done with and resolve
 // them together, or resolve every thread you have already answered in one go.
 
-export function HelpInboxList({ threads }: { threads: MentorHelpInboxThread[] }) {
+export function HelpInboxList({ threads, onChanged }: { threads: MentorHelpInboxThread[]; onChanged?: () => void }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<null | { ids: string[]; label: string }>(null);
@@ -44,6 +44,7 @@ export function HelpInboxList({ threads }: { threads: MentorHelpInboxThread[] })
       setSelected(new Set());
       setNotice(result.failed ? `Resolved ${result.resolved}. ${result.failed} could not be resolved.` : `Resolved ${result.resolved}.`);
       router.refresh();
+      onChanged?.();
     });
   }
 
