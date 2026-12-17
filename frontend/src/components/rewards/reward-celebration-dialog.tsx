@@ -76,7 +76,7 @@ export function RewardCelebrationDialog({ reward, onClose }: { reward: RewardCel
           ) : null}
           <div className="mt-6 flex flex-col gap-2">
             {reward.action ? (
-              <Link href={reward.action.href} className={buttonVariants({ className: "min-h-11" })}>
+              <Link href={reward.action.href} onClick={onClose} className={buttonVariants({ className: "min-h-11" })}>
                 {reward.action.label}
               </Link>
             ) : null}
