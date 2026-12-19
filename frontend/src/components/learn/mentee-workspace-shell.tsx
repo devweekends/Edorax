@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { StreakPopover } from "@/components/learn/streak-popover";
 import { Award, BookOpenText, CircleHelp, Coins, Compass, Flame, GraduationCap, Highlighter, Home, PanelLeft, Star, Trophy, TrendingUp, User, type LucideIcon } from "lucide-react";
 import { WorkspaceAccountMenu } from "@/components/workspace/workspace-account-menu";
+import { RoleSwitcher, WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/notifications/notification-bell";
@@ -235,7 +236,9 @@ export function MenteeWorkspaceShell({
         </Link>
         <div className="flex items-center gap-1">
           <NotificationBell />
-          <WorkspaceAccountMenu current="learn" user={user} instructorAccess={instructorAccess} organizations={organizations} signOutAction={signOutAction} compact />
+          <WorkspaceSwitcher organizations={organizations} compact />
+          <RoleSwitcher current="learn" userRole={user.role} instructorAccess={instructorAccess} compact />
+          <WorkspaceAccountMenu current="learn" user={user} organizations={organizations} signOutAction={signOutAction} compact />
         </div>
       </header>
 
@@ -273,6 +276,14 @@ export function MenteeWorkspaceShell({
             </div>
           </div>
         )}
+
+        {!collapsed ? (
+          <div className="shrink-0 border-b p-3">
+            <WorkspaceSwitcher
+              organizations={organizations}
+            />
+          </div>
+        ) : null}
 
         <nav aria-label="Learner workspace" className={cn("sidebar-scroll min-h-0 flex-1 overflow-y-auto", collapsed ? "py-3 pl-2 pr-1" : "space-y-1 py-4 pl-3 pr-2")}>
           {sidebarGroups.map((group, gi) => (
@@ -318,8 +329,14 @@ export function MenteeWorkspaceShell({
           ) : null}
         </nav>
 
-        <div className={cn("shrink-0 border-t border-border", collapsed ? "mx-3 flex justify-center py-3" : "p-2")}>
-          <WorkspaceAccountMenu current="learn" user={user} instructorAccess={instructorAccess} organizations={organizations} signOutAction={signOutAction} rail={collapsed} />
+        <div className={cn("shrink-0 border-t border-border", collapsed ? "mx-3 flex justify-center py-3" : "space-y-1 p-2")}>
+          <RoleSwitcher
+            current="learn"
+            userRole={user.role}
+            instructorAccess={instructorAccess}
+            compact={collapsed}
+          />
+          <WorkspaceAccountMenu current="learn" user={user} organizations={organizations} signOutAction={signOutAction} rail={collapsed} />
         </div>
       </aside>
 

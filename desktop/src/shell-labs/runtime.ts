@@ -81,6 +81,17 @@ export function shellLabName(scope: string) {
 /** Capabilities a Linux admin lab needs: change owners and modes, switch users, stop processes. */
 export const SHELL_LAB_CAPABILITIES = ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'FSETID', 'SETUID', 'SETGID', 'KILL'];
 
+/** Where the lab VM image is published. Override with LABVM_REGISTRY (for example a private mirror). */
+export function labVmRegistryImage(image: string) {
+  const registry = (process.env.LABVM_REGISTRY ?? 'ghcr.io/devweekends').replace(/\/$/, '');
+  return `${registry}/${image}`;
+}
+
+function tagParts(image: string) {
+  const at = image.lastIndexOf(':');
+  return at > image.lastIndexOf('/') ? { repo: image.slice(0, at), tag: image.slice(at + 1) } : { repo: image, tag: 'latest' };
+}
+
 /**
  * The image a lab machine runs: the pinned base image, or for a lab with packages or a build
  * script, a local image built from it once. The tag is a hash of all three, so any change builds anew.
@@ -304,10 +315,17 @@ export class ShellLabRuntime {
         try {
           await this.pullBase(item.spec.image, report);
         } catch (error) {
-          // The lab VM image is not published anywhere yet: it is built once on the learner's computer.
-          if (item.spec.vm)
-            throw new Error(`The lab VM image ${item.spec.image} is not on this computer yet. Build it once with labs/vm/build.sh from Edorax Core (LABVM_IMAGE=${item.spec.image}), then start the lab again.`);
-          throw error;
+          // The lab VM image is not on Docker Hub under its bare name. It is published to our registry:
+          // pull it from there and tag it with the name the lab uses, so learners never build it.
+          if (item.spec.vm) {
+            const published = labVmRegistryImage(item.spec.image);
+            try {
+              await this.pullBase(published, report);
+              await this.docker.getImage(published).tag(tagParts(item.spec.image));
+            } catch {
+              throw new Error(`The lab VM image ${item.spec.image} could not be downloaded from ${published}. Check your internet connection and try again. If it keeps failing, contact support.`);
+            }
+          } else throw error;
         }
       }
       // A base image another machine's build already pulled is simply there now.
