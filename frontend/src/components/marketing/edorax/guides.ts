@@ -185,7 +185,7 @@ export const GUIDES: GuideContent[] = [
           line: "Most FDE hiring today is for AI products: 9 of the 12 postings ask for AI skills.",
           courses: [
             { slug: "ai-engineering-interview", title: "Cracking the AI Engineering and Agentic AI Interview", why: "Language models, retrieval, agents and evaluation, as interviews ask them." },
-            { slug: "dw-level-3", title: "Build a Support and Knowledge Agent, and Prove It Works", why: "Build one agent end to end and show it works." },
+            { slug: "forward-deployed-engineering", title: "Forward Deployed Engineering: Take One AI Project from Scoping to Handover", why: "Run one customer AI project from the first meeting to the handover, the whole job in one course." },
             { slug: "ai-evals-harnesses", title: "AI Evals and Harnesses", why: "Write the evaluations that tell a customer the AI is good enough." },
           ],
         },
@@ -213,14 +213,9 @@ export const GUIDES: GuideContent[] = [
       ],
     },
     gaps: {
-      intro: "Some skills in the postings are not taught on Edorax yet. Until they are, these free materials come from the organisations that own each topic.",
+      intro: "One skill in the postings is not taught on Edorax yet. Until it is, this free material comes from the organisation that owns the topic.",
       items: [
-        { title: "Running a customer project from scoping to handover", why: "6 of the 12 postings ask you to turn a vague problem into a plan, and Ramp's engineers own technical discovery, the prototype and production readiness. Edorax teaches discovery questions and building, but not the whole delivery as one project." },
-        { title: "Connecting to a customer's systems: their APIs, webhooks and data", why: "8 of the 12 postings name data, APIs or integrations. Edorax covers services and databases, not integrating with someone else's systems." },
         { title: "Python for engineering work", why: "11 of the 12 postings ask for production code, and Python is the language named most. Edorax exercises use JavaScript.", resource: { label: "The Python Tutorial (python.org)", href: "https://docs.python.org/3/tutorial/" } },
-        { title: "Signing in with a customer's accounts: OAuth and single sign-on", why: "Enterprise customers connect products through their own login systems.", resource: { label: "OAuth 2.0 (oauth.net)", href: "https://oauth.net/2/" } },
-        { title: "Security for AI applications", why: "Customers ask how an AI feature handles their data and attacks such as prompt injection.", resource: { label: "OWASP Top 10 for LLM Applications", href: "https://genai.owasp.org/llm-top-10/" } },
-        { title: "Writing design documents and runbooks", why: "An FDE leaves behind documents the customer's team can run without them.", resource: { label: "Technical Writing courses (Google for Developers)", href: "https://developers.google.com/tech-writing" } },
       ],
     },
     questions: [
