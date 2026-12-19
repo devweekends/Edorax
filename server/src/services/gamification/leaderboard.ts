@@ -119,6 +119,8 @@ async function boardStandings(board: BoardKey, alwaysInclude?: string) {
       user: {
         select: {
           name: true,
+          image: true,
+          leagueTier: true,
           leaderboardOptIn: true,
           gamificationHidden: true,
           enrollments: { where: { courseId: board.courseId }, select: { lifecycle: true, status: true } },
@@ -140,6 +142,8 @@ async function boardStandings(board: BoardKey, alwaysInclude?: string) {
     eligible.map((member) => ({
       userId: member.userId,
       name: leaderboardName(member.user.name),
+      avatarUrl: member.user.image,
+      tier: member.user.leagueTier,
       xp: Math.max(0, scores.get(member.userId)?._sum.amount ?? 0),
       reachedAt: scores.get(member.userId)?._max.createdAt ?? null,
       joinedAt: member.joinedAt,
@@ -180,6 +184,8 @@ async function lastWeekWinners(board: BoardKey, viewerId: string): Promise<{ wee
       user: {
         select: {
           name: true,
+          image: true,
+          leagueTier: true,
           leaderboardOptIn: true,
           gamificationHidden: true,
           enrollments: { where: { courseId: board.courseId }, select: { lifecycle: true, status: true } },
@@ -189,7 +195,14 @@ async function lastWeekWinners(board: BoardKey, viewerId: string): Promise<{ wee
   });
   const winners = placements
     .filter((row) => row.userId === viewerId || listable(row.user))
-    .map((row) => ({ rank: row.rank, name: leaderboardName(row.user.name), xp: row.xp, isYou: row.userId === viewerId }));
+    .map((row) => ({
+      rank: row.rank,
+      name: leaderboardName(row.user.name),
+      xp: row.xp,
+      isYou: row.userId === viewerId,
+      tier: row.user.leagueTier,
+      avatarUrl: row.user.image,
+    }));
   return winners.length > 0 ? { weekStart: dateToDayKey(board.weekKey), winners } : null;
 }
 
@@ -276,7 +289,14 @@ export async function loadLeaderboard(userId: string, courseId: string, now: Dat
 
   const meIndex = Math.max(0, ranked.findIndex((row) => row.userId === userId));
   const entries: LeaderboardEntry[] = ranked
-    .map((row, index) => ({ rank: index + 1, name: row.name, xp: row.xp, isYou: row.userId === userId }))
+    .map((row, index) => ({
+      rank: index + 1,
+      name: row.name,
+      xp: row.xp,
+      isYou: row.userId === userId,
+      tier: row.tier,
+      avatarUrl: row.avatarUrl,
+    }))
     .slice(Math.max(0, meIndex - LEADERBOARD_NEIGHBOURS), meIndex + LEADERBOARD_NEIGHBOURS + 1);
 
   return {

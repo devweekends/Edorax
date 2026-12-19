@@ -101,6 +101,48 @@ export function currentStreak(activeDays: Iterable<string>, today: string): { co
   return { count, graceUsed };
 }
 
+/**
+ * Longest ever run of active days, honoring recorded freeze days (which bridge gaps without
+ * adding to the count) and one missed grace day between contiguous covered blocks — matching
+ * `computeStreak`.
+ */
+export function computeLongestStreak(
+  activeDays: Iterable<string>,
+  options: { frozenDays?: Iterable<string>; currentStreak?: number } = {}
+): number {
+  const active = new Set(activeDays);
+  const floor = Math.max(0, options.currentStreak ?? 0);
+  if (active.size === 0) return floor;
+
+  const frozen = new Set(options.frozenDays ?? []);
+  const keys = [...new Set([...active, ...frozen])].sort();
+
+  const blocks: Array<{ start: string; end: string; activeCount: number }> = [];
+  for (const key of keys) {
+    const isActive = active.has(key) ? 1 : 0;
+    const last = blocks.at(-1);
+    if (last && shiftUtcDate(last.end, 1) === key) {
+      last.end = key;
+      last.activeCount += isActive;
+    } else {
+      blocks.push({ start: key, end: key, activeCount: isActive });
+    }
+  }
+
+  let best = 0;
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i]!;
+    if (block.activeCount > best) best = block.activeCount;
+    const prev = blocks[i - 1];
+    if (prev && shiftUtcDate(prev.end, 2) === block.start) {
+      const bridged = prev.activeCount + block.activeCount;
+      if (bridged > best) best = bridged;
+    }
+  }
+
+  return Math.max(best, floor);
+}
+
 /** The highest new milestone this run has reached. Lower ones are recorded with it. */
 export function uncelebratedStreakMilestone(count: number, celebrated: number[]): StreakMilestone | null {
   const seen = new Set(celebrated);

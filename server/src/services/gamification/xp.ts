@@ -10,8 +10,9 @@ import { joinLeaderboardForAward } from "./leaderboard.js";
 // each moment award once: a retry, a second tab or a progress recompute inserts nothing and the
 // cached totals on User and Enrollment do not move.
 //
-// Only learners earn XP: the MENTEE role, through an ACTIVE or COMPLETED enrollment that was not
-// dropped. Mentors, admins and previews never reach the ledger.
+// Anyone with an ACTIVE or COMPLETED enrollment that was not dropped earns XP — matching Speed,
+// Streak, Credits, Achievements, Career, and Leaderboards. Unenrolled users and dropped
+// enrollments never reach the ledger.
 
 type Tx = Prisma.TransactionClient;
 
@@ -34,9 +35,9 @@ export async function awardXp(tx: Tx, award: XpAward): Promise<number> {
 
   const user = await tx.user.findUnique({
     where: { id: award.userId },
-    select: { role: true, xpBoostUntil: true, profile: { select: { timezone: true } } },
+    select: { xpBoostUntil: true, profile: { select: { timezone: true } } },
   });
-  if (!user || user.role !== "MENTEE") return 0;
+  if (!user) return 0;
 
   const at = award.at ?? new Date();
 
@@ -54,6 +55,16 @@ export async function awardXp(tx: Tx, award: XpAward): Promise<number> {
     if (!enrollment || enrollment.userId !== award.userId) return 0;
     if (enrollment.status === "DROPPED" || (enrollment.lifecycle !== "ACTIVE" && enrollment.lifecycle !== "COMPLETED")) return 0;
     organizationId = enrollment.organizationId;
+  } else {
+    const liveEnrollment = await tx.enrollment.findFirst({
+      where: {
+        userId: award.userId,
+        status: { not: "DROPPED" },
+        lifecycle: { in: ["ACTIVE", "COMPLETED"] },
+      },
+      select: { id: true },
+    });
+    if (!liveEnrollment) return 0;
   }
 
   const dayKey = dayKeyToDate(localDayKey(at, safeTimeZone(user.profile?.timezone)));

@@ -9,7 +9,7 @@ import {
   type LeagueOutcome,
   type LeagueTier,
 } from "../../shared/api/gamification.js";
-import { computeStreak } from "../../shared/lib/streak.js";
+import { computeLongestStreak, computeStreak } from "../../shared/lib/streak.js";
 import { dateToDayKey, dayKeyToDate, localDayKey, shiftDayKey, weekStartKey } from "../../shared/lib/local-date.js";
 import { gamificationFeatures } from "./flags.js";
 import { currentLeaderboardWeek, loadLeaderboard, loadListableLearners, type ListableLearner } from "./leaderboard.js";
@@ -115,9 +115,26 @@ function adaptCourseView(view: LeaderboardView, category: LeaderboardCategory, s
     resetsAt: view.resetsAt,
     groupSize: view.groupSize,
     you: { rank: view.you.rank, score: view.you.xp, bestScore: view.you.bestWeekXp },
-    entries: view.entries.map((entry) => ({ rank: entry.rank, name: entry.name, score: entry.xp, isYou: entry.isYou })),
+    entries: view.entries.map((entry) => ({
+      rank: entry.rank,
+      name: entry.name,
+      score: entry.xp,
+      isYou: entry.isYou,
+      tier: entry.tier,
+      avatarUrl: entry.avatarUrl,
+    })),
     lastWeek: view.lastWeek
-      ? { weekStart: view.lastWeek.weekStart, winners: view.lastWeek.winners.map((winner) => ({ rank: winner.rank, name: winner.name, score: winner.xp, isYou: winner.isYou })) }
+      ? {
+          weekStart: view.lastWeek.weekStart,
+          winners: view.lastWeek.winners.map((winner) => ({
+            rank: winner.rank,
+            name: winner.name,
+            score: winner.xp,
+            isYou: winner.isYou,
+            tier: winner.tier,
+            avatarUrl: winner.avatarUrl,
+          })),
+        }
       : null,
     league: null,
   };
@@ -189,14 +206,15 @@ async function globalWeeklyXp(viewerId: string, now: Date): Promise<LeaderboardH
           : goalMet
             ? "TARGET"
             : null;
+  const prevTier = prevLeagueTier(tier);
   const league: LeagueInfo = {
     tier,
     nextTier: nextLeagueTier(tier),
-    prevTier: prevLeagueTier(tier),
+    prevTier,
     rank,
     groupSize: tierRows.length,
     promotionZone,
-    demotionZone: leagueDemotionZone(tierRows.length, promotionZone),
+    demotionZone: prevTier ? leagueDemotionZone(tierRows.length, promotionZone) : tierRows.length + 1,
     goal,
     goalMet,
     inPromotionZone,
@@ -226,7 +244,7 @@ async function globalWeeklyXp(viewerId: string, now: Date): Promise<LeaderboardH
       name: item.learner.name,
       score: item.placement.xp,
       isYou: item.learner.userId === viewerId,
-      tier: item.learner.leagueTier,
+      tier: item.placement.tier,
       avatarUrl: item.learner.avatarUrl,
     }));
 
@@ -421,34 +439,33 @@ async function globalStreak(viewerId: string, now: Date): Promise<LeaderboardHub
     weekStart: null,
     resetsAt: null,
     groupSize: rows.length,
-    you: { rank: viewer ? rows.indexOf(viewer) + 1 : 0, score: viewer?.score ?? 0, bestScore: viewer ? await longestStreak(viewerId) : null },
+    you: {
+      rank: viewer ? rows.indexOf(viewer) + 1 : 0,
+      score: viewer?.score ?? 0,
+      bestScore: viewer ? Math.max(viewer.score, await longestStreak(viewerId)) : null,
+    },
     entries: hubEntries(rows, viewerId),
     lastWeek: null,
     league: null,
   };
 }
 
-/** The viewer's longest ever run of active days (ignoring freezes — the pure record). */
+/** The viewer's longest ever run of active days (honoring freeze days and one grace day). */
 async function longestStreak(userId: string): Promise<number> {
   const enrollments = await prisma.enrollment.findMany({
     where: { userId, status: { not: "DROPPED" }, lifecycle: { in: ["ACTIVE", "COMPLETED"] } },
     select: { id: true },
   });
   if (enrollments.length === 0) return 0;
-  const days = await prisma.dailyActivity.findMany({
-    where: { enrollmentId: { in: enrollments.map((enrollment) => enrollment.id) }, activeSeconds: { gt: 0 } },
-    select: { date: true },
-  });
+  const [days, frozen] = await Promise.all([
+    prisma.dailyActivity.findMany({
+      where: { enrollmentId: { in: enrollments.map((enrollment) => enrollment.id) }, activeSeconds: { gt: 0 } },
+      select: { date: true },
+    }),
+    prisma.streakFreezeDay.findMany({ where: { userId }, select: { date: true } }),
+  ]);
   const keys = [...new Set(days.map((day) => dateToDayKey(day.date)))].sort();
-  let best = 0;
-  let run = 0;
-  let previous: string | null = null;
-  for (const key of keys) {
-    run = previous !== null && shiftDayKey(previous, 1) === key ? run + 1 : 1;
-    if (run > best) best = run;
-    previous = key;
-  }
-  return best;
+  return computeLongestStreak(keys, { frozenDays: frozen.map((day) => dateToDayKey(day.date)) });
 }
 
 export async function loadLeaderboardHub(userId: string, input: HubInput): Promise<LeaderboardHubView> {
