@@ -35,6 +35,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { WorkspaceAccountMenu } from "@/components/workspace/workspace-account-menu";
+import { RoleSwitcher, WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
 import { Logo } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -51,6 +52,7 @@ import { NotificationBell } from "@/components/notifications/notification-bell";
 import { CourseSwitcherDialog, courseCoverSrc } from "@/components/teach/course-switcher-dialog";
 import { helpUiCopy } from "@/shared/lib/help-ui-copy";
 import type { InstructorAccessView } from "@/shared/lib/instructor-access";
+import type { MyOrganization } from "@/shared/api/organizations";
 
 export type MentorSidebarCourse = {
   id: string;
@@ -116,11 +118,13 @@ export function MentorWorkspaceSidebar({
   courses,
   user,
   instructorAccess,
+  organizations = [],
   signOutAction,
 }: {
   courses: MentorSidebarCourse[];
   user: { name?: string | null; email?: string | null; role?: string };
   instructorAccess: InstructorAccessView;
+  organizations?: MyOrganization[];
   signOutAction: () => Promise<void>;
 }) {
   const pathname = usePathname();
@@ -385,7 +389,9 @@ export function MentorWorkspaceSidebar({
             )}
           </button>
           <NotificationBell />
-          <WorkspaceAccountMenu current="teach" user={user} instructorAccess={instructorAccess} signOutAction={signOutAction} compact />
+          <WorkspaceSwitcher organizations={organizations} compact />
+          <RoleSwitcher current="teach" userRole={user.role} instructorAccess={instructorAccess} compact />
+          <WorkspaceAccountMenu current="teach" user={user} signOutAction={signOutAction} compact />
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -444,6 +450,10 @@ export function MentorWorkspaceSidebar({
             <Logo size="sm" />
           </Link>
           <NotificationBell />
+        </div>
+
+        <div className="shrink-0 border-b p-3">
+          <WorkspaceSwitcher organizations={organizations} />
         </div>
 
         {/* Mode-aware top context block */}
@@ -547,8 +557,9 @@ export function MentorWorkspaceSidebar({
           )}
         </nav>
 
-        <div className="shrink-0 border-t p-2">
-          <WorkspaceAccountMenu current="teach" user={user} instructorAccess={instructorAccess} signOutAction={signOutAction} />
+        <div className="shrink-0 space-y-1 border-t p-2">
+          <RoleSwitcher current="teach" userRole={user.role} instructorAccess={instructorAccess} />
+          <WorkspaceAccountMenu current="teach" user={user} signOutAction={signOutAction} />
         </div>
       </aside>
 

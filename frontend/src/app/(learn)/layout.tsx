@@ -38,7 +38,6 @@ export default async function LearnLayout({ children }: { children: React.ReactN
     credits: gamification?.credits?.balance ?? null,
     hidden: gamification?.hidden ?? false,
   };
-
   return (
     <div className="flex min-h-full flex-1 flex-col bg-background">
       <AppActivityTracker />

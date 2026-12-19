@@ -33,7 +33,12 @@ function priceLabel(type: "FREE" | "PAID", cents: number | null, currency: strin
   return type === "PAID" ? `${currency} ${((cents ?? 0) / 100).toFixed(2)}` : "Free";
 }
 
-function summarizePricing(course: OrgCourse): string {
+function summarizePricing(course: OrgCourse, internalOnly: boolean): string {
+  if (internalOnly) {
+    const type = course.internalPricingType ?? course.pricingType;
+    const cents = course.internalPricingType ? course.internalPriceCents : course.priceCents;
+    return `Internal: ${priceLabel(type, cents, course.currency)}`;
+  }
   if (course.visibility === "PUBLIC") {
     const memberType = course.internalPricingType ?? course.pricingType;
     const memberCents = course.internalPricingType ? course.internalPriceCents : course.priceCents;
@@ -131,7 +136,9 @@ export function OrganizationCourses({ detail }: { detail: OrganizationDetail }) 
           <h2 className="text-2xl font-semibold tracking-tight text-foreground">Courses</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {isAdmin
-              ? "Manage curriculum, member pricing, shared seats, and public catalog visibility."
+              ? detail.type === "COMPANY"
+                ? "Manage curriculum and internal employee pricing."
+                : "Manage curriculum, member pricing, shared seats, and public catalog visibility."
               : "Create draft courses and manage curriculum for classes you teach."}
           </p>
         </div>
@@ -319,12 +326,12 @@ export function OrganizationCourses({ detail }: { detail: OrganizationDetail }) 
                                   : "Archived"}
                             </Badge>
                             <Badge variant="secondary">
-                              {course.visibility === "PUBLIC" ? "Internal & Public" : "Internal only"}
+                              {course.visibility === "PUBLIC" && detail.type !== "COMPANY" ? "Internal & Public" : "Internal only"}
                             </Badge>
                           </div>
 
                           <p className="text-xs text-muted-foreground">
-                            <span className="font-medium text-foreground">{summarizePricing(course)}</span>
+                            <span className="font-medium text-foreground">{summarizePricing(course, detail.type === "COMPANY")}</span>
                             <span className="mx-1.5">·</span>
                             {usedIn.length > 0
                               ? `Used in ${usedIn.join(", ")}`
@@ -480,16 +487,19 @@ function CourseAccessControl({
   course: OrgCourse;
 }) {
   const router = useRouter();
-  const currentSetting: "PUBLIC" | "ORGANIZATION" | "DRAFT" =
+  const storedSetting: "PUBLIC" | "ORGANIZATION" | "DRAFT" =
     course.status === "DRAFT" ? "DRAFT" : course.visibility;
+  const currentSetting = internalOnly && storedSetting === "PUBLIC" ? "ORGANIZATION" : storedSetting;
   const initialInternalType = course.internalPricingType ?? course.pricingType;
   const initialInternalCents = course.internalPricingType
     ? course.internalPriceCents ?? 0
     : course.priceCents ?? 0;
+  const initialPriceType = internalOnly ? initialInternalType : course.pricingType;
+  const initialPriceCents = internalOnly ? initialInternalCents : course.priceCents ?? 0;
 
   const [setting, setSetting] = useState<"PUBLIC" | "ORGANIZATION" | "DRAFT">(currentSetting);
-  const [pricingType, setPricingType] = useState<"FREE" | "PAID">(course.pricingType);
-  const [price, setPrice] = useState(course.priceCents ? (course.priceCents / 100).toFixed(2) : "");
+  const [pricingType, setPricingType] = useState<"FREE" | "PAID">(initialPriceType);
+  const [price, setPrice] = useState(initialPriceCents ? (initialPriceCents / 100).toFixed(2) : "");
   const [internalType, setInternalType] = useState<"FREE" | "PAID">(initialInternalType);
   const [internalPrice, setInternalPrice] = useState(
     initialInternalCents ? (initialInternalCents / 100).toFixed(2) : "",
@@ -499,8 +509,8 @@ function CourseAccessControl({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const audience = setting === "DRAFT" ? course.visibility : setting;
-  const both = audience === "PUBLIC";
+  const audience = setting === "DRAFT" ? (internalOnly ? "ORGANIZATION" : course.visibility) : setting;
+  const both = !internalOnly && audience === "PUBLIC";
   const cents = (value: string) => Math.round(Number(value || "0") * 100);
   const validPrice = (type: "FREE" | "PAID", value: string) =>
     type === "FREE" || (Number.isFinite(Number(value)) && Number(value) > 0);
@@ -538,8 +548,8 @@ function CourseAccessControl({
   };
 
   const priceChanged =
-    pricingType !== course.pricingType ||
-    (pricingType === "PAID" && cents(price) !== (course.priceCents ?? 0)) ||
+    pricingType !== initialPriceType ||
+    (pricingType === "PAID" && cents(price) !== initialPriceCents) ||
     currency.toUpperCase() !== (course.currency ?? "USD") ||
     (both &&
       (internalType !== initialInternalType ||
@@ -547,7 +557,7 @@ function CourseAccessControl({
 
   const valid =
     validPrice(pricingType, price) && (!both || validPrice(internalType, internalPrice)) && currency.length === 3;
-  const dirty = setting !== currentSetting || priceChanged;
+  const dirty = (internalOnly && storedSetting === "PUBLIC") || setting !== currentSetting || priceChanged;
 
   const audienceOptions: Array<{ value: "ORGANIZATION" | "PUBLIC" | "DRAFT"; label: string }> = [
     { value: "ORGANIZATION", label: "Internal only" },
