@@ -208,7 +208,7 @@ const FEATURES: Feature[] = [
       "Runs on your own AI key",
     ],
     cta: { label: "See AI interview practice", href: "/features/ai-interview-practice" },
-    note: "In five courses today",
+    note: "In five tracks today",
     window: "AI interview",
     file: "feature-ai-interview",
     label: "Demo filmed on edorax.com: an AI interview with follow-up questions and written feedback",
@@ -240,7 +240,7 @@ const FEATURES: Feature[] = [
     items: [
       "A first review on every open answer",
       "Replies to learner questions, drafted from the chapter",
-      "Every learner across all your courses",
+      "Every learner across all your cohorts",
       "An email nudge for the quiet ones",
     ],
     cta: { label: "See how it works", href: "/features/for-instructors" },

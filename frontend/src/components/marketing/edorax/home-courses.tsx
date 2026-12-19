@@ -207,12 +207,12 @@ export function TopCourses({ courses, skills, notice }: { courses: CourseCard[];
       <div className={s.wrap}>
         <span className={s.eyebrow}>
           <Sparkles size={14} aria-hidden="true" />
-          Explore courses
+          Explore catalog
         </span>
         <h2 className={s.title}>
           Learn skills. Build things. Get <span className={s.mark}>better.</span>
         </h2>
-        <p className={s.sub}>Practical, hands-on courses designed to take you from learning to doing.</p>
+        <p className={s.sub}>Practical, hands-on programs designed to take you from learning to doing.</p>
 
         {courses.length === 0 ? (
           <p className={s.notice} role="status">
@@ -232,7 +232,7 @@ export function TopCourses({ courses, skills, notice }: { courses: CourseCard[];
               <div className={s.chips} ref={rail} onScroll={measure} role="group" aria-label="Filter by skill">
                 {["All", ...skills].map((label) => (
                   <button key={label} type="button" aria-pressed={skill === label} className={skill === label ? s.chipOn : s.chip} onClick={() => setSkill(label)}>
-                    {label === "All" ? "All Courses" : label}
+                    {label === "All" ? "All Tracks" : label}
                     {label === "All" ? <span className={s.chipCount}>{courses.length}</span> : null}
                   </button>
                 ))}
@@ -245,22 +245,39 @@ export function TopCourses({ courses, skills, notice }: { courses: CourseCard[];
             </div>
 
             <div className={s.controls}>
-              <div className={s.search}>
+              <form
+                role="search"
+                action="/catalog"
+                method="get"
+                onSubmit={(event) => event.preventDefault()}
+                toolname="search_edorax_catalog"
+                tooldescription="Search Edorax interactive tracks, skills, shell labs, and topics by keyword."
+                className={s.search}
+              >
                 <Search size={20} aria-hidden="true" />
                 <input
                   type="search"
+                  name="q"
                   className={s.searchInput}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search for courses, skills or topics..."
-                  aria-label="Search for courses, skills or topics"
+                  placeholder="Search tracks, skills, or topics..."
+                  aria-label="Search tracks, skills, or topics"
+                  toolparamdescription="Keyword, technology, or skill to search for (e.g., Docker, system design, Linux)"
+                  maxLength={120}
                   autoComplete="off"
                 />
-              </div>
+              </form>
 
               {hasFilters ? (
                 <div className={s.filters} ref={filtersRef}>
-                  <button type="button" className={s.control} onClick={() => { setSortOpen(false); setFiltersOpen((open) => !open); }} aria-expanded={filtersOpen} aria-controls="home-course-filters">
+                  <button
+                    type="button"
+                    className={s.control}
+                    onClick={() => { setSortOpen(false); setFiltersOpen((open) => !open); }}
+                    aria-expanded={filtersOpen}
+                    aria-controls="home-course-filters"
+                  >
                     <SlidersHorizontal size={16} aria-hidden="true" />
                     Filters
                     {activeFilters > 0 ? <span className={s.chipCount}>{activeFilters}</span> : null}
@@ -354,20 +371,20 @@ export function TopCourses({ courses, skills, notice }: { courses: CourseCard[];
             <div className={s.bar}>
               <h3 className={s.barTitle}>
                 <Flame size={26} className={s.flame} aria-hidden="true" />
-                {sort === "popular" ? "Popular Courses" : "Courses"}
+                {sort === "popular" ? "Popular Tracks" : "Featured Tracks"}
               </h3>
               <Link href="/catalog" className={s.viewAll}>
-                View all courses <ArrowRight size={16} aria-hidden="true" />
+                View full catalog <ArrowRight size={16} aria-hidden="true" />
               </Link>
             </div>
 
             <p className="sr-only" aria-live="polite">
-              {plural(visible.length, "course")} shown
+              {plural(visible.length, "track")} shown
             </p>
 
             {shown.length === 0 ? (
               <p className={s.notice}>
-                No courses match your search.{" "}
+                No tracks match your search.{" "}
                 <button type="button" className={s.inlineClear} onClick={clearAll}>
                   Clear filters
                 </button>

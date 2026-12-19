@@ -8,7 +8,7 @@ export async function loadLearnerWorkspace(user: SessionUser): Promise<LearnerWo
   const [instructorAccess, enrollmentSummary, openHelpRequests] = await Promise.all([
     loadInstructorAccessState(user),
     prisma.enrollment.aggregate({
-      where: { userId: user.id, status: { not: "DROPPED" } },
+      where: { userId: user.id, status: { not: "DROPPED" }, archivedAt: null },
       _count: { _all: true },
       _sum: { pendingReviews: true },
     }),

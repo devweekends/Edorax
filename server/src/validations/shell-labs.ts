@@ -25,3 +25,25 @@ export const hostedTerminalBody = z.object({
   rows: size(5, 200),
 });
 export type HostedTerminalBody = z.infer<typeof hostedTerminalBody>;
+
+// Shell labs that run in the learner's own Codespace (services/shell-labs-codespaces.ts).
+
+/** POST /shell-labs/codespaces/authorize: the same 43-character verifier challenge the desktop app uses. */
+export const codespaceAuthorizeBody = z.object({
+  challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "That is not a valid challenge."),
+  lab: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(80),
+});
+export type CodespaceAuthorizeBody = z.infer<typeof codespaceAuthorizeBody>;
+
+/** POST /shell-labs/codespaces/exchange */
+export const codespaceExchangeBody = z.object({
+  code: z.string().min(20).max(100),
+  verifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
+export type CodespaceExchangeBody = z.infer<typeof codespaceExchangeBody>;
+
+/** POST /shell-labs/codespaces/report */
+export const codespaceReportBody = z.object({
+  steps: z.array(z.string().min(1).max(80)).max(100),
+});
+export type CodespaceReportBody = z.infer<typeof codespaceReportBody>;

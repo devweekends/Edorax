@@ -55,3 +55,10 @@ export function shellLabMeta(lab: PublicShellLab): string {
   else if (lab.hosted) parts.push("Nothing to install");
   return parts.join(" · ");
 }
+
+/**
+ * Labs that can also run in the learner's own GitHub Codespace. The server holds the real list
+ * (services/shell-labs-codespaces.ts) and refuses any other lab; this one only spares every other
+ * lab page a request that would answer "not found".
+ */
+export const CODESPACE_LAB_SLUGS: readonly string[] = ["linux-package-management"];

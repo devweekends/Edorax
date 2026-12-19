@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, BookOpen, Brain, Briefcase, Check, ChevronRight, Clock, Cloud, Code2, Route, Star, Wallet, type LucideIcon } from "lucide-react";
-import { PRICING_UPDATED_LABEL } from "@/lib/geo";
 import s from "./home-tracks.module.css";
 
 export type TrackCourse = { id: string; slug: string; title: string; hours: number; free: boolean; priceLabel: string };
@@ -45,7 +44,7 @@ export function CareerTracks({ tracks }: { tracks: TrackView[] }) {
         <h2 className={s.title}>
           What do you want to <span className={s.mark}>become?</span>
         </h2>
-        <p className={s.sub}>Pick a role. See the courses in order, how long it takes and what it costs.</p>
+        <p className={s.sub}>Pick a role. See the modules in order, how long it takes and what it costs.</p>
 
         <div className={s.layout}>
           <div className={s.roles} role="radiogroup" aria-label="Pick a role">
@@ -85,7 +84,7 @@ export function CareerTracks({ tracks }: { tracks: TrackView[] }) {
                 <div className={s.stat}>
                   <BookOpen size={16} className={s.statIcon} aria-hidden="true" />
                   <span className={s.statValue}>{track.courses.length}</span>
-                  <span className={s.statLabel}>{track.courses.length === 1 ? "Course" : "Courses"}</span>
+                  <span className={s.statLabel}>{track.courses.length === 1 ? "Module" : "Modules"}</span>
                 </div>
                 <div className={s.stat}>
                   <Clock size={16} className={s.statIcon} aria-hidden="true" />
@@ -96,7 +95,9 @@ export function CareerTracks({ tracks }: { tracks: TrackView[] }) {
                   <div className={s.stat}>
                     <Wallet size={16} className={s.statIcon} aria-hidden="true" />
                     <span className={s.statValue}>{track.totalLabel}</span>
-                    <span className={s.statLabel}>Total Cost</span>
+                    <Link href="/catalog" className={s.statLabel} style={{ color: "#2434E0", textDecoration: "none", fontWeight: 700 }}>
+                      Live Total
+                    </Link>
                   </div>
                 ) : null}
               </div>
@@ -141,7 +142,7 @@ export function CareerTracks({ tracks }: { tracks: TrackView[] }) {
               <span className={s.ctaText}>
                 <strong>Ready to start your journey?</strong>
                 <span>
-                  Begin with {first.title}. Prices current as of {PRICING_UPDATED_LABEL} &middot;{" "}
+                  Begin with {first.title}. Live pricing synced from the catalog &middot;{" "}
                   <Link href="/catalog" style={{ color: "#2434E0" }}>View live catalog</Link>
                 </span>
               </span>

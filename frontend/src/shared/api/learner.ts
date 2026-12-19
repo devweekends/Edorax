@@ -38,6 +38,8 @@ export type DashboardCourse = {
   title: string;
   coverUrl: string | null;
   enrollmentStatus: EnrollStatus;
+  canArchive?: boolean;
+  archivedAt?: string | null;
   state:
     | "PAYMENT_REQUIRED"
     | "NOT_STARTED"
@@ -105,6 +107,7 @@ export type MenteeDashboardViewModel = {
   primaryCourse: DashboardCourse | null;
   actions: DashboardAction[];
   courses: DashboardCourse[];
+  archivedCourses?: DashboardCourse[];
   overview: {
     assignedCourses: number;
     inProgressCourses: number;

@@ -101,6 +101,12 @@ describe("automatic kudos", () => {
   it("gives course kudos once whether it comes from finishing or from the certificate", async () => {
     // Not finished yet (or a rolled back completion): no kudos.
     expect(await kudosForCourseFinished(fx.enrollment.id)).toBe(false);
+    // Finishing a course now needs a valid written review (services/courses/review-gate.ts), so the learner leaves one first.
+    await prisma.courseRating.upsert({
+      where: { courseId_userId: { courseId: fx.course.id, userId: fx.learner.id } },
+      create: { courseId: fx.course.id, userId: fx.learner.id, rating: 5, review: "Clear, practical lessons that I could apply straight away." },
+      update: { rating: 5, review: "Clear, practical lessons that I could apply straight away." },
+    });
     // Finishing the course through the progress rollup queues the kudos.
     await prisma.$transaction((tx) => recomputeEnrollmentRollup(tx, fx.enrollment.id));
     expect(await waitFor(async () => (await kudosCount("course_finished")) === 1)).toBe(true);

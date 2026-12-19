@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { CourseRatingCard } from "@/components/learn/course-rating-card";
 import { CourseScoreCard } from "@/components/learn/course-score-card";
 import { CourseRatingLink } from "@/components/learn/course-rating-link";
+import { ArchivedCourseBanner, CourseArchiveSection } from "@/components/learn/course-archive-control";
 
 const loadOverview = cache((courseSlug: string) =>
   serverApiFetchOrNotFound<CourseOverview>(`/api/v1/courses/${encodeURIComponent(courseSlug)}/overview`)
@@ -109,6 +110,14 @@ export default async function CourseOverviewPage({
   // Enroll, sign-up and the variant picker send ?start=1: open the lesson to read next, like a player.
   if (start === "1" && continueHref) redirect(continueHref);
 
+  // Every chapter is done but the course is not COMPLETED: the server holds completion back until a
+  // valid review is saved (see server/src/services/courses/review-gate.ts).
+  const awaitingReview =
+    syllabus.chapterCount > 0 &&
+    enrollment.chaptersCompleted >= syllabus.chapterCount &&
+    enrollment.status !== "COMPLETED" &&
+    enrollment.status !== "DROPPED";
+
   const canRateCourse =
     enrollment.status === "COMPLETED" ||
     enrollment.percentComplete > 50 ||
@@ -116,6 +125,9 @@ export default async function CourseOverviewPage({
 
   return (
     <WebCourseNavigation>
+      {enrollment.archivedAt ? (
+        <ArchivedCourseBanner courseSlug={course.slug} courseTitle={course.title} />
+      ) : null}
       <CourseOverviewContent
         overview={overview}
         onChooseSpecialisation={chooseCourseSpecialisationAction}
@@ -124,26 +136,30 @@ export default async function CourseOverviewPage({
           await upgradeCourseCurriculumAction(course.slug);
         }}
         ratingLink={
-          canRateCourse && !overview.rating && overview.ratingDismissed ? (
+          canRateCourse && !overview.rating && overview.ratingDismissed && !awaitingReview ? (
             <CourseRatingLink courseSlug={course.slug} courseTitle={course.title} />
           ) : null
         }
         ratingBanner={
-          (canRateCourse && (overview.rating || !overview.ratingDismissed)) || overview.courseScore ? (
+          (canRateCourse && (overview.rating || !overview.ratingDismissed)) || awaitingReview || overview.courseScore ? (
             <div className="space-y-3">
               {overview.courseScore ? <CourseScoreCard courseSlug={course.slug} initial={overview.courseScore} /> : null}
-              {canRateCourse && (overview.rating || !overview.ratingDismissed) ? (
+              {awaitingReview || (canRateCourse && (overview.rating || !overview.ratingDismissed)) ? (
                 <CourseRatingCard
                   courseSlug={course.slug}
                   courseTitle={course.title}
                   initialRating={overview.rating}
                   initialDismissed={overview.ratingDismissed}
+                  reviewRequired={awaitingReview}
                 />
               ) : null}
             </div>
           ) : null
         }
       />
+      {enrollment.canArchive && !enrollment.archivedAt ? (
+        <CourseArchiveSection courseSlug={course.slug} courseTitle={course.title} />
+      ) : null}
     </WebCourseNavigation>
   );
 }

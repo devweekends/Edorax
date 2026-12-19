@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ABOUT_META_DESCRIPTION,
+  AUTHORITATIVE_REFERENCES,
+  CONTENT_MODIFIED_ISO,
   HOME_FAQS,
   buildAboutJsonLd,
   buildAiFaqJson,
@@ -57,6 +59,7 @@ describe("geo metadata & discovery helpers", () => {
     expect(types).toEqual(
       expect.arrayContaining([
         "WebSite",
+        "WebPage",
         "Organization",
         "EducationalOrganization",
         "SoftwareApplication",
@@ -66,6 +69,16 @@ describe("geo metadata & discovery helpers", () => {
       ]),
     );
 
+    const webPage = home["@graph"].find((node) => node["@type"] === "WebPage") as Record<string, unknown>;
+    expect(webPage.datePublished).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(webPage.dateModified).toBe(CONTENT_MODIFIED_ISO);
+    expect(webPage.dateModified).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(webPage.citation).toEqual(AUTHORITATIVE_REFERENCES.map((ref) => ref.url));
+
+    const fallbackHome = buildHomeJsonLd("not-a-date");
+    const fallbackWebPage = fallbackHome["@graph"].find((node) => node["@type"] === "WebPage") as Record<string, unknown>;
+    expect(fallbackWebPage.dateModified).toBe(CONTENT_MODIFIED_ISO);
+
     const org = home["@graph"].find(
       (node) => Array.isArray(node["@type"]) && node["@type"].includes("Organization"),
     ) as Record<string, unknown>;
@@ -73,7 +86,23 @@ describe("geo metadata & discovery helpers", () => {
     expect(org.contactPoint).toMatchObject({ "@type": "ContactPoint", email: "support@edorax.com" });
 
     const about = buildAboutJsonLd();
-    expect(about["@graph"].some((n) => n["@type"] === "AboutPage")).toBe(true);
+    const aboutPage = about["@graph"].find((n) => n["@type"] === "AboutPage") as Record<string, unknown>;
+    expect(aboutPage).toBeDefined();
+    expect(aboutPage.dateModified).toBe(CONTENT_MODIFIED_ISO);
+    expect(aboutPage.dateModified).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(aboutPage.citation).toEqual(AUTHORITATIVE_REFERENCES.map((ref) => ref.url));
+  });
+
+  it("avoids hardcoded stale December 2026 strings and provides https:// authoritative citations", () => {
+    for (const [, answer] of HOME_FAQS) {
+      expect(answer).not.toContain("December 2026");
+    }
+    expect(AUTHORITATIVE_REFERENCES.length).toBeGreaterThanOrEqual(4);
+    for (const ref of AUTHORITATIVE_REFERENCES) {
+      const parsed = new URL(ref.url);
+      expect(parsed.protocol).toBe("https:");
+      expect(ref.url).not.toMatch(/[\s()]/);
+    }
   });
 
   it("renders /llms.txt and /ai/*.json payloads with live courses and FAQs", () => {
@@ -99,6 +128,8 @@ describe("geo metadata & discovery helpers", () => {
     const xml = buildRssFeedXml(sampleCourses);
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect(xml).toContain("<rss version=\"2.0\"");
+    expect(xml).toContain("<lastBuildDate>");
+    expect(xml).not.toContain("<pubDate>");
     expect(xml).toContain("<title>System Design &amp; Scaling</title>");
     expect(xml).toContain("<link>https://www.edorax.com/catalog/system-design</link>");
   });

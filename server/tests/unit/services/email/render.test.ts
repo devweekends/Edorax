@@ -46,6 +46,24 @@ describe("EJS emails", () => {
       organizationSlug: "school", role: "Course creator", expiryDays: 14,
       progress: 1, target: 3, unit: "sessions", remaining: 2, note: null,
       paragraphs: ["We wrote the module again."], steps: ["Open the module."], images: [], ctaLabel: "Open the course",
+      items: [
+        {
+          kind: "highlight",
+          badge: "Highlight",
+          breadcrumb: "TypeScript & Node › Introduction",
+          prompt: null,
+          body: "Indexes speed up lookups.",
+          note: "Check query plans.",
+          feedback: null,
+          openUrl: url,
+          soonerUrl: url,
+          discardUrl: url,
+        },
+      ],
+      highlightsUrl: url,
+      settingsUrl: url,
+      unsubscribeUrl: url,
+      cadenceNote: "Sent weekly on Sundays at 8:00 AM",
     };
     for (const file of files.filter((file) => file !== "layout.ejs")) {
       const html = await renderEmailTemplate(file.replace(/\.ejs$/, ""), data);

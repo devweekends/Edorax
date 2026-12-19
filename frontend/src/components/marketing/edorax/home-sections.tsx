@@ -3,7 +3,7 @@ import type { CatalogCourseSummary } from "@/shared/api/catalog";
 import { getHomeCatalogResult } from "@/lib/home-catalog";
 import { HOME_SKILLS, skillsForCourse, sortHomeCourses } from "@/lib/home-course-skills";
 import { withoutGuidedTracks } from "@/lib/guided-labs";
-import { HOME_FAQS, PRICING_UPDATED_LABEL } from "@/lib/geo";
+import { AUTHORITATIVE_REFERENCES, HOME_FAQS } from "@/lib/geo";
 import type { CourseCategory } from "@/shared/domain/enums";
 import { Dot } from "@/components/brand/dot";
 import { TopCourses, type CourseCard, type CourseTone } from "./home-courses";
@@ -143,7 +143,7 @@ export async function CatalogSections() {
         <div className={s.numbersRow}>
           <div>
             <span className={s.bigNum}>{number(catalog.length)}</span>
-            <span className={s.numLabel}>courses, tech and people skills</span>
+            <span className={s.numLabel}>tracks, tech and people skills</span>
           </div>
           <div>
             <span className={s.bigNum}>{number(hours)}</span>
@@ -267,16 +267,16 @@ export function Pricing() {
             <span className={s.planPrice}>0 USD</span>
             <span className={s.planBody}>HTML, CSS and the Dev Weekends levels, plus every sandbox preview on this page.</span>
             <Link href="/catalog" className={s.btnGhost}>
-              See the free courses
+              Browse free tracks
             </Link>
           </div>
           <div className={`${s.plan} ${s.planMain}`}>
             <span className={s.planTag}>Most learners start here</span>
-            <span className={s.planName}>One course</span>
+            <span className={s.planName}>One program</span>
             <span className={s.planPrice}>10 USD</span>
-            <span className={s.planBody}>Every chapter, interactive workspace, audio lesson, quiz and certificate for that course.</span>
+            <span className={s.planBody}>Every chapter, interactive workspace, audio lesson, quiz and certificate for that track.</span>
             <a href="#courses" className={s.btnYellow}>
-              Pick a course
+              Pick a track
             </a>
           </div>
           <div className={s.plan}>
@@ -289,8 +289,44 @@ export function Pricing() {
           </div>
         </div>
         <p style={{ marginTop: "20px", fontSize: "14px", color: "#46507A" }}>
-          Prices current as of {PRICING_UPDATED_LABEL}. <Link href="/catalog" style={{ color: "#2434E0", fontWeight: 700 }}>View live course pricing in the catalog</Link>.
+          Live pricing synced from our catalog —{" "}
+          <Link href="/catalog" style={{ color: "#2434E0", fontWeight: 700 }}>
+            view current pricing
+          </Link>
+          .
         </p>
+      </div>
+    </section>
+  );
+}
+
+/** Peer-reviewed retrieval-practice papers and primary documentation cited for Edorax's pedagogy and labs. */
+export function ResearchReferences() {
+  return (
+    <section id="references" className={`${s.section} ${s.white}`}>
+      <div className={s.wrap}>
+        <SectionHead
+          eyebrow="Research & documentation"
+          title="Built on retrieval practice and primary docs."
+          line="Every chapter opens with a question because active recall outperforms passive re-reading, and every hands-on lab maps back to official upstream tools."
+        />
+        <div className={s.refsGrid}>
+          {AUTHORITATIVE_REFERENCES.map((ref) => (
+            <a
+              key={ref.id}
+              href={ref.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={s.refCard}
+            >
+              <span className={s.refCategory}>{ref.category}</span>
+              <span className={s.refTitle}>{ref.title}</span>
+              <span className={s.refSource}>{ref.source}</span>
+              <p className={s.refSummary}>{ref.summary}</p>
+              <span className={s.refUrl}>Read source &rarr;</span>
+            </a>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -327,7 +363,7 @@ export function FinalCall() {
               Start free
             </Link>
             <Link href="/catalog" className={s.btnLightGhost}>
-              Browse courses
+              Browse catalog
             </Link>
           </div>
         </div>

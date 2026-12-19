@@ -4,6 +4,7 @@ import type { AiCredentialStatus } from "@/shared/api/ai";
 import type { GamificationSummary } from "@/shared/api/gamification";
 import type { PublicProfileSettings } from "@/shared/api/public-profile";
 import type { NotificationPreferences } from "@/shared/api/notifications";
+import type { ReviewDigestSettings } from "@/shared/api/review-digest";
 import type { AdminMfaStatus } from "@/shared/api/admin";
 import { requireVerifiedUser } from "@/server/auth/guards";
 import { serverApiFetch } from "@/lib/api-server";
@@ -14,6 +15,7 @@ import { ProfileSettingsHero } from "@/components/auth/profile-settings-hero";
 import { GamificationPreferences } from "@/components/auth/gamification-preferences";
 import { ProfileSettingsTabs } from "@/components/auth/profile-settings-tabs";
 import { NotificationPreferencesForm } from "@/components/notifications/notification-preferences-form";
+import { ReviewDigestSettingsCard } from "@/components/notifications/review-digest-settings";
 import { MfaSettingsCard } from "@/components/admin/admin-mfa-card";
 import { PublicProfileSettingsForm } from "@/components/profile/public-profile-settings";
 import { showsGameElements } from "@/lib/gamification";
@@ -22,11 +24,12 @@ export const metadata: Metadata = { title: "Profile" };
 
 export default async function ProfileSettingsPage() {
   await requireVerifiedUser();
-  const [profile, aiStatus, gamification, notifications, mfa, publicProfile] = await Promise.all([
+  const [profile, aiStatus, gamification, notifications, reviewDigest, mfa, publicProfile] = await Promise.all([
     serverApiFetch<LearnerProfile>("/api/v1/learner/profile"),
     serverApiFetch<AiCredentialStatus>("/api/v1/learner/ai-credential"),
     serverApiFetch<GamificationSummary>("/api/v1/learner/gamification").catch(() => null),
     serverApiFetch<NotificationPreferences>("/api/v1/notifications/preferences"),
+    serverApiFetch<ReviewDigestSettings>("/api/v1/learner/review-digest").catch(() => null),
     serverApiFetch<AdminMfaStatus>("/api/v1/auth/mfa"),
     serverApiFetch<PublicProfileSettings>("/api/v1/learner/public-profile").catch(() => null),
   ]);
@@ -99,6 +102,15 @@ export default async function ProfileSettingsPage() {
                   </p>
                   <NotificationPreferencesForm initial={notifications} showAdmin={false} />
                 </div>
+              ),
+            },
+            {
+              id: "review-emails",
+              label: "Review emails",
+              content: reviewDigest ? (
+                <ReviewDigestSettingsCard initial={reviewDigest} />
+              ) : (
+                <p className="text-sm text-muted-foreground">Review email settings aren&apos;t available right now.</p>
               ),
             },
             {

@@ -7,11 +7,13 @@ import { AreaHero, AreaPage, AreaSection, StepList } from "@/components/areas/ar
 import { DesktopDownloadButtons, DesktopDownloadMenu } from "@/components/areas/desktop-download";
 import { Rich } from "@/components/shell-labs/rich";
 import { BrowserShellLab } from "@/components/shell-labs/browser-shell-lab";
-import { loadBrowserShellLab, loadDesktopDownloads, loadHostedShellLab, loadShellLab } from "@/lib/shell-labs-server";
+import { loadBrowserShellLab, loadCodespaceShellLab, loadDesktopDownloads, loadHostedShellLab, loadShellLab } from "@/lib/shell-labs-server";
+import { CodespaceShellLab } from "@/components/shell-labs/codespace-shell-lab";
 import { getSessionUser } from "@/server/auth/guards";
-import { shellLabMeta, shellTopicLabel } from "@/lib/shell-labs";
+import { CODESPACE_LAB_SLUGS, shellLabMeta, shellTopicLabel } from "@/lib/shell-labs";
 
 type Params = Promise<{ slug: string }>;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const lab = await loadShellLab((await params).slug);
@@ -25,7 +27,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   };
 }
 
-export default async function ShellLabPage({ params }: { params: Params }) {
+export default async function ShellLabPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const lab = await loadShellLab((await params).slug);
   if (!lab) notFound();
   const [downloads, user] = await Promise.all([loadDesktopDownloads(), getSessionUser()]);
@@ -35,6 +37,13 @@ export default async function ShellLabPage({ params }: { params: Params }) {
   // A lab the browser cannot run may run on the lab machines instead (Community Cloud), right here too.
   const hosted = !lab.browser && lab.hosted && user ? await loadHostedShellLab(lab.slug) : null;
   const opensHere = lab.browser || lab.hosted;
+  // A few labs can also run in the learner's own GitHub Codespace, chosen with ?runner=codespaces.
+  // For now the switch shows only to admins and mentors; anyone with the link (?runner=codespaces) can still open it.
+  // Opening the switch to every learner is a one-line change here, once the pilot has passed its live test.
+  const codespaceCapable = Boolean(user) && CODESPACE_LAB_SLUGS.includes(lab.slug);
+  const wantsCodespace = codespaceCapable && (await searchParams).runner === "codespaces";
+  const showsSwitch = codespaceCapable && (wantsCodespace || user?.role === "ADMIN" || user?.role === "MENTOR");
+  const inCodespace = wantsCodespace ? await loadCodespaceShellLab(lab.slug) : null;
 
   return (
     <AreaPage>
@@ -63,8 +72,34 @@ export default async function ShellLabPage({ params }: { params: Params }) {
         <AreaHero eyebrow={shellLabMeta(lab)} title={lab.title} mood="determined" intro={<Rich text={lab.scenario ?? lab.summary} />} />
       )}
 
-      {inBrowser && <BrowserShellLab lab={inBrowser.lab} initialDone={inBrowser.done} />}
-      {hosted && <BrowserShellLab lab={hosted.lab} initialDone={hosted.done} hosted />}
+      {showsSwitch && (
+        <nav aria-label="Where to run this lab" className="mt-4 flex flex-wrap items-center gap-2 text-base">
+          <span className="font-bold">Run it on:</span>
+          <Link
+            href={`/labs/shell/${lab.slug}`}
+            aria-current={inCodespace ? undefined : "page"}
+            className={`rounded-full border-2 px-4 py-1.5 font-bold ${inCodespace ? "border-border" : "border-primary bg-secondary text-primary"}`}
+          >
+            Edorax lab machines
+          </Link>
+          <Link
+            href={`/labs/shell/${lab.slug}?runner=codespaces`}
+            aria-current={inCodespace ? "page" : undefined}
+            className={`rounded-full border-2 px-4 py-1.5 font-bold ${inCodespace ? "border-primary bg-secondary text-primary" : "border-border"}`}
+          >
+            Your GitHub Codespace
+          </Link>
+        </nav>
+      )}
+
+      {inCodespace ? (
+        <CodespaceShellLab lab={inCodespace.lab} template={inCodespace.template} initialDone={inCodespace.done} />
+      ) : (
+        <>
+          {inBrowser && <BrowserShellLab lab={inBrowser.lab} initialDone={inBrowser.done} />}
+          {hosted && <BrowserShellLab lab={hosted.lab} initialDone={hosted.done} hosted />}
+        </>
+      )}
 
       {!lab.browser && lab.hosted && !hosted && (
         <section aria-labelledby="shell-lab-hosted" className="mt-8 border-2 border-primary bg-card p-6">

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Dot } from "@/components/brand/dot";
 import { Wordmark } from "@/components/brand/wordmark";
-import { BRAND_SAME_AS, CONTACT_EMAIL, PRICING_UPDATED_LABEL } from "@/lib/geo";
+import { AUTHORITATIVE_REFERENCES, BRAND_SAME_AS, CONTACT_EMAIL } from "@/lib/geo";
 import { FEATURE_PAGES, featurePath } from "./feature-pages";
 import { GUIDES, guidePath } from "./guides";
 import s from "./about-page.module.css";
@@ -266,7 +266,7 @@ export function AboutPageView({
                 <p className={s.body}>
                   Browser previews, visual system design boards, desktop shell labs, and foundational courses are free. Paid courses are priced individually with one-time access—no recurring subscription trap.
                 </p>
-                <p className={s.freshness}>Pricing verified as of {PRICING_UPDATED_LABEL}.</p>
+                <p className={s.freshness}>Pricing is synced live with our catalog.</p>
                 <div className={s.inlineLinks}>
                   <Link href="/catalog" className={s.inlineLink}>Browse live courses &amp; prices →</Link>
                   <Link href="/#pricing" className={s.inlineLink}>See pricing details →</Link>
@@ -304,6 +304,33 @@ export function AboutPageView({
                   ))}
                 </div>
               </article>
+            </div>
+          </div>
+        </section>
+
+        <section className={s.section} aria-labelledby="about-references">
+          <div className={s.wrap}>
+            <div className={s.head}>
+              <div className={s.eyebrow}>Research &amp; references</div>
+              <h2 id="about-references" className={s.h2}>Evidence behind our pedagogy and labs.</h2>
+              <p className={s.line}>Grounded in peer-reviewed retrieval-practice research and primary upstream documentation for the engineering stacks learners practise on Edorax.</p>
+            </div>
+            <div className={s.refsGrid}>
+              {AUTHORITATIVE_REFERENCES.map((ref) => (
+                <a
+                  key={ref.id}
+                  href={ref.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={s.refCard}
+                >
+                  <span className={s.refCategory}>{ref.category}</span>
+                  <span className={s.refTitle}>{ref.title}</span>
+                  <span className={s.refSource}>{ref.source}</span>
+                  <p className={s.refSummary}>{ref.summary}</p>
+                  <span className={s.refUrl}>Read source &rarr;</span>
+                </a>
+              ))}
             </div>
           </div>
         </section>
