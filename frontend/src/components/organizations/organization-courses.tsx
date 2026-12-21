@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
+  BarChart3,
   BookOpen,
   ChevronDown,
   ChevronUp,
   Plus,
   Search,
+  Settings2,
   SlidersHorizontal,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
@@ -299,8 +301,8 @@ export function OrganizationCourses({ detail }: { detail: OrganizationDetail }) 
                       isSelected ? "border-[#2434E0]" : "border-border",
                     )}
                   >
-                    <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex min-w-0 items-start gap-3">
+                    <div className="flex flex-col gap-4 p-4 xl:flex-row xl:items-center xl:justify-between">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
                         {isAdmin ? (
                           <input
                             type="checkbox"
@@ -360,11 +362,25 @@ export function OrganizationCourses({ detail }: { detail: OrganizationDetail }) 
                         ) : null}
 
                         <Link
-                          href={`/workspace/courses/${encodeURIComponent(course.slug)}`}
+                          href={`/courses/${encodeURIComponent(course.slug)}/edit`}
                           className={buttonVariants({ variant: "outline", size: "sm" })}
                         >
                           <BookOpen className="size-3.5" aria-hidden />
                           <span>Curriculum</span>
+                        </Link>
+                        <Link
+                          href={`/courses/${encodeURIComponent(course.slug)}/reports`}
+                          className={buttonVariants({ variant: "outline", size: "sm" })}
+                        >
+                          <BarChart3 className="size-3.5" aria-hidden />
+                          <span>Reports</span>
+                        </Link>
+                        <Link
+                          href={`/courses/${encodeURIComponent(course.slug)}/settings`}
+                          className={buttonVariants({ variant: "outline", size: "sm" })}
+                        >
+                          <Settings2 className="size-3.5" aria-hidden />
+                          <span>Settings</span>
                         </Link>
                       </div>
                     </div>

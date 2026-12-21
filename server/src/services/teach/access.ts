@@ -34,17 +34,25 @@ export async function requireCourseBySlug(user: SessionUser, courseSlug: string,
   return assertOwner(user, await prisma.course.findUnique({ where: { slug: courseSlug }, select: ownedSelect }), access);
 }
 
-/** Prisma `where` that scopes course queries to what this user may see. */
+/** Prisma `where` that scopes personal instructor queries strictly to personal courses (`organizationId: null`). */
 export function mentoredCoursesWhere(user: SessionUser, access: "COURSE_CREATOR" | "SUBMISSION_EVALUATOR" = "COURSE_CREATOR"): Prisma.CourseWhereInput {
   const membership: Prisma.CourseInstructorWhereInput = access === "COURSE_CREATOR"
     ? { userId: user.id, role: "COURSE_CREATOR" }
     : { userId: user.id };
   return {
+    organizationId: null,
     OR: [
       { mentorId: user.id },
       { instructors: { some: membership } },
-      { organization: { members: { some: { userId: user.id, role: { in: ["ADMIN", "MENTOR"] } } } } },
     ],
+  };
+}
+
+/** Prisma `where` for organization-owned courses where the caller is an organization admin or mentor. */
+export function organizationCoursesWhere(user: SessionUser): Prisma.CourseWhereInput {
+  return {
+    organizationId: { not: null },
+    organization: { members: { some: { userId: user.id, role: { in: ["ADMIN", "MENTOR"] } } } },
   };
 }
 

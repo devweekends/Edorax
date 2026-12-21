@@ -3,54 +3,65 @@ import { prisma } from "../../db/prisma.js";
 import type { SessionUser } from "../../types/auth.js";
 import { loadInstructorAccessState } from "../instructor-access/status.js";
 import { CONFIRMED_ENROLLMENT_WHERE } from "../enrollment/lifecycle.js";
-import { mentoredCoursesWhere } from "./access.js";
+import { mentoredCoursesWhere, organizationCoursesWhere } from "./access.js";
 import { activityState, average } from "./helpers.js";
 import { WAITING_ON_MENTOR_SELECT, countsAsOpenForMentor, isWaitingOnMentor } from "./help-waiting.js";
 import { AI_GRADING_COURSE_SELECT, effectiveAiGrading } from "./ai-grading.js";
 
-/** Sidebar data for the instructor shell: one row per mentored course plus the access state. */
+const sidebarCourseSelect = {
+  id: true,
+  slug: true,
+  title: true,
+  coverUrl: true,
+  status: true,
+  organizationId: true,
+  _count: {
+    select: {
+      chapters: { where: { archivedAt: null } },
+      enrollments: { where: CONFIRMED_ENROLLMENT_WHERE },
+    },
+  },
+  enrollments: { where: CONFIRMED_ENROLLMENT_WHERE, select: { pendingReviews: true } },
+  helpThreads: { where: { status: "OPEN" as const }, select: { id: true, feedbackScope: true, ...WAITING_ON_MENTOR_SELECT } },
+} as const;
+
+/** Sidebar data for the instructor shell: personal courses plus org courses kept separate for org authoring. */
 export async function loadTeachWorkspace(user: SessionUser): Promise<TeachWorkspace> {
-  const [rows, instructorAccess] = await Promise.all([
+  const [personalRows, orgRows, instructorAccess] = await Promise.all([
     prisma.course.findMany({
       where: mentoredCoursesWhere(user),
       orderBy: [{ updatedAt: "desc" }, { title: "asc" }],
-      select: {
-        id: true,
-        slug: true,
-        title: true,
-        coverUrl: true,
-        status: true,
-        organizationId: true,
-        _count: {
-          select: {
-            chapters: { where: { archivedAt: null } },
-            enrollments: { where: CONFIRMED_ENROLLMENT_WHERE },
-          },
-        },
-        enrollments: { where: CONFIRMED_ENROLLMENT_WHERE, select: { pendingReviews: true } },
-        helpThreads: { where: { status: "OPEN" }, select: { id: true, feedbackScope: true, ...WAITING_ON_MENTOR_SELECT } },
-      },
+      select: sidebarCourseSelect,
+    }),
+    prisma.course.findMany({
+      where: organizationCoursesWhere(user),
+      orderBy: [{ updatedAt: "desc" }, { title: "asc" }],
+      select: sidebarCourseSelect,
     }),
     loadInstructorAccessState(user),
   ]);
 
+  const toSidebarCourse = (course: (typeof personalRows)[number]) => ({
+    id: course.id,
+    slug: course.slug,
+    title: course.title,
+    coverUrl: course.coverUrl,
+    status: course.status,
+    organizationId: course.organizationId,
+    /** Organization courses: pricing, discounts and earnings belong to the organization. */
+    organizationOwned: course.organizationId !== null,
+    chapterCount: course._count.chapters,
+    learnerCount: course._count.enrollments,
+    pendingReviews: course.enrollments.reduce((sum, item) => sum + item.pendingReviews, 0),
+    openHelpRequests: course.helpThreads.filter(countsAsOpenForMentor).length,
+    // Same rule as the Feedback page (flagged threads and lesson reports), open ones only.
+    openFeedback: course.helpThreads.filter((thread) => thread.feedbackScope !== null || thread.kind === "LESSON_REPORT").length,
+  });
+
   return {
     instructorAccess,
-    courses: rows.map((course) => ({
-      id: course.id,
-      slug: course.slug,
-      title: course.title,
-      coverUrl: course.coverUrl,
-      status: course.status,
-      /** Organization courses: pricing, discounts and earnings belong to the organization. */
-      organizationOwned: course.organizationId !== null,
-      chapterCount: course._count.chapters,
-      learnerCount: course._count.enrollments,
-      pendingReviews: course.enrollments.reduce((sum, item) => sum + item.pendingReviews, 0),
-      openHelpRequests: course.helpThreads.filter(countsAsOpenForMentor).length,
-      // Same rule as the Feedback page (flagged threads and lesson reports), open ones only.
-      openFeedback: course.helpThreads.filter((thread) => thread.feedbackScope !== null || thread.kind === "LESSON_REPORT").length,
-    })),
+    courses: personalRows.map(toSidebarCourse),
+    organizationCourses: orgRows.map(toSidebarCourse),
   };
 }
 

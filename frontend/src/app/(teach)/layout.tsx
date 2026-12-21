@@ -14,7 +14,7 @@ export default async function TeachLayout({ children }: { children: React.ReactN
     serverApiFetch<TeachWorkspace>("/api/v1/teach/workspace"),
     serverApiFetch<MyOrganizationsView>("/api/v1/organizations").catch(() => null),
   ]);
-  const { courses, instructorAccess } = workspace;
+  const { courses, organizationCourses = [], instructorAccess } = workspace;
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
@@ -23,6 +23,7 @@ export default async function TeachLayout({ children }: { children: React.ReactN
       <AccountSetupPrompt user={user} />
       <MentorWorkspaceSidebar
         courses={courses}
+        organizationCourses={organizationCourses}
         user={user}
         instructorAccess={instructorAccess}
         organizations={myOrganizations?.organizations ?? []}
