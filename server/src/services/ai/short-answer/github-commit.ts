@@ -69,7 +69,7 @@ export function parseGitHubCommitUrl(value: string | undefined | null): GitHubCo
   };
 }
 
-function isSkippedFile(filename: string): boolean {
+export function isSkippedFile(filename: string): boolean {
   const lower = filename.toLowerCase();
   const base = lower.split("/").pop() ?? lower;
   if (SKIPPED_BASENAMES.has(base)) return true;
@@ -79,11 +79,12 @@ function isSkippedFile(filename: string): boolean {
   return false;
 }
 
-function filePriority(filename: string): number {
+export function filePriority(filename: string): number {
   const lower = filename.toLowerCase();
   const base = lower.split("/").pop() ?? lower;
   if (base === "readme.md" || base.startsWith("readme.") || base === "results.md") return 0;
-  if (/\.(test|spec)\.[a-z0-9]+$/i.test(lower)) return 1;
+  // Test files: name.test.ts, name.spec.js, test_name.py, name_test.go, and anything in a tests folder.
+  if (/\.(test|spec)\.[a-z0-9]+$/i.test(lower) || /(^|\/)test_[^/]*\.py$/.test(lower) || /_test\.(py|go)$/.test(lower) || /(^|\/)(tests?|__tests__)\//.test(lower)) return 1;
   if (/\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|sql)$/i.test(lower)) return 2;
   if (lower.endsWith(".md")) return 3;
   return 4;
@@ -126,9 +127,29 @@ export async function fetchGitHubCommitEvidence(
   if (!parsed.success) return null;
 
   const { commit, files } = parsed.data;
+  const { filesSummary, patches, truncated } = summariseFiles(files, { maxChars, perFileMaxChars });
+
+  return {
+    url: ref.url,
+    sha: parsed.data.sha ?? ref.sha,
+    message: commit.message.trim().slice(0, 1_500),
+    filesSummary,
+    patches,
+    truncated,
+  };
+}
+
+export type ChangedFile = { filename: string; status?: string; additions?: number; deletions?: number; patch?: string };
+
+/** Turns a list of changed files into a bounded summary and diff excerpts, README and tests first. */
+export function summariseFiles(
+  files: ChangedFile[],
+  caps: { maxChars: number; perFileMaxChars: number },
+): { filesSummary: string; patches: string; truncated: boolean } {
+  const { maxChars, perFileMaxChars } = caps;
   const summaryLines = files
     .slice(0, 40)
-    .map((file) => `- ${file.filename} (${file.status}, +${file.additions}/-${file.deletions})`);
+    .map((file) => `- ${file.filename} (${file.status ?? "modified"}, +${file.additions ?? 0}/-${file.deletions ?? 0})`);
   if (files.length > 40) {
     summaryLines.push(`- ... and ${files.length - 40} more files`);
   }
@@ -165,12 +186,5 @@ export async function fetchGitHubCommitEvidence(
     break;
   }
 
-  return {
-    url: ref.url,
-    sha: parsed.data.sha ?? ref.sha,
-    message: commit.message.trim().slice(0, 1_500),
-    filesSummary: summaryLines.join("\n"),
-    patches: patchBlocks.join("\n\n"),
-    truncated,
-  };
+  return { filesSummary: summaryLines.join("\n"), patches: patchBlocks.join("\n\n"), truncated };
 }

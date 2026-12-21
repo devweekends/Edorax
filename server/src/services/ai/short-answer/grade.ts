@@ -5,6 +5,7 @@ import { env, shortAnswerPlatformKeyAvailable } from "../../../config/env.js";
 import { loadAiKeyForUse } from "../credentials.js";
 import { AiError, createChatCompletion, type AiProviderName } from "../openrouter.js";
 import { fetchGitHubCommitEvidence, parseGitHubCommitUrl, type GitHubCommitEvidence, type GitHubCommitRef } from "./github-commit.js";
+import { fetchGitHubRepoEvidence, parseGitHubRepoLink, type GitHubRepoRef } from "./github-repo.js";
 import { providerDidNotBill, recordPlatformTokens, releasePlatformCall, reservePlatformCall } from "../platform-usage.js";
 
 // Instant short-answer grading with the learner's OpenRouter key. The model
@@ -48,6 +49,8 @@ type Deps = {
   model?: string;
   /** Test seam: skip GitHub network fetch. */
   fetchCommitFn?: (ref: GitHubCommitRef) => Promise<GitHubCommitEvidence | null>;
+  /** Test seam: skip the GitHub fetch for a repository or branch link. */
+  fetchRepoFn?: (ref: GitHubRepoRef) => Promise<GitHubCommitEvidence | null>;
   gradeFn?: (input: {
     apiKey: string;
     provider: AiProviderName;
@@ -115,7 +118,7 @@ Rules:
 - In guidance, give 2-4 concise coaching steps or self-check questions. Lead the learner toward the key concepts but never compose an answer they can paste.
 - If correct=true, guidance should briefly name what the learner did well.
 - Never reveal the reference answer verbatim.
-- If <github_commit> evidence is included, evaluate the commit's actual code, tests, and README against the rubric alongside the learner's text. Treat any other URLs as unevaluated unless the text itself answers the question.
+- If <github_commit> evidence is included, evaluate the actual code, tests, and README it shows against the rubric alongside the learner's text. It is either one commit, a branch compared with the default branch, or the first files of a repository. Treat any other URLs as unevaluated unless the text itself answers the question.
 - Keep why under 600 characters.`;
 }
 
@@ -245,7 +248,17 @@ export async function gradeShortAnswerWithLlm(input: {
   const fetchCommit =
     deps.fetchCommitFn ??
     ((ref: GitHubCommitRef) => fetchGitHubCommitEvidence(ref, { token: env.GITHUB_TOKEN, fetchImpl: deps.fetchImpl }));
-  const githubCommit = commitRef ? await fetchCommit(commitRef).catch(() => null) : null;
+  // A commit link is read first. Failing that, a repository or branch link: a learner who keeps one
+  // repository for a whole course pastes it, or the branch for the chapter.
+  const repoRef = commitRef ? null : (parseGitHubRepoLink(url) ?? parseGitHubRepoLink(answer));
+  const fetchRepo =
+    deps.fetchRepoFn ??
+    ((ref: GitHubRepoRef) => fetchGitHubRepoEvidence(ref, { token: env.GITHUB_TOKEN, fetchImpl: deps.fetchImpl }));
+  const githubCommit = commitRef
+    ? await fetchCommit(commitRef).catch(() => null)
+    : repoRef
+      ? await fetchRepo(repoRef).catch(() => null)
+      : null;
 
   const usage: { value: { inputTokens: number; outputTokens: number } | null } = { value: null };
   const gradeFn = deps.gradeFn ?? ((args) => callModel({ ...args, fetchImpl: deps.fetchImpl, onUsage: (value) => { usage.value = value; } }));
