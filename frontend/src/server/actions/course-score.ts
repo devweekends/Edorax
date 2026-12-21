@@ -24,6 +24,20 @@ export async function saveChapterScoreAction(raw: {
   }
 }
 
+/** "Not now" on the quick score: the pair is not asked about again, and the next card comes two chapters later. */
+export async function snoozeChapterScoreAction(raw: { courseSlug: string; chapterId: string }) {
+  try {
+    await serverApiFetch<{ snoozed: true }>(`/api/v1/courses/${encodeURIComponent(raw.courseSlug)}/chapter-score/snooze`, {
+      method: "POST",
+      json: { chapterId: raw.chapterId },
+    });
+    return { ok: true as const };
+  } catch (error) {
+    if (error instanceof ApiError) return { ok: false as const, error: error.message };
+    throw error;
+  }
+}
+
 /** Save or update the learner's required 1 to 10 score and written comment for a course. */
 export async function saveCourseScoreAction(raw: { courseSlug: string; score: number; comment: string }) {
   try {
