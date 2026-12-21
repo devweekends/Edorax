@@ -28,8 +28,9 @@ import {
 } from "../courses/releases.js";
 import { resolveCourseFamily } from "../../shared/lib/course-tracks.js";
 import { findChapterIndex } from "./chapter-slug.js";
+import { snoozesSinceLastScore } from "../courses/chapter-scores.js";
 import { switchModuleVersionForChapter } from "../courses/module-versions.js";
-import { chapterScoreRequired, courseScoreRequired } from "../../shared/api/course-scores.js";
+import { chapterScoreRequired, chapterScoreSnoozeAllowed, courseScoreRequired } from "../../shared/api/course-scores.js";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -259,7 +260,7 @@ export async function loadChapterReader(courseSlug: string, chapterSlug: string,
       // A learner who has already scored a chapter of this course in the last day is not asked again
       // yet, so a long session is not interrupted every two chapters.
       const quietSince = new Date(Date.now() - PAIR_SCORE_QUIET_MS);
-      const [pairScore, recentScore] = await Promise.all([
+      const [pairScore, recentScore, pairSnoozed] = await Promise.all([
         prisma.chapterScore.findUnique({
           where: { userId_chapterId: { userId: user.id, chapterId: anchor.id } },
           select: { id: true },
@@ -268,8 +269,14 @@ export async function loadChapterReader(courseSlug: string, chapterSlug: string,
           where: { userId: user.id, courseId: course.id, updatedAt: { gte: quietSince } },
           select: { id: true },
         }),
+        // "Not now" on this pair: it is not asked again, the next card comes two chapters later.
+        prisma.chapterScoreSnooze.findUnique({
+          where: { userId_chapterId: { userId: user.id, chapterId: anchor.id } },
+          select: { id: true },
+        }),
       ]);
-      if (!pairScore && !recentScore) {
+      if (!pairScore && !recentScore && !pairSnoozed) {
+        const canSnooze = chapterScoreSnoozeAllowed(await snoozesSinceLastScore(user.id, course.id));
         return {
           ...base,
           locked: false,
@@ -281,6 +288,7 @@ export async function loadChapterReader(courseSlug: string, chapterSlug: string,
             chapterId: anchor.id,
             titles: [before.title, anchor.title],
             quiz: anchor.readerMode === "QUIZ",
+            canSnooze,
           },
           content: null,
         };

@@ -10,6 +10,7 @@ import { validateBody, validateParams } from "../../middlewares/validate.js";
 import {
   chapterPathParams,
   chapterScoreBody,
+  chapterScoreSnoozeBody,
   chooseModuleVersionBody,
   chooseSpecialisationBody,
   chooseVariantBody,
@@ -52,6 +53,14 @@ router.put(
   validateParams(courseSlugParams),
   validateBody(chapterScoreBody),
   courses.putChapterScore
+);
+router.post(
+  "/:courseSlug/chapter-score/snooze",
+  authenticate,
+  requireVerified,
+  validateParams(courseSlugParams),
+  validateBody(chapterScoreSnoozeBody),
+  courses.snoozeScore
 );
 router.post(
   "/:courseSlug/rating/dismiss",

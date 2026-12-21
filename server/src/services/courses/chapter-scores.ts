@@ -2,6 +2,7 @@ import { prisma } from "../../db/prisma.js";
 import { BadRequestError, ForbiddenError, NotFoundError } from "../../utils/errors.js";
 import type { SessionUser } from "../../types/auth.js";
 import {
+  chapterScoreSnoozeAllowed,
   chapterScoreTagLabel,
   type ChapterScoreInput,
   type ChapterScoreView,
@@ -81,4 +82,55 @@ export async function saveChapterScore(
     });
   });
   return { score: saved.score, comment: saved.comment, tags: saved.tags, updatedAt: saved.updatedAt.toISOString() };
+}
+
+/**
+ * How many times the learner has put the quick score off in this course since they last gave one.
+ * The cap on this number is what keeps scores coming in.
+ */
+export async function snoozesSinceLastScore(userId: string, courseId: string): Promise<number> {
+  const last = await prisma.chapterScore.findFirst({
+    where: { userId, courseId },
+    orderBy: { updatedAt: "desc" },
+    select: { updatedAt: true },
+  });
+  return prisma.chapterScoreSnooze.count({
+    where: { userId, courseId, ...(last ? { createdAt: { gt: last.updatedAt } } : {}) },
+  });
+}
+
+/**
+ * "Not now" on the quick score for the pair of chapters ending at `chapterId`. The pair is not asked
+ * about again, so the next card comes two chapters later. Once the learner has put the card off
+ * twice in a row, the next one has to be answered.
+ */
+export async function snoozeChapterScore(user: SessionUser, courseSlug: string, input: { chapterId: string }): Promise<{ snoozed: true }> {
+  const course = await prisma.course.findUnique({ where: { slug: courseSlug }, select: { id: true, mentorId: true } });
+  if (!course) throw new NotFoundError("Course not found");
+  if (isCourseInstructor(user.id, course)) {
+    throw new ForbiddenError("You teach this course, so it is not scored by you.");
+  }
+  const enrollment = await prisma.enrollment.findUnique({
+    where: { courseId_userId: { courseId: course.id, userId: user.id } },
+    select: { id: true },
+  });
+  if (!enrollment) throw new ForbiddenError("Join the course before scoring its chapters.");
+
+  const gate = await loadCourseGate(course.id, enrollment.id, { bypassLocking: true });
+  const index = gate ? gate.orderedIds.indexOf(input.chapterId) : -1;
+  if (!gate || index < 1) throw new BadRequestError("That chapter cannot be put off.");
+  if (gate.progressById.get(input.chapterId) !== "COMPLETED") {
+    throw new ForbiddenError("Finish the chapter first.");
+  }
+
+  const existing = await prisma.chapterScoreSnooze.findUnique({
+    where: { userId_chapterId: { userId: user.id, chapterId: input.chapterId } },
+    select: { id: true },
+  });
+  if (existing) return { snoozed: true };
+  if (!chapterScoreSnoozeAllowed(await snoozesSinceLastScore(user.id, course.id))) {
+    throw new ForbiddenError("You have put this off twice already. Please give a quick score this time.");
+  }
+  await prisma.chapterScoreSnooze.create({ data: { courseId: course.id, userId: user.id, chapterId: input.chapterId } });
+  return { snoozed: true };
 }

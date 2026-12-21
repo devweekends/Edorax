@@ -10,8 +10,8 @@ import { BadRequestError } from "../utils/errors.js";
 import { chooseCourseSpecialisation, chooseCourseVariant } from "../services/courses/track.js";
 import { saveCourseRating, getMyCourseRating, dismissCourseRatingPrompt } from "../services/courses/ratings.js";
 import { getMyCourseScore, saveCourseScore } from "../services/courses/scores.js";
-import { saveChapterScore } from "../services/courses/chapter-scores.js";
-import type { ChapterScoreBody } from "../validations/courses.js";
+import { saveChapterScore, snoozeChapterScore } from "../services/courses/chapter-scores.js";
+import type { ChapterScoreBody, ChapterScoreSnoozeBody } from "../validations/courses.js";
 import {
   chooseModuleVersion as chooseModuleVersionFor,
   deleteModuleVersionFeedback as removeModuleVersionFeedback,
@@ -111,6 +111,12 @@ export async function putScore(req: Request, res: Response) {
 export async function putChapterScore(req: Request, res: Response) {
   const body = req.body as ChapterScoreBody;
   ok(res, await saveChapterScore(req.user!, req.params.courseSlug as string, body));
+}
+
+// POST /api/v1/courses/:courseSlug/chapter-score/snooze
+export async function snoozeScore(req: Request, res: Response) {
+  const body = req.body as ChapterScoreSnoozeBody;
+  ok(res, await snoozeChapterScore(req.user!, req.params.courseSlug as string, body));
 }
 
 // POST /api/v1/courses/:courseSlug/rating/dismiss

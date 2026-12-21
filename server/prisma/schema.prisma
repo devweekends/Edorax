@@ -346,6 +346,7 @@ model User {
   helpThreadsAsked      HelpThread[]   @relation("HelpThreadsAsked")
   courseScores          CourseScore[]
   chapterScores         ChapterScore[]
+  chapterScoreSnoozes   ChapterScoreSnooze[]
   helpMessagesAuthored  HelpMessage[]  @relation("HelpMessagesAuthored")
   kudosReceived         Kudos[]        @relation("KudosReceived")
   kudosSent             Kudos[]        @relation("KudosSent")
@@ -575,6 +576,7 @@ model Course {
   ratings        CourseRating[]
   scores         CourseScore[]
   chapterScores  ChapterScore[]
+  chapterScoreSnoozes ChapterScoreSnooze[]
   /// Cached aggregate of CourseRating, maintained on every write so catalog cards stay one query.
   ratingAverage  Float?
   ratingCount    Int          @default(0)
@@ -665,6 +667,24 @@ model ChapterScore {
   @@index([courseId, chapterId])
   @@index([chapterId])
   @@index([firstChapterId])
+}
+
+/// A learner pressed "Not now" on the quick score for a pair of chapters. The pair is not asked about
+/// again, and the next card comes two chapters later. A cap on snoozes in a row keeps scores coming.
+model ChapterScoreSnooze {
+  id        String   @id @default(cuid())
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The second chapter of the pair, as for ChapterScore.
+  chapterId String
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, chapterId])
+  @@index([userId, courseId, createdAt])
+  @@index([chapterId])
 }
 
 model CreditEntry {
@@ -808,6 +828,7 @@ model Chapter {
   releaseDraft CourseChapterDraft?
   scoresAnchored    ChapterScore[]    @relation("ChapterScoreAnchor")
   scoresAsFirst     ChapterScore[]    @relation("ChapterScoreFirst")
+  scoreSnoozes      ChapterScoreSnooze[]
 
   @@unique([courseId, slug])
   @@unique([courseId, contentKey])

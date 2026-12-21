@@ -55,6 +55,10 @@ export const chapterScoreBody = z
   });
 export type ChapterScoreBody = z.infer<typeof chapterScoreBody>;
 
+/** "Not now" on the quick score for the pair of chapters that ends at this chapter. */
+export const chapterScoreSnoozeBody = z.object({ chapterId: id });
+export type ChapterScoreSnoozeBody = z.infer<typeof chapterScoreSnoozeBody>;
+
 export const courseReviewsQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(5),

@@ -13,6 +13,11 @@ export const COURSE_SCORE_COMMENT_MAX = 2000;
 export const COURSE_SCORE_REASON_REQUIRED_UP_TO = 8;
 /** After every this many chapters a learner scores that pair, from the third pair on. */
 export const CHAPTER_SCORE_EVERY = 2;
+/**
+ * "Not now" on the quick score: how many times in a row a learner may put it off before the next
+ * card has to be answered. A score given in between starts the count again, so scores keep coming.
+ */
+export const CHAPTER_SCORE_SNOOZES_IN_A_ROW = 2;
 /** A chapter whose average falls below this is flagged on the reports. */
 export const CHAPTER_ATTENTION_BELOW = 7;
 
@@ -77,6 +82,8 @@ export type ChapterScoreGate = {
   titles: string[];
   /** Quiz chapters offer quiz specific reasons. */
   quiz: boolean;
+  /** False once the learner has put the card off as many times in a row as is allowed. */
+  canSnooze: boolean;
 };
 
 export type ScoreGate = CourseScoreGate | ChapterScoreGate;
@@ -144,6 +151,11 @@ export function chapterScoreRequired(input: {
 }): boolean {
   if (input.hasScore || input.chapterComplete || !input.previousTwoComplete) return false;
   return input.chapterIndex >= CHAPTER_SCORE_EVERY * 2 && input.chapterIndex % CHAPTER_SCORE_EVERY === 0;
+}
+
+/** Whether "Not now" is still offered, given how many times it was used since the last score. */
+export function chapterScoreSnoozeAllowed(snoozesSinceLastScore: number): boolean {
+  return snoozesSinceLastScore < CHAPTER_SCORE_SNOOZES_IN_A_ROW;
 }
 
 /** Where a course stands against the "ready to market" bar. */
