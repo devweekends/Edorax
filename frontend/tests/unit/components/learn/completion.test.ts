@@ -10,6 +10,17 @@ function renderProgress(completed: number, total: number) {
   }));
 }
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+}));
+
 describe("confirmed chapter completion", () => {
   it("shows the confirmed total without adding another chapter", () => {
     const html = renderProgress(2, 4);

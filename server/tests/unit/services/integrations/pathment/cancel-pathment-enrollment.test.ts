@@ -9,12 +9,12 @@ const baseEnrollment = {
   id: "enr-1",
   courseId: "course-1",
   userId: null as string | null,
-  organizationId: "org-1",
+  organizationId: "org-1" as string | null,
   lifecycle: "ACTIVE" as EnrollmentLifecycle,
   status: "IN_PROGRESS" as EnrollStatus,
-  source: "PATHMENT" as const,
-  externalMentorId: "mentor-ext-1",
-  externalAssignmentId: "assign-1",
+  source: "PATHMENT" as "PATHMENT" | "DIRECT",
+  externalMentorId: "mentor-ext-1" as string | null,
+  externalAssignmentId: "assign-1" as string | null,
   learnerProfile: { email: "learner@example.com", userId: null },
   user: null,
   course: { id: "course-1", title: "Test Course" },
@@ -80,6 +80,51 @@ describe("cancelPathmentEnrollment", () => {
     expect(result.cancelled).toBe(true);
     expect(result.enrollment.lifecycle).toBe("CANCELLED");
     expect(db._tx.$executeRaw).toHaveBeenCalled();
+  });
+
+  it("detaches a reused direct enrollment without cancelling learner access", async () => {
+    const directEnrollment = { ...baseEnrollment, source: "DIRECT" as const };
+    const detachedEnrollment = {
+      ...directEnrollment,
+      organizationId: null,
+      externalMentorId: null,
+      externalAssignmentId: null,
+    };
+    const db = mockDb({
+      enrollment: directEnrollment,
+      updateResult: detachedEnrollment,
+    });
+
+    const result = await cancelPathmentEnrollment(db as never, orgAuth, {
+      organizationId: "org-1",
+      orgSlug: "acme",
+      courseId: "course-1",
+      email: "learner@example.com",
+      externalAssignmentId: "assign-1",
+    });
+
+    expect(result).toMatchObject({
+      cancelled: true,
+      alreadyCancelled: false,
+      enrollment: {
+        lifecycle: "ACTIVE",
+        status: "IN_PROGRESS",
+        source: "DIRECT",
+        organizationId: null,
+        externalAssignmentId: null,
+      },
+    });
+    expect(db._tx.$executeRaw).not.toHaveBeenCalled();
+    expect(db._tx.enrollment.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: directEnrollment.id },
+        data: {
+          organizationId: null,
+          externalMentorId: null,
+          externalAssignmentId: null,
+        },
+      })
+    );
   });
 
   it("is idempotent when already cancelled", async () => {

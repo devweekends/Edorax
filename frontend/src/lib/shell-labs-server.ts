@@ -23,6 +23,23 @@ export async function loadShellLab(slug: string): Promise<PublicShellLab | null>
 }
 
 /**
+ * A lab the learner runs in their own GitHub Codespace: the lab as the page shows it (no checks or
+ * solutions), the template repository they start from, and the steps they have passed. Null when
+ * the visitor is not signed in or the lab does not run in a Codespace.
+ */
+export async function loadCodespaceShellLab(slug: string): Promise<{ lab: BrowserLab; template: { repo: string; url: string }; done: string[] } | null> {
+  try {
+    const [{ lab, template }, { progress }] = await Promise.all([
+      serverApiFetch<{ lab: BrowserLab; template: { repo: string; url: string } }>(`/api/v1/shell-labs/codespaces/labs/${encodeURIComponent(slug)}`),
+      serverApiFetch<{ progress: Record<string, string[]> }>("/api/v1/shell-labs/progress"),
+    ]);
+    return { lab, template, done: progress[slug] ?? [] };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The whole lab and the steps this learner has passed, for the browser runtime. Null when the
  * visitor is not signed in, has no verified email, or the lab does not run in the browser.
  */

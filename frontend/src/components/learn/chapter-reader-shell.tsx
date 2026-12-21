@@ -33,6 +33,7 @@ import type { HelpThreadView } from "@/shared/api/help";
 import { HeadingNotesProvider } from "@/components/learn/heading-note";
 import { ChapterAudio } from "@/components/learn/chapter-audio";
 import { CourseRatingPrompt } from "@/components/learn/course-rating-modal";
+import { CourseReviewAutoPrompt } from "@/components/learn/course-review-auto-prompt";
 import { ReaderRatingButton } from "@/components/learn/course-rating-link";
 import { AskChapterPanel } from "@/components/learn/ask-chapter-panel";
 import { AskChapterProvider } from "@/components/learn/ask-chapter-context";
@@ -641,10 +642,25 @@ export function ChapterReaderShell({
 
         {focusMode && <ReaderFocusDock onExitFocus={() => void exitFocusMode()} />}
         <AskAiFloating focusMode={focusMode} />
+        {/* Every lesson done: the review that completes the course opens at once. The optional
+            halfway rating pop-up steps aside so only one dialog shows. */}
+        <CourseReviewAutoPrompt
+          courseSlug={courseSlug}
+          courseTitle={courseTitle}
+          courseCompleted={modules.reduce((total, module) => total + module.completedCount, 0)}
+          courseTotal={modules.reduce((total, module) => total + module.chapters.length, 0)}
+        />
         <CourseRatingPrompt
           courseSlug={courseSlug}
           courseTitle={courseTitle}
-          shouldPrompt={promptCourseRating}
+          shouldPrompt={
+            promptCourseRating &&
+            !(
+              modules.reduce((total, module) => total + module.chapters.length, 0) > 0 &&
+              modules.reduce((total, module) => total + module.completedCount, 0) >=
+                modules.reduce((total, module) => total + module.chapters.length, 0)
+            )
+          }
         />
       </ReaderShellFade>
     </div>

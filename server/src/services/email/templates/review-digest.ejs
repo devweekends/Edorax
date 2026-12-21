@@ -1,0 +1,47 @@
+<%- include('dot', { mood: 'happy' }) %>
+<p>Hi <%= name %>,</p>
+<p>Here <%= items.length === 1 ? 'is' : 'are' %> <strong><%= items.length %> <%= items.length === 1 ? 'note' : 'notes' %></strong> from your courses to keep fresh today.</p>
+
+<% for (const item of items) { %>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;border:1px solid #dce0f2;background-color:#ffffff;padding:18px 20px;">
+  <tr><td>
+    <div style="margin:0 0 8px;">
+      <span style="display:inline-block;padding:2px 8px;background-color:#eef0fd;color:#2434e0;font-size:11px;font-weight:bold;letter-spacing:0.6px;text-transform:uppercase;"><%= item.badge %></span>
+      <span style="font-size:12px;line-height:1.5;color:#46507a;"> &middot; <%= item.breadcrumb %></span>
+    </div>
+
+    <% if (item.prompt) { %>
+      <p style="margin:0 0 6px;font-size:14px;color:#46507a;"><em>Prompt: <%= item.prompt %></em></p>
+    <% } %>
+
+    <% if (item.kind === 'highlight') { %>
+      <blockquote style="margin:12px 0;padding:10px 14px;border-left:3px solid #2434e0;background-color:#f6f7fb;color:#0a0f2c;font-size:15px;line-height:1.6;">&ldquo;<%= item.body %>&rdquo;</blockquote>
+      <% if (item.note) { %>
+        <p style="margin:0;font-size:14px;line-height:1.55;color:#0a0f2c;"><strong>Your note:</strong> <%= item.note %></p>
+      <% } %>
+    <% } else if (item.kind === 'code') { %>
+      <pre style="margin:10px 0 0;padding:12px 14px;background-color:#f6f7fb;border:1px solid #dce0f2;color:#0a0f2c;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;"><code><%= item.body %></code></pre>
+    <% } else { %>
+      <p style="margin:0;font-size:15px;line-height:1.6;color:#0a0f2c;white-space:pre-wrap;"><%= item.body %></p>
+    <% } %>
+
+    <% if (item.feedback) { %>
+      <p style="margin:8px 0 0;font-size:14px;line-height:1.55;color:#46507a;"><strong>Mentor feedback:</strong> <%= item.feedback %></p>
+    <% } %>
+
+    <p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:#46507a;">
+      <a href="<%= item.openUrl %>" style="color:#2434e0;">Open in chapter</a> &middot;
+      <a href="<%= item.soonerUrl %>" style="color:#46507a;">Remind sooner</a> &middot;
+      <a href="<%= item.discardUrl %>" style="color:#46507a;">Don&rsquo;t resurface</a>
+    </p>
+  </td></tr>
+</table>
+<% } %>
+
+<%- include('button', { url: highlightsUrl, label: "Open all notes in Edorax" }) %>
+
+<p style="font-size:13px;line-height:1.5;color:#46507a;margin-bottom:0;">
+  <%= cadenceNote %> &middot;
+  <a href="<%= settingsUrl %>" style="color:#46507a;">Change frequency or items per email</a> &middot;
+  <a href="<%= unsubscribeUrl %>" style="color:#46507a;">Unsubscribe</a>
+</p>

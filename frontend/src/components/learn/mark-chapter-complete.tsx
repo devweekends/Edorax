@@ -8,6 +8,7 @@ import { markChapterComplete } from "@/server/actions/progress";
 import { cn } from "@/lib/utils";
 import { fireMiniConfetti } from "@buildment/learning-ui/components/learn/mini-confetti";
 import { ChapterCompleteCelebrationModal } from "@/components/learn/chapter-complete-celebration-modal";
+import { markCourseReviewPromptHandled } from "@/components/learn/course-review-auto-prompt";
 import { scrollToNextCheckpoint } from "@buildment/learning-ui/components/learn/checkpoint-marker";
 import { playFeedback } from "@/lib/sound-feedback";
 import { toast } from "@/components/ui/app-toast";
@@ -131,6 +132,11 @@ function ChapterCompletionMoment({
         return;
       }
       setCompletionSaved(true);
+      // The last chapter's celebration dialog carries the review step, so the reader's own review
+      // prompt must not open a second dialog on top of it.
+      if (courseTotal > 0 && !chapterComplete && courseCompleted + 1 >= courseTotal) {
+        markCourseReviewPromptHandled(courseSlug);
+      }
       beginCelebration();
       track({ type: "chapter_completed", chapterId });
       router.refresh();

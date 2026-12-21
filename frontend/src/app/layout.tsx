@@ -39,11 +39,6 @@ export const metadata: Metadata = {
   },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
-  alternates: {
-    types: {
-      "application/rss+xml": `${SITE_URL}/feed.xml`,
-    },
-  },
   // Share previews (WhatsApp, LinkedIn, X); pages override the title, description and image.
   openGraph: { type: "website", siteName: SITE_NAME, title: SITE_NAME, description: SITE_DESCRIPTION, images: [{ url: SITE_SHARE_IMAGE, width: 1200, height: 630, alt: "Edorax" }] },
   twitter: { card: "summary_large_image", images: [SITE_SHARE_IMAGE] },
@@ -72,6 +67,14 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${dmSans.variable} ${unbounded.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
+      <head>
+        <link
+          rel="alternate"
+          type="application/rss+xml"
+          title={`${SITE_NAME} Catalog & Updates`}
+          href={`${SITE_URL}/feed.xml`}
+        />
+      </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <script
           dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}

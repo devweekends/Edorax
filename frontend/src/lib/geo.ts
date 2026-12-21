@@ -5,8 +5,85 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export const CONTACT_EMAIL = "support@edorax.com";
 export const BRAND_SAME_AS = ["https://github.com/devweekends/Edorax"] as const;
-export const PRICING_UPDATED_LABEL = "December 2026";
-export const PRICING_UPDATED_ISO = "2026-12-10";
+export const SITE_PUBLISHED_ISO = "2025-01-01";
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Current UTC date (YYYY-MM-DD) for live catalog discovery feeds. */
+export function currentIsoDate(date = new Date()): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Build/deploy UTC date (YYYY-MM-DD) for static page, FAQ, and service metadata. */
+export const CONTENT_MODIFIED_ISO: string =
+  process.env.NEXT_PUBLIC_CONTENT_UPDATED_ISO && ISO_DATE_RE.test(process.env.NEXT_PUBLIC_CONTENT_UPDATED_ISO)
+    ? process.env.NEXT_PUBLIC_CONTENT_UPDATED_ISO
+    : currentIsoDate();
+
+function safeIsoDate(value: string): string {
+  return ISO_DATE_RE.test(value) ? value : CONTENT_MODIFIED_ISO;
+}
+
+export type AuthoritativeReference = {
+  id: string;
+  category: "Learning science" | "Official documentation";
+  title: string;
+  source: string;
+  summary: string;
+  url: string;
+};
+
+/** Peer-reviewed pedagogy research and primary technical documentation cited on / and /about. */
+export const AUTHORITATIVE_REFERENCES: readonly AuthoritativeReference[] = [
+  {
+    id: "roediger-karpicke-2006",
+    category: "Learning science",
+    title: "Test-Enhanced Learning: Taking Memory Tests Improves Long-Term Retention",
+    source: "Roediger & Karpicke (2006), Psychological Science",
+    summary: "Demonstrates why attempting retrieval with a question first produces stronger long-term recall than passive re-reading.",
+    url: "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+  },
+  {
+    id: "freeman-2014",
+    category: "Learning science",
+    title: "Active learning increases student performance in science, engineering, and mathematics",
+    source: "Freeman et al. (2014), PNAS",
+    summary: "Meta-analysis of 225 studies showing active problem-solving improves engineering exam scores and cuts failure rates vs. lecturing.",
+    url: "https://doi.org/10.1073/pnas.1319030111",
+  },
+  {
+    id: "docker-docs",
+    category: "Official documentation",
+    title: "Docker Documentation & Engine Isolation",
+    source: "docs.docker.com",
+    summary: "Container runtime reference behind Edorax desktop shell labs where learners run commands inside clean isolated containers.",
+    url: "https://docs.docker.com/",
+  },
+  {
+    id: "kubernetes-docs",
+    category: "Official documentation",
+    title: "Kubernetes Official Documentation",
+    source: "kubernetes.io",
+    summary: "Upstream cluster concepts, workload specs, and troubleshooting standards referenced across Edorax Kubernetes labs.",
+    url: "https://kubernetes.io/docs/home/",
+  },
+  {
+    id: "postgresql-docs",
+    category: "Official documentation",
+    title: "PostgreSQL Manual",
+    source: "postgresql.org",
+    summary: "Primary reference for SQL semantics, isolation levels, locks, and indexing patterns covered in database challenges.",
+    url: "https://www.postgresql.org/docs/",
+  },
+  {
+    id: "owasp",
+    category: "Official documentation",
+    title: "OWASP Application Security Standards",
+    source: "owasp.org",
+    summary: "Open security guidance informing safe coding, API hardening, and input validation checks across engineering tracks.",
+    url: "https://owasp.org/",
+  },
+] as const;
 
 export const ABOUT_META_DESCRIPTION =
   "Edorax is an interactive learning platform with browser sandboxes, real Linux workspaces, narrated lessons, mentor feedback, and verified certificates.";
@@ -21,18 +98,18 @@ export const HOME_FAQS: ReadonlyArray<readonly [question: string, answer: string
   ],
   [
     "Do I need to install anything?",
-    "No. Courses, quizzes, interactive system diagrams, and chapter audio all run in your browser. Only the local Linux desktop challenges use the free desktop app so you can run real commands on an isolated machine.",
+    "No. Lessons, quizzes, interactive system diagrams, and chapter audio all run in your browser. Only the local Linux desktop challenges use the free desktop app so you can run real commands on an isolated machine.",
   ],
   [
-    "What does a course cost?",
-    "Most courses are 10 USD each, and foundational courses are free. There is no recurring subscription: you pay once per course as of December 2026.",
+    "What does a program cost?",
+    "Most individual programs are 10 USD each, and foundational tracks are free. There is no recurring subscription: you pay once per program, with live pricing always shown in the catalog.",
   ],
   [
     "Can I learn on my phone?",
     "Yes. Chapters, quizzes, flashcards, and compressed audio narrations are built for phones and slower connections, with offline-ready audio playback.",
   ],
   [
-    "How are courses and certificates verified?",
+    "How are completions and certificates verified?",
     "Finish every chapter and pass the required quizzes and capstone checks to unlock a completion certificate. Every certificate has a public verification URL, QR code, LinkedIn export, and PDF download.",
   ],
   [
@@ -103,7 +180,9 @@ function organizationEntity() {
 }
 
 /** Structured JSON-LD graph for the Edorax homepage. */
-export function buildHomeJsonLd() {
+export function buildHomeJsonLd(updatedAtIso = CONTENT_MODIFIED_ISO) {
+  const modifiedDate = safeIsoDate(updatedAtIso);
+  const citationUrls = AUTHORITATIVE_REFERENCES.map((ref) => ref.url);
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -121,6 +200,19 @@ export function buildHomeJsonLd() {
           "query-input": "required name=search_term_string",
         },
       },
+      {
+        "@type": "WebPage",
+        "@id": `${SITE_URL}/#webpage`,
+        url: `${SITE_URL}/`,
+        name: "Edorax: every lesson starts with a question",
+        description: SITE_DESCRIPTION,
+        isPartOf: { "@id": `${SITE_URL}/#website` },
+        about: { "@id": `${SITE_URL}/#organization` },
+        datePublished: SITE_PUBLISHED_ISO,
+        dateModified: modifiedDate,
+        inLanguage: "en-US",
+        citation: citationUrls,
+      },
       organizationEntity(),
       {
         "@type": "SoftwareApplication",
@@ -133,13 +225,14 @@ export function buildHomeJsonLd() {
           "@type": "Offer",
           price: "0",
           priceCurrency: "USD",
-          description: "Free courses and browser previews; individual paid courses are 10 USD with no subscription.",
+          description: "Free starter tracks and browser previews; individual paid programs are 10 USD with no subscription.",
         },
         publisher: { "@id": `${SITE_URL}/#organization` },
       },
       {
         "@type": "FAQPage",
         "@id": `${SITE_URL}/#faq`,
+        dateModified: modifiedDate,
         mainEntity: HOME_FAQS.map(([question, answer]) => ({
           "@type": "Question",
           name: question,
@@ -152,7 +245,7 @@ export function buildHomeJsonLd() {
         description: "Walkthrough of launching a real Linux machine in Docker inside the Edorax desktop app with automated environment checks.",
         thumbnailUrl: `${SITE_URL}/video/edorax-desktop-labs.webp`,
         contentUrl: `${SITE_URL}/video/edorax-desktop-labs.mp4`,
-        uploadDate: "2026-10-01",
+        uploadDate: "2026-03-01",
       },
       {
         "@type": "AudioObject",
@@ -167,7 +260,8 @@ export function buildHomeJsonLd() {
 }
 
 /** Structured JSON-LD graph for /about. */
-export function buildAboutJsonLd() {
+export function buildAboutJsonLd(updatedAtIso = CONTENT_MODIFIED_ISO) {
+  const modifiedDate = safeIsoDate(updatedAtIso);
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -177,6 +271,9 @@ export function buildAboutJsonLd() {
         url: `${SITE_URL}/about`,
         name: `About ${SITE_NAME}`,
         description: ABOUT_META_DESCRIPTION,
+        datePublished: SITE_PUBLISHED_ISO,
+        dateModified: modifiedDate,
+        citation: AUTHORITATIVE_REFERENCES.map((ref) => ref.url),
         mainEntity: { "@id": `${SITE_URL}/#organization` },
       },
       organizationEntity(),
@@ -193,19 +290,25 @@ export function buildLlmsTxt(courses: CatalogCourseSummary[]): string {
     "",
     `- Website: ${SITE_URL}/`,
     `- About: ${SITE_URL}/about`,
-    `- Course Catalog: ${SITE_URL}/catalog`,
+    `- Catalog: ${SITE_URL}/catalog`,
     `- RSS Feed: ${SITE_URL}/feed.xml`,
     `- Support Contact: ${CONTACT_EMAIL}`,
     `- GitHub: ${BRAND_SAME_AS[0]}`,
-    `- Pricing Note: Free starter courses; individual paid courses are 10 USD with no subscription (as of ${PRICING_UPDATED_LABEL}).`,
+    `- Pricing Note: Free starter tracks; individual paid programs are 10 USD with no subscription (synced live in the catalog, updated ${currentIsoDate()}).`,
     "",
     "## Key Pages",
     `- [Home](${SITE_URL}/): Interactive previews, career tracks, pricing, and FAQs.`,
     `- [About Edorax](${SITE_URL}/about): Mission, learning model, pricing philosophy, and contact details.`,
-    `- [Course Catalog](${SITE_URL}/catalog): Full list of published interactive courses.`,
+    `- [Course Catalog](${SITE_URL}/catalog): Full list of published interactive programs.`,
     `- [Learning Areas](${SITE_URL}/learn): Interactive sandboxes, shell exercises, quizzes, flashcards, and audiobooks.`,
     ...FEATURE_PAGES.map((page) => `- [${page.name}](${SITE_URL}${featurePath(page.slug)}): ${page.teaser}`),
     ...LEARN_AREAS.filter((area) => area.href !== "/catalog").map((area) => `- [${area.name}](${SITE_URL}${area.href})`),
+    "",
+    "## Research & Standards",
+    ...AUTHORITATIVE_REFERENCES.map(
+      (ref) =>
+        `- [${sanitizeMarkdownInline(ref.title)}](${ref.url}) (${sanitizeMarkdownInline(ref.source)}): ${sanitizeMarkdownInline(ref.summary)}`,
+    ),
     "",
     "## Frequently Asked Questions",
     ...HOME_FAQS.flatMap(([q, a]) => [`### ${q}`, a, ""]),
@@ -235,10 +338,11 @@ export function buildAiSummaryJson(courses: CatalogCourseSummary[]) {
     aboutUrl: `${SITE_URL}/about`,
     catalogUrl: `${SITE_URL}/catalog`,
     description: SITE_DESCRIPTION,
-    pricingModel: "Pay once per course (10 USD default); free introductory courses; no subscription.",
-    pricingUpdatedAt: PRICING_UPDATED_ISO,
+    pricingModel: "Pay once per program (10 USD default); free starter tracks; no subscription.",
+    pricingUpdatedAt: currentIsoDate(),
     contactEmail: CONTACT_EMAIL,
     sameAs: [...BRAND_SAME_AS],
+    references: AUTHORITATIVE_REFERENCES.map((ref) => ({ title: ref.title, source: ref.source, url: ref.url })),
     courseCount: courses.length,
     featuredCourses: courses.slice(0, 12).map((c) => ({
       slug: c.slug,
@@ -257,7 +361,7 @@ export function buildAiFaqJson() {
   return {
     name: `${SITE_NAME} FAQ`,
     url: `${SITE_URL}/#faq`,
-    updatedAt: PRICING_UPDATED_ISO,
+    updatedAt: CONTENT_MODIFIED_ISO,
     items: HOME_FAQS.map(([question, answer]) => ({ question, answer })),
   };
 }
@@ -281,13 +385,13 @@ export function buildAiServiceJson() {
       "Verifiable completion certificates with QR and LinkedIn links",
     ],
     supportEmail: CONTACT_EMAIL,
-    updatedAt: PRICING_UPDATED_ISO,
+    updatedAt: CONTENT_MODIFIED_ISO,
   };
 }
 
 /** Valid RSS 2.0 XML listing key pages and the live published catalog. */
 export function buildRssFeedXml(courses: CatalogCourseSummary[]): string {
-  const nowRfc = new Date(`${PRICING_UPDATED_ISO}T00:00:00Z`).toUTCString();
+  const nowRfc = new Date(`${currentIsoDate()}T00:00:00Z`).toUTCString();
   const entries = [
     {
       title: `${SITE_NAME} — About & Learning Platform Overview`,
@@ -317,7 +421,6 @@ export function buildRssFeedXml(courses: CatalogCourseSummary[]): string {
         `      <link>${escapeXml(item.link)}</link>`,
         `      <guid isPermaLink="true">${escapeXml(item.guid)}</guid>`,
         `      <description>${escapeXml(item.description)}</description>`,
-        `      <pubDate>${nowRfc}</pubDate>`,
         "    </item>",
       ].join("\n"),
     )

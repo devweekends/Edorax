@@ -64,7 +64,14 @@ export type CourseOverview = {
     instructorName: string | null;
   };
   access: "active" | "payment_required" | "none";
-  enrollment: { percentComplete: number; chaptersCompleted: number; pendingReviews: number; status: EnrollStatus } | null;
+  enrollment: {
+    percentComplete: number;
+    chaptersCompleted: number;
+    pendingReviews: number;
+    status: EnrollStatus;
+    canArchive?: boolean;
+    archivedAt?: string | null;
+  } | null;
   /** The learner's own rating, once submitted. Drives the overview card and edit state. */
   rating: { rating: number; review: string | null; updatedAt: string } | null;
   /** The learner dismissed the rating prompt; keep only the small on-demand link. */
@@ -113,6 +120,12 @@ export type SelfEnrollResult = {
   courseSlug: string;
   lifecycle: EnrollmentLifecycle;
   created: boolean;
+};
+
+export type ArchiveCourseResult = {
+  courseSlug: string;
+  archived: boolean;
+  archivedAt: string | null;
 };
 
 export const ENROLLMENT_ERROR_CODES = {

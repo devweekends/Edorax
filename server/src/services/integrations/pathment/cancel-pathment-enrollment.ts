@@ -140,10 +140,23 @@ export async function cancelPathmentEnrollment(
     return { enrollment, cancelled: false as const, alreadyCancelled: true as const };
   }
 
+  if (enrollment.source !== "PATHMENT") {
+    const updated = await db.$transaction((tx) =>
+      tx.enrollment.update({
+        where: { id: enrollment.id },
+        data: {
+          organizationId: null,
+          externalMentorId: null,
+          externalAssignmentId: null,
+        },
+        include: { learnerProfile: true, user: true, course: true },
+      })
+    );
+    return { enrollment: updated, cancelled: true as const, alreadyCancelled: false as const };
+  }
+
   const updated = await db.$transaction(async (tx) => {
-    if (enrollment.source === "PATHMENT") {
-      await releaseEnrollmentSlot(tx, input.organizationId, input.courseId);
-    }
+    await releaseEnrollmentSlot(tx, input.organizationId, input.courseId);
     await cancelIssuedCouponUsage(tx, enrollment.id);
     await releaseOrganizationCredits(tx, enrollment.id);
     await tx.payment?.updateMany({

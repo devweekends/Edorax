@@ -226,8 +226,10 @@ not send creation notifications again.
 Edorax requires the course to be published and allocated to the authenticated organization. The
 allocation must be enabled and not expired. A new or reactivated enrollment also consumes one
 available integration allocation slot. If the learner already has an enrollment for the same
-course, Edorax may reuse it rather than creating a second enrollment/seat. An enrollment belonging
-to a different organization is not silently transferred.
+course, Edorax reuses that enrollment instead of creating a second enrollment or consuming another
+seat. The response has `created: false` and returns the existing `enrollment_id`; the external
+assignment ID is attached to that enrollment so Pathment can look it up and poll its progress as
+usual. An enrollment belonging to a different organization is not silently transferred.
 
 ### Account, access, and payment lifecycle
 
@@ -295,10 +297,13 @@ slug must match the authenticated credential. If an external assignment ID is om
 tries to identify the assignment from the organization, course, learner email, and mentor ID.
 
 The response contains `cancelled`, `already_cancelled`, and the enrollment record. Cancellation
-does not delete the record. It marks the enrollment `CANCELLED`/`DROPPED`; if that enrollment
-consumed a Pathment allocation slot, the slot is released. It also cancels an unredeemed
-organization coupon usage, releases applicable reserved organization credits, and marks a pending
-payment as failed. Repeating the cancellation is safe.
+does not delete the record. For an enrollment created through Pathment, it marks the enrollment
+`CANCELLED`/`DROPPED`, releases its Pathment allocation slot, cancels an unredeemed organization
+coupon usage, releases applicable reserved organization credits, and marks a pending payment as
+failed. For an existing enrollment created outside Pathment, cancellation only detaches the
+organization and Pathment assignment metadata; the learner's enrollment state, progress, and
+access remain unchanged, and no Pathment seat is released. A lookup or cancellation retry for
+that detached assignment returns `404`.
 
 ## Request access to a course
 

@@ -28,9 +28,22 @@ type Options = {
 
 const buckets = new Map<string, number[]>();
 
+/** One hit against a sliding window. False when the key has already used its `max` hits within `windowMs`. */
+export function slidingWindowAllows(key: string, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  const hits = (buckets.get(key) ?? []).filter((t) => t > now - windowMs);
+  if (hits.length >= max) {
+    buckets.set(key, hits);
+    return false;
+  }
+  hits.push(now);
+  buckets.set(key, hits);
+  return true;
+}
+
 /**
  * Sliding-window limiter keyed by the signed-in user (falls back to IP). In-memory,
- * so it is per instance — fine for a single API process; swap the store before
+ * so it is per instance, fine for a single API process; swap the store before
  * scaling out horizontally.
  */
 export function userRateLimit({ scope, max, windowMs = 60_000, message, keyFrom }: Options): RequestHandler {
@@ -38,14 +51,7 @@ export function userRateLimit({ scope, max, windowMs = 60_000, message, keyFrom 
     if (!rateLimitsEnabled) return next();
     const subject = req.user?.id ?? req.ip ?? "anonymous";
     const key = `${scope}:${subject}${keyFrom ? `:${keyFrom(req)}` : ""}`;
-    const now = Date.now();
-    const hits = (buckets.get(key) ?? []).filter((t) => t > now - windowMs);
-    if (hits.length >= max) {
-      buckets.set(key, hits);
-      return next(new TooManyRequestsError(message));
-    }
-    hits.push(now);
-    buckets.set(key, hits);
+    if (!slidingWindowAllows(key, max, windowMs)) return next(new TooManyRequestsError(message));
     next();
   };
 }

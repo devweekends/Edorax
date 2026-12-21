@@ -16,7 +16,7 @@ export async function runWeeklyGoalReminders(): Promise<{ emailsSent: number; el
       weeklyGoalKind: { not: null },
       weeklyGoalTarget: { gt: 0 },
       emailVerified: { not: null },
-      enrollments: { some: { status: { not: "DROPPED" } } },
+      enrollments: { some: { status: { not: "DROPPED" }, archivedAt: null } },
       OR: [{ weeklyGoalReminderSentOn: null }, { weeklyGoalReminderSentOn: { lt: today } }],
     },
     select: { id: true, email: true, name: true },

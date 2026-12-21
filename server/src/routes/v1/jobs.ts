@@ -14,5 +14,6 @@ router.post("/app-activity-cleanup", jobs.appActivityCleanup);
 router.post("/weekly-goal-reminder", jobs.weeklyGoalReminder);
 router.post("/integrity-retention", jobs.integrityRetention);
 router.post("/leaderboard-reset", jobs.leaderboardReset);
+router.post("/review-digest", jobs.reviewDigest);
 
 export default router;

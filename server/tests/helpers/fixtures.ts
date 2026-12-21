@@ -111,6 +111,23 @@ export async function createCourseFixture() {
   };
 }
 
+/**
+ * Give a learner the written review a course now needs before it can complete. Tests that finish a
+ * course (through POST /chapters/:id/complete or recomputeEnrollmentRollup) call this first. It writes
+ * the row directly: the rating API only opens after more than half of the course is done.
+ */
+export async function leaveCourseReview(
+  courseId: string,
+  userId: string,
+  review = "Clear, practical lessons that I could apply right away.",
+) {
+  await prisma.courseRating.upsert({
+    where: { courseId_userId: { courseId, userId } },
+    create: { courseId, userId, rating: 5, review },
+    update: { rating: 5, review },
+  });
+}
+
 /** Mark a chapter complete for an enrollment so the next chapter unlocks. */
 export async function completeChapter(enrollmentId: string, chapterId: string) {
   await prisma.chapterProgress.upsert({

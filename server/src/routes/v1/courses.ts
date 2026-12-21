@@ -4,6 +4,7 @@ import * as enrollments from "../../controllers/enrollments.js";
 import * as certificates from "../../controllers/certificates.js";
 import { certificateClaimBody } from "../../validations/capstone.js";
 import { authenticate, optionalAuth } from "../../middlewares/authenticate.js";
+import { userRateLimit } from "../../middlewares/rate-limit.js";
 import { requireVerified } from "../../middlewares/require-verified.js";
 import { validateBody, validateParams } from "../../middlewares/validate.js";
 import {
@@ -115,5 +116,21 @@ router.post(
   courses.upgradeCurriculum
 );
 router.get("/:courseSlug/checkout", authenticate, requireVerified, validateParams(courseSlugParams), enrollments.checkout);
+router.post(
+  "/:courseSlug/archive",
+  authenticate,
+  requireVerified,
+  validateParams(courseSlugParams),
+  userRateLimit({ scope: "course-archive", max: 20, message: "Too many requests. Wait a moment and try again." }),
+  enrollments.archive
+);
+router.post(
+  "/:courseSlug/unarchive",
+  authenticate,
+  requireVerified,
+  validateParams(courseSlugParams),
+  userRateLimit({ scope: "course-archive", max: 20, message: "Too many requests. Wait a moment and try again." }),
+  enrollments.unarchive
+);
 
 export default router;
