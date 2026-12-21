@@ -14,6 +14,7 @@ export type OrgTrainingCourse = {
   id: string;
   slug: string;
   title: string;
+  coverUrl?: string | null;
   percentComplete: number;
   completed: boolean;
   overdueCount: number;
@@ -28,6 +29,7 @@ export type OrgTrainingClass = {
   id: string;
   name: string;
   teacherName: string | null;
+  teacherImage?: string | null;
   startsAt: string | null;
   endsAt: string | null;
   overdueCount: number;

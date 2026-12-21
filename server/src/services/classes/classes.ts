@@ -117,17 +117,36 @@ function toSummary(row: SummaryRow): ClassSummary {
 
 export async function listTeacherClasses(user: SessionUser): Promise<TeachClassesView> {
   const rows = await prisma.teachingClass.findMany({
-    where: { teacherId: user.id },
+    where: { teacherId: user.id, organizationId: null },
     orderBy: [{ archivedAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }],
     select: summarySelect,
   });
   return { classes: rows.map(toSummary) };
 }
 
-/** Courses a teacher can build a class from: everything published in the catalog. */
-export async function listClassCourseOptions(user: SessionUser): Promise<ClassCourseOptionsView> {
-  const orgIds = (await prisma.organizationMember.findMany({ where: { userId: user.id, role: { in: ["ADMIN", "MENTOR"] } }, select: { organizationId: true } })).map((row) => row.organizationId);
-  const courses = await prisma.course.findMany({ where: { status: "PUBLISHED", OR: [{ visibility: "PUBLIC" }, { visibility: "ORGANIZATION", organizationId: { in: orgIds } }] }, orderBy: { title: "asc" }, select: courseRefSelect });
+/** Courses a teacher can build a class from: public catalog courses, plus an organization's private courses when scoped to that org. */
+export async function listClassCourseOptions(user: SessionUser, organizationId?: string): Promise<ClassCourseOptionsView> {
+  let allowedOrgId: string | null = null;
+  if (organizationId) {
+    const member = await prisma.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId, userId: user.id } },
+      select: { role: true },
+    });
+    if (member && (member.role === "ADMIN" || member.role === "MENTOR")) {
+      allowedOrgId = organizationId;
+    }
+  }
+  const courses = await prisma.course.findMany({
+    where: {
+      status: "PUBLISHED",
+      OR: [
+        { visibility: "PUBLIC" },
+        ...(allowedOrgId ? [{ visibility: "ORGANIZATION" as const, organizationId: allowedOrgId }] : []),
+      ],
+    },
+    orderBy: { title: "asc" },
+    select: courseRefSelect,
+  });
   return { courses };
 }
 
@@ -316,7 +335,7 @@ export async function loadTeacherClass(user: SessionUser, classId: string): Prom
 
 const joinSelect = {
   id: true, name: true, teacherId: true, startsAt: true, endsAt: true, archivedAt: true,
-  teacher: { select: { name: true } },
+  teacher: { select: { name: true, image: true } },
   organization: { select: { id: true, name: true, type: true } },
   courses: { orderBy: { order: "asc" }, select: { course: { select: { ...courseRefSelect, status: true } } } },
 } satisfies Prisma.TeachingClassSelect;
@@ -409,6 +428,7 @@ export async function listMyClasses(user: SessionUser): Promise<MyClassesView> {
               course: {
                 select: {
                   ...courseRefSelect,
+                  coverUrl: true,
                   status: true,
                   activeReleaseId: true,
                   familySlug: true,
@@ -467,6 +487,7 @@ export async function listMyClasses(user: SessionUser): Promise<MyClassesView> {
       id: row.id,
       name: row.name,
       teacherName: row.teacher.name,
+      teacherImage: row.teacher.image ?? null,
       organization: row.organization ? { id: row.organization.id, name: row.organization.name, type: row.organization.type } : null,
       startsAt: iso(row.startsAt),
       endsAt: iso(row.endsAt),
@@ -479,6 +500,7 @@ export async function listMyClasses(user: SessionUser): Promise<MyClassesView> {
           organizationId: course.organizationId,
           slug: course.slug,
           title: course.title,
+          coverUrl: course.coverUrl ?? null,
           pricingType: course.pricingType,
           priceCents: course.priceCents,
           currency: course.currency,

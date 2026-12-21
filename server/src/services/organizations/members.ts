@@ -202,7 +202,7 @@ export async function loadOrganization(user: SessionUser, organizationId: string
       creditPurchases: isAdmin ? { orderBy: { createdAt: "desc" }, take: 20, select: { id: true, kind: true, credits: true, seatQuantity: true, amountCents: true, currency: true, status: true, createdAt: true, paidAt: true } } : false,
       members: {
         orderBy: { createdAt: "asc" },
-        select: { userId: true, role: true, createdAt: true, user: { select: { name: true, email: true } } },
+        select: { userId: true, role: true, createdAt: true, user: { select: { name: true, email: true, image: true } } },
       },
       invites: isAdmin
         ? { where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } }, orderBy: { createdAt: "desc" } }
@@ -211,12 +211,12 @@ export async function loadOrganization(user: SessionUser, organizationId: string
         orderBy: [{ archivedAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }],
         select: {
           id: true, name: true, teacherId: true, archivedAt: true, startsAt: true, endsAt: true,
-          teacher: { select: { name: true, email: true } },
+          teacher: { select: { name: true, email: true, image: true } },
           _count: { select: { members: true } },
-          courses: { orderBy: { order: "asc" }, select: { course: { select: { id: true, slug: true, title: true } } } },
+          courses: { orderBy: { order: "asc" }, select: { course: { select: { id: true, slug: true, title: true, coverUrl: true } } } },
         },
       },
-      ownedCourses: { orderBy: { title: "asc" }, select: { id: true, slug: true, title: true, status: true, visibility: true, pricingType: true, priceCents: true, currency: true, internalPricingType: true, internalPriceCents: true } },
+      ownedCourses: { orderBy: { title: "asc" }, select: { id: true, slug: true, title: true, coverUrl: true, status: true, visibility: true, pricingType: true, priceCents: true, currency: true, internalPricingType: true, internalPriceCents: true } },
     },
   });
 
@@ -224,10 +224,28 @@ export async function loadOrganization(user: SessionUser, organizationId: string
   const classIds = organization.classes.map((item) => item.id);
   const [classMembers, classCourses] = classIds.length
     ? await Promise.all([
-        prisma.teachingClassMember.findMany({ where: { classId: { in: classIds } }, select: { userId: true } }),
+        prisma.teachingClassMember.findMany({ where: { classId: { in: classIds } }, select: { classId: true, userId: true } }),
         prisma.teachingClassCourse.findMany({ where: { classId: { in: classIds } }, select: { courseId: true } }),
       ])
     : [[], []];
+
+  const classesByUser = new Map<string, Set<string>>();
+  for (const cls of organization.classes) {
+    let set = classesByUser.get(cls.teacherId);
+    if (!set) {
+      set = new Set<string>();
+      classesByUser.set(cls.teacherId, set);
+    }
+    set.add(cls.id);
+  }
+  for (const cm of classMembers) {
+    let set = classesByUser.get(cm.userId);
+    if (!set) {
+      set = new Set<string>();
+      classesByUser.set(cm.userId, set);
+    }
+    set.add(cm.classId);
+  }
   const learnerIds = [...new Set(classMembers.map((item) => item.userId))];
   const courseIds = [...new Set(classCourses.map((item) => item.courseId))];
   const active = learnerIds.length && courseIds.length
@@ -269,19 +287,24 @@ export async function loadOrganization(user: SessionUser, organizationId: string
       learners: learnerIds.length,
       activeLearners7d: active.length,
     },
-    members: organization.members.map((member) => ({
+    members: (role === "LEARNER"
+      ? organization.members.filter((member) => member.userId === user.id || member.role !== "LEARNER")
+      : organization.members
+    ).map((member) => ({
       userId: member.userId,
       name: member.user.name ?? member.user.email ?? "Unnamed",
-      email: member.user.email,
+      email: role === "LEARNER" && member.userId !== user.id ? null : member.user.email,
+      image: member.user.image ?? null,
       role: member.role,
       joinedAt: member.createdAt.toISOString(),
       classCount: classesByTeacher.get(member.userId) ?? 0,
+      classIds: role === "LEARNER" ? [] : Array.from(classesByUser.get(member.userId) ?? []),
     })),
     invites,
     classes: organization.classes.map((item) => ({
       id: item.id,
       name: item.name,
-      teacher: { id: item.teacherId, name: item.teacher.name ?? item.teacher.email ?? "Unnamed" },
+      teacher: { id: item.teacherId, name: item.teacher.name ?? item.teacher.email ?? "Unnamed", image: item.teacher.image ?? null },
       memberCount: item._count.members,
       courses: item.courses.map((entry) => entry.course),
       archived: item.archivedAt !== null,

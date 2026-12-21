@@ -34,16 +34,119 @@ export async function requireCourseBySlug(user: SessionUser, courseSlug: string,
   return assertOwner(user, await prisma.course.findUnique({ where: { slug: courseSlug }, select: ownedSelect }), access);
 }
 
-/** Prisma `where` that scopes course queries to what this user may see. */
+/** Prisma `where` that scopes personal instructor queries strictly to personal courses (`organizationId: null`). */
 export function mentoredCoursesWhere(user: SessionUser, access: "COURSE_CREATOR" | "SUBMISSION_EVALUATOR" = "COURSE_CREATOR"): Prisma.CourseWhereInput {
   const membership: Prisma.CourseInstructorWhereInput = access === "COURSE_CREATOR"
     ? { userId: user.id, role: "COURSE_CREATOR" }
     : { userId: user.id };
   return {
+    organizationId: null,
     OR: [
       { mentorId: user.id },
       { instructors: { some: membership } },
-      { organization: { members: { some: { userId: user.id, role: { in: ["ADMIN", "MENTOR"] } } } } },
     ],
   };
+}
+
+/** Prisma `where` for organization-owned courses where the caller is an organization admin or mentor. */
+export function organizationCoursesWhere(user: SessionUser): Prisma.CourseWhereInput {
+  return {
+    organizationId: { not: null },
+    organization: { members: { some: { userId: user.id, role: { in: ["ADMIN", "MENTOR"] } } } },
+  };
+}
+
+export type OrganizationTeachScope = {
+  role: "ADMIN" | "MENTOR";
+  allCourseIds: string[];
+  orgOwnedCourseIds: Set<string>;
+  classMemberCoursePairs: Set<string>;
+};
+
+/**
+ * Resolves courses and class-member pairs visible to an organization admin or mentor.
+ * Admins see every course and class in the organization; mentors see org-owned courses
+ * plus the classes they lead.
+ */
+export async function resolveOrganizationTeachScope(
+  user: SessionUser,
+  organizationId: string,
+): Promise<OrganizationTeachScope> {
+  const member = await prisma.organizationMember.findUnique({
+    where: { organizationId_userId: { organizationId, userId: user.id } },
+    select: { role: true },
+  });
+  if (!member) throw new NotFoundError("Organisation not found");
+  if (member.role !== "ADMIN" && member.role !== "MENTOR") {
+    throw new ForbiddenError("Only an organisation admin or mentor can view this queue.", "ORGANIZATION_MENTOR_REQUIRED");
+  }
+
+  const [orgOwnedCourses, classes] = await Promise.all([
+    prisma.course.findMany({
+      where: { organizationId },
+      select: { id: true },
+    }),
+    prisma.teachingClass.findMany({
+      where: {
+        organizationId,
+        ...(member.role === "MENTOR" ? { teacherId: user.id } : {}),
+      },
+      select: {
+        courses: { select: { courseId: true } },
+        members: { select: { userId: true } },
+      },
+    }),
+  ]);
+
+  const orgOwnedCourseIds = member.role === "ADMIN" ? new Set(orgOwnedCourses.map((c) => c.id)) : new Set<string>();
+  const allCourseIdSet = new Set(orgOwnedCourseIds);
+  const classMemberCoursePairs = new Set<string>();
+
+  for (const cls of classes) {
+    for (const c of cls.courses) {
+      allCourseIdSet.add(c.courseId);
+      for (const m of cls.members) {
+        classMemberCoursePairs.add(`${m.userId}:${c.courseId}`);
+      }
+    }
+  }
+
+  return {
+    role: member.role,
+    allCourseIds: [...allCourseIdSet],
+    orgOwnedCourseIds,
+    classMemberCoursePairs,
+  };
+}
+
+/** True when user teaches an org class covering `(courseId, learnerId)` or leads the org as ADMIN owning `courseId`. */
+export async function hasOrganizationLearnerAccess(
+  userId: string,
+  courseId: string,
+  learnerId: string,
+): Promise<boolean> {
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { organizationId: true },
+  });
+  if (course?.organizationId) {
+    const member = await prisma.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId: course.organizationId, userId } },
+      select: { role: true },
+    });
+    if (member?.role === "ADMIN") return true;
+  }
+
+  const cls = await prisma.teachingClass.findFirst({
+    where: {
+      courses: { some: { courseId } },
+      members: { some: { userId: learnerId } },
+      OR: [
+        { teacherId: userId },
+        { organization: { members: { some: { userId, role: "ADMIN" } } } },
+      ],
+    },
+    select: { id: true },
+  });
+  return Boolean(cls);
 }

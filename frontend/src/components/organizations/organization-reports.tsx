@@ -445,19 +445,15 @@ export function OrganizationReports({ detail }: { detail: OrganizationDetail }) 
       {activeFetchError ? <p role="alert" className="text-sm text-destructive">{activeFetchError}</p> : null}
 
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <table className="w-full min-w-[920px] text-left text-sm">
+        <table className="w-full table-fixed text-left text-sm">
           <thead className="border-b border-border bg-muted/30 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
             <tr>
-              <th className="px-4 py-3 font-semibold">Member</th>
-              <th className="px-4 py-3 font-semibold">{groupLabel}</th>
-              <th className="px-4 py-3 font-semibold">Course</th>
-              <th className="px-4 py-3 font-semibold whitespace-nowrap">Status</th>
-              <th className="px-4 py-3 font-semibold whitespace-nowrap">Progress</th>
-              <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">Score</th>
-              <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">Overdue</th>
-              <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">Last active</th>
-              <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">Completed</th>
-              <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">Study time</th>
+              <th className="w-[24%] px-3 py-3 font-semibold">Student</th>
+              <th className="w-[24%] px-3 py-3 font-semibold">{groupLabel} &amp; Course</th>
+              <th className="w-[15%] px-3 py-3 font-semibold whitespace-nowrap">Status</th>
+              <th className="w-[14%] px-3 py-3 font-semibold whitespace-nowrap">Progress</th>
+              <th className="w-[10%] px-3 py-3 text-right font-semibold whitespace-nowrap">Score</th>
+              <th className="w-[13%] px-3 py-3 text-right font-semibold whitespace-nowrap">Activity</th>
             </tr>
           </thead>
           <tbody className={`divide-y divide-border transition-opacity ${loading && rows.length > 0 ? "opacity-60" : ""}`}>
@@ -465,71 +461,66 @@ export function OrganizationReports({ detail }: { detail: OrganizationDetail }) 
               const state = classifyRow(row);
               const progress = clampPercent(row.progressPercent);
               return (
-                <tr key={`${row.memberId}:${row.courseId}`} className="transition-colors hover:bg-muted/30">
-                  <td className="px-4 py-3 align-middle">
-                    <div className="font-medium text-foreground">{row.memberName}</div>
+                <tr key={`${row.memberId}:${row.team}:${row.courseId}`} className="transition-colors hover:bg-muted/30">
+                  <td className="px-3 py-3 align-middle">
+                    <div className="truncate font-medium text-foreground">{row.memberName}</div>
                     {row.email && row.email !== row.memberName ? (
-                      <div className="text-xs text-muted-foreground">{row.email}</div>
+                      <div className="truncate text-xs text-muted-foreground">{row.email}</div>
                     ) : null}
                   </td>
-                  <td className="px-4 py-3 align-middle text-muted-foreground">{row.team}</td>
-                  <td className="px-4 py-3 align-middle">
-                    <div className="text-foreground">{row.course}</div>
-                    {row.certificateIssued ? (
-                      <div className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground">
-                        <Check className="size-3 text-primary" aria-hidden />
-                        <span>Certified</span>
-                      </div>
-                    ) : null}
+                  <td className="px-3 py-3 align-middle">
+                    <div className="truncate text-xs font-medium text-foreground">{row.course}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="truncate">{row.team}</span>
+                      {row.certificateIssued ? (
+                        <span className="inline-flex items-center gap-0.5 text-[11px] text-primary">
+                          <Check className="size-3" aria-hidden />
+                          Certified
+                        </span>
+                      ) : null}
+                    </div>
                   </td>
-                  <td className="px-4 py-3 align-middle whitespace-nowrap">
-                    <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${state.textClass}`}>
-                      {state.dotClass ? <span className={`size-1.5 rounded-full ${state.dotClass}`} aria-hidden /> : null}
+                  <td className="px-3 py-3 align-middle">
+                    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${state.textClass}`}>
+                      {state.dotClass ? <span className={`size-1.5 shrink-0 rounded-full ${state.dotClass}`} aria-hidden /> : null}
                       <span>{state.label}</span>
                     </span>
+                    {row.overdueModules > 0 ? (
+                      <div className="mt-0.5 text-[11px] font-medium text-destructive whitespace-nowrap">
+                        {row.overdueModules} overdue
+                      </div>
+                    ) : null}
                   </td>
-                  <td className="px-4 py-3 align-middle whitespace-nowrap">
-                    <div className="inline-flex items-center gap-2">
-                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted" aria-hidden>
+                  <td className="px-3 py-3 align-middle whitespace-nowrap">
+                    <div className="flex items-center gap-2">
+                      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
                         <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
                       </div>
-                      <span className="w-9 text-right text-xs font-medium tabular-nums text-foreground">
+                      <span className="w-8 shrink-0 text-right text-xs font-medium tabular-nums text-foreground">
                         {progress}%
                       </span>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-right align-middle tabular-nums text-foreground">
+                  <td className="px-3 py-3 text-right align-middle tabular-nums text-foreground">
                     {row.scorePercent !== null ? `${row.scorePercent}%` : <span className="text-muted-foreground">-</span>}
                   </td>
-                  <td className="px-4 py-3 text-right align-middle tabular-nums">
-                    {row.overdueModules > 0 ? (
-                      <span className="font-medium text-destructive">{row.overdueModules}</span>
-                    ) : (
-                      <span className="text-muted-foreground">-</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right align-middle whitespace-nowrap tabular-nums text-muted-foreground">
-                    {formatDate(row.lastActiveAt)}
-                  </td>
-                  <td className="px-4 py-3 text-right align-middle whitespace-nowrap tabular-nums text-muted-foreground">
-                    {formatDate(row.completedAt)}
-                  </td>
-                  <td className="px-4 py-3 text-right align-middle whitespace-nowrap tabular-nums text-muted-foreground">
-                    {formatStudyTime(row.timeSpentSeconds)}
+                  <td className="px-3 py-3 text-right align-middle text-xs tabular-nums text-muted-foreground">
+                    <div className="whitespace-nowrap font-medium text-foreground">{formatStudyTime(row.timeSpentSeconds)}</div>
+                    <div className="whitespace-nowrap">{formatDate(row.lastActiveAt)}</div>
                   </td>
                 </tr>
               );
             })}
             {loading && rows.length === 0 ? (
               <tr>
-                <td colSpan={10} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted-foreground">
                   Loading reports...
                 </td>
               </tr>
             ) : null}
             {!loading && rows.length === 0 && !activeFetchError ? (
               <tr>
-                <td colSpan={10} className="px-4 py-12">
+                <td colSpan={6} className="px-4 py-12">
                   <div className="flex flex-col items-center justify-center gap-3 text-center">
                     <Dot mood="sleep" size={64} />
                     <p className="text-sm text-muted-foreground">

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
  * Sends every drafted review in the list with Claude's suggested verdict. The first tap
  * opens a confirmation in place, with the counts, so nothing is sent by accident.
  */
-export function AcceptAllAiDraftsButton({ responseIds, approveCount, reviseCount }: { responseIds: string[]; approveCount: number; reviseCount: number }) {
+export function AcceptAllAiDraftsButton({ responseIds, approveCount, reviseCount, onChanged }: { responseIds: string[]; approveCount: number; reviseCount: number; onChanged?: () => void }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -25,6 +25,7 @@ export function AcceptAllAiDraftsButton({ responseIds, approveCount, reviseCount
       if (!result.ok) setMessage(result.error);
       else setMessage(result.failed ? `Sent ${result.sent}. ${result.failed} could not be sent and are still in the list.` : `Sent ${result.sent} reviews.`);
       router.refresh();
+      onChanged?.();
     });
   }
 

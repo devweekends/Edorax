@@ -130,7 +130,7 @@ export const assignByEmailsBody = z.object({ emails: z.string().min(1).max(20_00
 export const reportsQuery = z.object({ chapterId: z.string().optional() });
 export const diagnosticsQuery = z.object({ classId: z.string().min(1).max(64).optional() });
 
-export const reviewQueueQuery = z.object({ courseId: z.string().optional(), learnerId: z.string().max(64).optional() });
+export const reviewQueueQuery = z.object({ courseId: z.string().optional(), learnerId: z.string().max(64).optional(), organizationId: id.optional() });
 
 export const giveKudosBody = z.object({
   enrollmentIds: z.array(z.string().min(1).max(64)).min(1).max(100),
@@ -199,6 +199,7 @@ export const helpInboxQuery = z.object({
   /** "reports" narrows the inbox to lesson reports; "questions" hides them. */
   kind: z.enum(["all", "questions", "reports", "messages"]).optional(),
   learnerId: z.string().max(64).optional(),
+  organizationId: id.optional(),
 });
 export type HelpInboxQuery = z.infer<typeof helpInboxQuery>;
 

@@ -25,6 +25,7 @@ type CourseRef = {
   id: string;
   slug: string;
   title: string;
+  coverUrl?: string | null;
   activeReleaseId?: string | null;
   familySlug?: string | null;
   variantFamily?: unknown;
@@ -267,7 +268,7 @@ export async function loadLearnerOrgTraining(userId: string): Promise<LearnerOrg
             startsAt: true,
             endsAt: true,
             organization: { select: { id: true, name: true, slug: true, type: true } },
-            teacher: { select: { name: true } },
+            teacher: { select: { name: true, image: true } },
             courses: {
               orderBy: { order: "asc" },
               select: {
@@ -276,6 +277,7 @@ export async function loadLearnerOrgTraining(userId: string): Promise<LearnerOrg
                     id: true,
                     slug: true,
                     title: true,
+                    coverUrl: true,
                     status: true,
                     activeReleaseId: true,
                     familySlug: true,
@@ -308,7 +310,7 @@ export async function loadLearnerOrgTraining(userId: string): Promise<LearnerOrg
       select: {
         organizationId: true,
         organization: { select: { id: true, name: true, slug: true, type: true } },
-        course: { select: { id: true, slug: true, title: true, status: true } },
+        course: { select: { id: true, slug: true, title: true, coverUrl: true, status: true } },
       },
     }),
     prisma.enrollment.findMany({
@@ -321,7 +323,7 @@ export async function loadLearnerOrgTraining(userId: string): Promise<LearnerOrg
         percentComplete: true,
         payment: { select: { status: true } },
         organization: { select: { id: true, name: true, slug: true, type: true } },
-        course: { select: { id: true, slug: true, title: true, status: true } },
+        course: { select: { id: true, slug: true, title: true, coverUrl: true, status: true } },
       },
     }),
   ]);
@@ -412,6 +414,7 @@ export async function loadLearnerOrgTraining(userId: string): Promise<LearnerOrg
       id: course.id,
       slug: course.slug,
       title: course.title,
+      coverUrl: course.coverUrl ?? null,
       percentComplete,
       completed,
       overdueCount,
@@ -461,6 +464,7 @@ export async function loadLearnerOrgTraining(userId: string): Promise<LearnerOrg
         id: row.id,
         name: row.name,
         teacherName: row.teacher.name,
+        teacherImage: row.teacher.image ?? null,
         startsAt: row.startsAt?.toISOString() ?? null,
         endsAt: row.endsAt?.toISOString() ?? null,
         overdueCount: allClassDues.filter((d) => d.overdue).length,

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiFetch } from "@/lib/api-client";
@@ -70,11 +71,29 @@ export function SettingsPanel({ detail, options }: { detail: TeachClassDetail; o
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="settings-start">Start</Label>
-            <Input id="settings-start" type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
+            <div>
+              <DateTimePicker
+                id="settings-start"
+                value={startsAt}
+                onChange={setStartsAt}
+                defaultHour={9}
+                defaultMinute={0}
+                placeholder="Pick start date..."
+              />
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="settings-end">End</Label>
-            <Input id="settings-end" type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} />
+            <div>
+              <DateTimePicker
+                id="settings-end"
+                value={endsAt}
+                onChange={setEndsAt}
+                defaultHour={23}
+                defaultMinute={59}
+                placeholder="Pick end date..."
+              />
+            </div>
           </div>
         </div>
         <Button type="submit" loading={busy === "save"} disabled={busy !== null}>

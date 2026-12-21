@@ -40,7 +40,7 @@ export function OrganizationEarnings({ detail }: { detail: OrganizationDetail })
     { label: "Total earned", value: wallet.totalEarnedCents, icon: TrendingUp, tone: "blue" as const },
   ];
   return <Panel title="Course earnings" description="When someone outside your organization buys one of your courses, your share is credited here. The platform pays it out when you ask.">
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
       {tiles.map((tile) => <StatTile key={tile.label} label={tile.label} value={money(tile.value, wallet.currency)} icon={tile.icon} tone={tile.tone} />)}
     </div>
     {wallet.withdrawalsEnabled

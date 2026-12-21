@@ -12,7 +12,7 @@ import { adjustEnrollmentPendingReviews, recomputeChapterProgress, resolvePendin
 import { awardXp } from "../gamification/xp.js";
 import { xpKeys } from "../../shared/gamification/xp.js";
 import type { SubmitReviewBody } from "../../validations/teach.js";
-import { mentoredCoursesWhere, requireCourseById } from "./access.js";
+import { hasOrganizationLearnerAccess, mentoredCoursesWhere, requireCourseById, resolveOrganizationTeachScope } from "./access.js";
 import { generateReviewDraft } from "./ai/review-draft.js";
 import { draftWithReason, ensureAutoDraft, queueAutoDrafts, readStoredDraft } from "./ai/auto-draft.js";
 import { AI_GRADING_COURSE_SELECT, aiGradingForResponse, effectiveAiGrading } from "./ai-grading.js";
@@ -29,26 +29,29 @@ import { logger } from "../../utils/logger.js";
 // verdict never reverts chapter completion; the only progress write is a
 // recompute that folds the awarded score into the rollups.
 
-/** Open answers across the caller's courses. Resubmissions jump the queue, then oldest first. */
-export async function loadReviewQueue(user: SessionUser, courseFilter?: string, learnerId?: string): Promise<ReviewQueueView> {
-  const courses = await prisma.course.findMany({
-    where: mentoredCoursesWhere(user, "SUBMISSION_EVALUATOR"),
-    orderBy: { title: "asc" },
-    select: { id: true, title: true, ...AI_GRADING_COURSE_SELECT },
-  });
+/** Open answers across the caller's courses (or scoped to one organization). Resubmissions jump the queue, then oldest first. */
+export async function loadReviewQueue(user: SessionUser, courseFilter?: string, learnerId?: string, organizationId?: string): Promise<ReviewQueueView> {
+  const orgScope = organizationId ? await resolveOrganizationTeachScope(user, organizationId) : null;
+  const courses = orgScope && orgScope.allCourseIds.length === 0
+    ? []
+    : await prisma.course.findMany({
+        where: orgScope ? { id: { in: orgScope.allCourseIds } } : mentoredCoursesWhere(user, "SUBMISSION_EVALUATOR"),
+        orderBy: { title: "asc" },
+        select: { id: true, title: true, ...AI_GRADING_COURSE_SELECT },
+      });
   const courseIds = courses.map((course) => course.id);
   // Automatic drafts per course: the platform switch and key, then the AI grading settings.
   const draftsOn = new Map(courses.map((course) => [course.id, aiReviewAutoDraftAvailable && effectiveAiGrading(course).reviewDraft]));
   const scope = courseFilter && courseIds.includes(courseFilter) ? courseFilter : { in: courseIds };
 
-  const pending =
+  const rawPending =
     courseIds.length === 0
       ? []
       : await prisma.response.findMany({
           where: { status: "PENDING_REVIEW", block: { chapter: { courseId: scope } }, ...(learnerId ? { userId: learnerId } : {}) },
           orderBy: { submittedAt: "asc" },
           include: {
-            user: { select: { name: true, email: true } },
+            user: { select: { id: true, name: true, email: true } },
             block: {
               select: {
                 type: true,
@@ -59,6 +62,12 @@ export async function loadReviewQueue(user: SessionUser, courseFilter?: string, 
             },
           },
         });
+  const pending = orgScope
+    ? rawPending.filter((row) =>
+        orgScope.orgOwnedCourseIds.has(row.block.chapter.course.id) ||
+        orgScope.classMemberCoursePairs.has(`${row.userId}:${row.block.chapter.course.id}`)
+      )
+    : rawPending;
   const progress = await loadLearnerProgress(pending.map((response) => response.enrollmentId));
 
   pending.sort((a, b) => {
@@ -99,16 +108,19 @@ export async function loadReviewQueue(user: SessionUser, courseFilter?: string, 
 }
 
 /** Answers a mentor already reviewed, newest review first, so a verdict can be found and read again. */
-export async function loadReviewedAnswers(user: SessionUser, courseFilter?: string, learnerId?: string): Promise<ReviewedAnswersView> {
-  const courses = await prisma.course.findMany({
-    where: mentoredCoursesWhere(user, "SUBMISSION_EVALUATOR"),
-    orderBy: { title: "asc" },
-    select: { id: true, title: true },
-  });
+export async function loadReviewedAnswers(user: SessionUser, courseFilter?: string, learnerId?: string, organizationId?: string): Promise<ReviewedAnswersView> {
+  const orgScope = organizationId ? await resolveOrganizationTeachScope(user, organizationId) : null;
+  const courses = orgScope && orgScope.allCourseIds.length === 0
+    ? []
+    : await prisma.course.findMany({
+        where: orgScope ? { id: { in: orgScope.allCourseIds } } : mentoredCoursesWhere(user, "SUBMISSION_EVALUATOR"),
+        orderBy: { title: "asc" },
+        select: { id: true, title: true },
+      });
   const courseIds = courses.map((course) => course.id);
   const scope = courseFilter && courseIds.includes(courseFilter) ? courseFilter : { in: courseIds };
 
-  const rows =
+  const rawRows =
     courseIds.length === 0
       ? []
       : await prisma.response.findMany({
@@ -127,6 +139,12 @@ export async function loadReviewedAnswers(user: SessionUser, courseFilter?: stri
             },
           },
         });
+  const rows = orgScope
+    ? rawRows.filter((row) =>
+        orgScope.orgOwnedCourseIds.has(row.block.chapter.course.id) ||
+        orgScope.classMemberCoursePairs.has(`${row.userId}:${row.block.chapter.course.id}`)
+      )
+    : rawRows;
   const progress = await loadLearnerProgress(rows.map((row) => row.enrollmentId));
   // A newer attempt by the same learner on the same question means this verdict is no longer the latest word.
   const latest = rows.length
@@ -229,7 +247,16 @@ async function requireReviewableResponse(user: SessionUser, responseId: string) 
     },
   });
   if (!response) throw new NotFoundError("Submission not found");
-  await requireCourseById(user, response.block.chapter.course.id, "SUBMISSION_EVALUATOR");
+  try {
+    await requireCourseById(user, response.block.chapter.course.id, "SUBMISSION_EVALUATOR");
+  } catch (err) {
+    const allowedByOrgClass = await hasOrganizationLearnerAccess(
+      user.id,
+      response.block.chapter.course.id,
+      response.user.id,
+    );
+    if (!allowedByOrgClass) throw err;
+  }
   return response;
 }
 
