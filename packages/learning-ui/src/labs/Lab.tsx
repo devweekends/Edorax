@@ -23,27 +23,21 @@ export function labView(spec: LabSpec): "hld-board" | "net-board" | "net-plan" |
 }
 
 function LabFrame({
-  eyebrow,
   title,
   purpose,
-  limits,
   children,
 }: {
-  eyebrow: string;
   title: string;
   purpose: string;
-  limits: string;
   children: ReactNode;
 }) {
   return (
-    <figure className="not-prose my-8">
+    <figure className="not-prose my-6">
       <figcaption className="mb-3">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-sky-400">{eyebrow}</div>
-        <div className="text-xl font-bold text-foreground mt-0.5">{title}</div>
-        <p className="text-sm text-muted-foreground mt-1 leading-relaxed">{purpose}</p>
+        <div className="text-lg font-bold text-foreground">{title}</div>
+        <p className="mt-1 text-sm text-muted-foreground leading-relaxed">{purpose}</p>
       </figcaption>
       {children}
-      <p className="mt-2 text-xs text-muted-foreground">{limits}</p>
     </figure>
   );
 }
@@ -74,12 +68,22 @@ function normalizeInlineLabSpec(raw: unknown): { ok: true; spec: LabSpec } | { o
   }
 }
 
+export interface VisualLabResult {
+  passed: number;
+  total: number;
+  allPass: boolean;
+  designSnapshot?: unknown;
+}
+
 export function Lab({
   spec,
   slug,
   version,
   presentation,
   courseMode = false,
+  hideHeader = false,
+  initialSnapshot,
+  onResult,
 }: {
   spec?: LabSpec | null;
   slug?: unknown;
@@ -87,6 +91,12 @@ export function Lab({
   presentation?: unknown;
   /** Course readers use a compact launcher; galleries and previews keep the full inline board. */
   courseMode?: boolean;
+  /** Standalone lab pages render their own page header and hide the figure caption. */
+  hideHeader?: boolean;
+  /** Optional saved board or answer snapshot to restore on load. */
+  initialSnapshot?: unknown;
+  /** Called after an explicit learner run or check completes. */
+  onResult?: (result: VisualLabResult) => void;
 }) {
   const pres = presentationSchema.safeParse(presentation);
   const presOptions = pres.success ? pres.data : undefined;
@@ -128,44 +138,66 @@ export function Lab({
     );
   }
 
-  const eyebrow =
-    resolvedSpec.family === "hld" && resolvedSpec.challenge
-      ? "Visual challenge"
-      : resolvedSpec.family === "net"
-        ? resolvedSpec.mode === "fault"
-          ? "Fix it"
-          : resolvedSpec.mode === "plan"
-            ? "Plan it"
-            : resolvedSpec.mode === "build"
-              ? "Build it"
-              : "Explore"
-        : "Explore";
-
   if (courseMode && resolvedSpec.family === "hld") {
     return (
       <PortablePresentationFrame presentation={presOptions}>
-        <CourseLabLauncher spec={resolvedSpec} />
+        <CourseLabLauncher
+          spec={resolvedSpec}
+          initialSnapshot={initialSnapshot}
+          onRunDone={
+            onResult
+              ? (score) =>
+                  onResult({
+                    passed: score.passed,
+                    total: score.total,
+                    allPass: score.allPass,
+                    designSnapshot: score.snapshot,
+                  })
+              : undefined
+          }
+        />
       </PortablePresentationFrame>
     );
   }
 
+  const board =
+    resolvedSpec.family === "hld" ? (
+      <HldBoard
+        spec={resolvedSpec}
+        initialSnapshot={initialSnapshot}
+        onRunDone={
+          onResult
+            ? (score) =>
+                onResult({
+                  passed: score.passed,
+                  total: score.total,
+                  allPass: score.allPass,
+                  designSnapshot: score.snapshot,
+                })
+            : undefined
+        }
+      />
+    ) : resolvedSpec.family === "net" ? (
+      resolvedSpec.mode === "plan" && resolvedSpec.plan ? (
+        <PlanBoard plan={resolvedSpec.plan} solution={resolvedSpec.solution} initialSnapshot={initialSnapshot} onResult={onResult} />
+      ) : resolvedSpec.mode === "build" ? (
+        <BuildBoard spec={resolvedSpec} initialSnapshot={initialSnapshot} onResult={onResult} />
+      ) : (
+        <NetBoard spec={resolvedSpec} initialSnapshot={initialSnapshot} onResult={onResult} />
+      )
+    ) : (
+      <p className="text-sm text-muted-foreground">The schema board loads in the full lab.</p>
+    );
+
   return (
     <PortablePresentationFrame presentation={presOptions}>
-      <LabFrame eyebrow={eyebrow} title={resolvedSpec.title} purpose={resolvedSpec.purpose} limits={resolvedSpec.limits}>
-        {resolvedSpec.family === "hld" ? (
-          <HldBoard spec={resolvedSpec} />
-        ) : resolvedSpec.family === "net" ? (
-          resolvedSpec.mode === "plan" && resolvedSpec.plan ? (
-            <PlanBoard plan={resolvedSpec.plan} solution={resolvedSpec.solution} />
-          ) : resolvedSpec.mode === "build" ? (
-            <BuildBoard spec={resolvedSpec} />
-          ) : (
-            <NetBoard spec={resolvedSpec} />
-          )
-        ) : (
-          <p className="text-sm text-muted-foreground">The schema board loads in the full lab.</p>
-        )}
-      </LabFrame>
+      {hideHeader ? (
+        board
+      ) : (
+        <LabFrame title={resolvedSpec.title} purpose={resolvedSpec.purpose}>
+          {board}
+        </LabFrame>
+      )}
     </PortablePresentationFrame>
   );
 }

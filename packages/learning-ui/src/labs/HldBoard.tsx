@@ -51,14 +51,14 @@ import { ResultsDialog, RunPanel, PHASE_MS, type RunState } from "./RunPanel";
 import { SettingsDrawer, anchorStyle, cacheSentence } from "./SettingsDrawer";
 import { CompareView, ConfirmBar, PartExplainer, PartList } from "./SolutionPanel";
 import { compareDesigns, type CompareResult } from "./solution";
-import { BOARD_CSS, FAMILY_LABEL, RED, ROLE_LABEL, colorOf, familyColor, familyOf, paletteFor, tint } from "./board-style";
+import { BOARD_CSS, RED, ROLE_LABEL, colorOf, paletteFor, tint } from "./board-style";
 import { NamesProvider, useNames } from "./names-context";
 import { KindGlyph } from "./Glyph";
 import { NodeCard, WireTag } from "../lab-ui";
 import type { GhostState } from "./solution";
 
 const DRAG_TYPE = "application/x-lab-kind";
-const HEAD_BTN = "lab-mono rounded-[4px] px-2 py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-200 hover:bg-white/10 hover:text-white disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300";
+const HEAD_BTN = "rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--brand-yellow,#ffc933)]";
 const NODE_W = 176;
 const NODE_H = 104;
 const EMPTY_SET: Set<string> = new Set();
@@ -226,11 +226,10 @@ function NamesToggle() {
       role="group"
       aria-label="Component names"
       data-testid="names-toggle"
-      title="Show plain names or real AWS service names. Only the labels change."
-      className="lab-mono flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-200"
+      title="Switch between plain names and AWS names"
+      className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
     >
-      <span aria-hidden>Names</span>
-      <span className="flex overflow-hidden rounded-[6px] border border-slate-400/70 bg-black/20">
+      <span className="flex overflow-hidden rounded-md border border-border bg-muted/60">
         {(["generic", "aws"] as const).map((m) => (
           <button
             key={m}
@@ -238,7 +237,7 @@ function NamesToggle() {
             aria-pressed={names.mode === m}
             data-testid={`names-${m}`}
             onClick={() => names.setMode(m)}
-            className={`px-2.5 py-1.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-300 ${names.mode === m ? "bg-sky-300 text-slate-900" : "text-slate-100 hover:bg-white/10"}`}
+            className={`px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--brand-yellow,#ffc933)] ${names.mode === m ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
           >
             {m === "aws" ? "AWS" : "Plain"}
           </button>
@@ -248,15 +247,104 @@ function NamesToggle() {
   );
 }
 
-/** The outcome of one finished run, for hosts that react to it (the Edorax landing page). */
+/** Portable design snapshot saved per learner and restored across reloads or full-screen toggles. */
+export interface HldBoardSnapshot {
+  version: 1;
+  board: Board;
+  positions?: Record<string, { x: number; y: number }>;
+  handles?: Record<string, [string, string]>;
+  load?: number;
+}
+
+/** Validates an untrusted snapshot object before restoring it onto the board. */
+export function parseHldSnapshot(raw: unknown): HldBoardSnapshot | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.version !== 1 || !obj.board || typeof obj.board !== "object") return null;
+  const rawBoard = obj.board as Record<string, unknown>;
+  if (!Array.isArray(rawBoard.nodes) || !Array.isArray(rawBoard.edges)) return null;
+
+  const nodes: Board["nodes"] = [];
+  const nodeIds = new Set<string>();
+  for (const item of rawBoard.nodes) {
+    if (!item || typeof item !== "object") return null;
+    const n = item as Record<string, unknown>;
+    if (typeof n.id !== "string" || !n.id || typeof n.kind !== "string" || !isComponentKind(n.kind)) return null;
+    if (nodeIds.has(n.id)) return null;
+    nodeIds.add(n.id);
+    let props: Record<string, string | number> | undefined;
+    if (n.props && typeof n.props === "object" && !Array.isArray(n.props)) {
+      const cleanProps: Record<string, string | number> = {};
+      for (const [k, v] of Object.entries(n.props as Record<string, unknown>)) {
+        if (typeof v === "string" || (typeof v === "number" && Number.isFinite(v))) {
+          cleanProps[k] = v;
+        }
+      }
+      if (Object.keys(cleanProps).length > 0) props = cleanProps;
+    }
+    nodes.push({
+      id: n.id,
+      kind: n.kind,
+      x: typeof n.x === "number" && Number.isFinite(n.x) ? n.x : 0,
+      y: typeof n.y === "number" && Number.isFinite(n.y) ? n.y : 0,
+      ...(props ? { props } : {}),
+    });
+  }
+
+  const edges: Board["edges"] = [];
+  for (const item of rawBoard.edges) {
+    if (!item || typeof item !== "object") return null;
+    const e = item as Record<string, unknown>;
+    if (typeof e.from !== "string" || typeof e.to !== "string") return null;
+    if (!nodeIds.has(e.from) || !nodeIds.has(e.to)) continue;
+    edges.push({ from: e.from, to: e.to });
+  }
+
+  let positions: Record<string, { x: number; y: number }> | undefined;
+  if (obj.positions && typeof obj.positions === "object" && !Array.isArray(obj.positions)) {
+    const clean: Record<string, { x: number; y: number }> = {};
+    for (const [id, val] of Object.entries(obj.positions as Record<string, unknown>)) {
+      if (!nodeIds.has(id) || !val || typeof val !== "object") continue;
+      const p = val as Record<string, unknown>;
+      if (typeof p.x === "number" && Number.isFinite(p.x) && typeof p.y === "number" && Number.isFinite(p.y)) {
+        clean[id] = { x: p.x, y: p.y };
+      }
+    }
+    if (Object.keys(clean).length > 0) positions = clean;
+  }
+
+  let handles: Record<string, [string, string]> | undefined;
+  if (obj.handles && typeof obj.handles === "object" && !Array.isArray(obj.handles)) {
+    const clean: Record<string, [string, string]> = {};
+    for (const [id, val] of Object.entries(obj.handles as Record<string, unknown>)) {
+      if (Array.isArray(val) && val.length === 2 && typeof val[0] === "string" && typeof val[1] === "string") {
+        clean[id] = [val[0], val[1]];
+      }
+    }
+    if (Object.keys(clean).length > 0) handles = clean;
+  }
+
+  const load = typeof obj.load === "number" && Number.isFinite(obj.load) && obj.load > 0 ? obj.load : undefined;
+  return { version: 1, board: { nodes, edges }, positions, handles, load };
+}
+
+interface HldEditorDraft {
+  snapshot: HldBoardSnapshot;
+  ranKey: string | null;
+  armed: string[];
+}
+
+/** The outcome of one finished run, for hosts that react to it (the Edorax landing page or progress saving). */
 export interface RunScore {
   passed: number;
   total: number;
   allPass: boolean;
+  snapshot?: HldBoardSnapshot;
 }
 
 interface EditorProps {
   spec: HldLabSpec;
+  initialDraft?: HldEditorDraft | null;
   onReset: () => void;
   /** The reference solution view: read-only, with an explanation per part. */
   solutionMode?: boolean;
@@ -266,6 +354,8 @@ interface EditorProps {
   onRunDone?: (score: RunScore) => void;
   /** Reports the learner's design as it changes, for the comparison. */
   onSnapshot?: (board: Board, load: number) => void;
+  /** Reports the full editor draft so full-screen toggles keep every edit. */
+  onDraftChange?: (draft: HldEditorDraft) => void;
   canOpenSolution?: boolean;
   onOpenSolution?: () => void;
   onBack?: () => void;
@@ -277,10 +367,10 @@ interface EditorProps {
   onToggleFullscreen?: () => void;
 }
 
-function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnapshot, canOpenSolution = false, onOpenSolution, onBack, onCopy, onCompare, compare, onHideCompare, isFullscreen = false, onToggleFullscreen }: EditorProps) {
+function Editor({ spec, initialDraft = null, onReset, solutionMode = false, onRun, onRunDone, onSnapshot, onDraftChange, canOpenSolution = false, onOpenSolution, onBack, onCopy, onCompare, compare, onHideCompare, isFullscreen = false, onToggleFullscreen }: EditorProps) {
   const readOnly = solutionMode;
   const [confirm, setConfirm] = useState<"solution" | "copy" | null>(null);
-  const start: Board = spec.startingBoard ?? { nodes: [], edges: [] };
+  const start: Board = initialDraft?.snapshot.board ?? spec.startingBoard ?? { nodes: [], edges: [] };
   const targets = useMemo(() => spec.levels[0]?.targets ?? {}, [spec]);
   const { screenToFlowPosition, fitView, setCenter, getZoom } = useReactFlow();
   const viewport = useViewport();
@@ -290,13 +380,29 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
 
   const [initialNodes] = useState<Node<TierData>[]>(() => {
     const at = startPositions(start.nodes);
-    return start.nodes.map((n) => ({ id: n.id, type: "tier", position: at.get(n.id)!, width: NODE_W, height: NODE_H, data: { kind: n.kind } }));
+    const savedPositions = initialDraft?.snapshot.positions;
+    return start.nodes.map((n) => ({
+      id: n.id,
+      type: "tier",
+      position: savedPositions?.[n.id] ?? at.get(n.id)!,
+      width: NODE_W,
+      height: NODE_H,
+      data: { kind: n.kind },
+    }));
   });
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<TierData>>(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(
-    start.edges.map((e) => ({ id: `${e.from}-${e.to}`, source: e.from, target: e.to, sourceHandle: e.via?.[0] ?? "b", targetHandle: e.via?.[1] ?? "t" })),
+  const [initialEdges] = useState<Edge[]>(() => {
+    const savedHandles = initialDraft?.snapshot.handles;
+    return start.edges.map((e) => {
+      const id = `${e.from}-${e.to}`;
+      const via = savedHandles?.[id] ?? e.via;
+      return { id, source: e.from, target: e.to, sourceHandle: via?.[0] ?? "b", targetHandle: via?.[1] ?? "t" };
+    });
+  });
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
+  const [controls, setControls] = useState<BoardControls>(() =>
+    initialControls(start, initialDraft?.snapshot.load ?? spec.levels[0]?.load ?? 1000),
   );
-  const [controls, setControls] = useState<BoardControls>(() => initialControls(start, spec.levels[0]?.load ?? 1000));
   const [selected, setSelected] = useState<string | null>(null);
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const [paletteCollapsed, setPaletteCollapsed] = useState(false);
@@ -305,7 +411,7 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
   // True while the components list is folded only to make room for the tests (see showTests).
   const foldedForTests = useRef(false);
   const [componentsOpen, setComponentsOpen] = useState(false);
-  const [challengeOpen, setChallengeOpen] = useState(isFullscreen && !solutionMode);
+  const [challengeOpen, setChallengeOpen] = useState(false);
   const [resultsOpen, setResultsOpen] = useState(false);
   const load = spec.challenge ? spec.challenge.peakLoad : controls.load;
 
@@ -326,23 +432,35 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
 
   // ---- running the challenge -----------------------------------------------------
   const [runPhase, setRunPhase] = useState<number | null>(null);
-  const [ranKey, setRanKey] = useState<string | null>(null);
+  const [ranKey, setRanKey] = useState<string | null>(() => initialDraft?.ranKey ?? null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = []; };
   useEffect(() => clearTimers, []);
 
   // Break it only arms a part. The failure happens when the learner presses Run tests.
-  const [armed, setArmed] = useState<Set<string>>(() => new Set());
+  const [armed, setArmed] = useState<Set<string>>(() => new Set(initialDraft?.armed ?? []));
   const [queuedRun, setQueuedRun] = useState(0);
 
+  const buildSnapshot = useCallback((): HldBoardSnapshot => {
+    const positions: Record<string, { x: number; y: number }> = {};
+    for (const n of nodes) {
+      positions[n.id] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
+    }
+    const handles: Record<string, [string, string]> = {};
+    for (const e of edges) {
+      handles[`${e.source}-${e.target}`] = [e.sourceHandle ?? "b", e.targetHandle ?? "t"];
+    }
+    return { version: 1, board, positions, handles, load };
+  }, [nodes, edges, board, load]);
+
   const runState: RunState = runPhase !== null ? "running" : ranKey === null ? "idle" : ranKey === designKey ? "done" : "stale";
-  const previousRunState = useRef<RunState>("idle");
+  const previousRunState = useRef<RunState>(runState);
 
   useEffect(() => {
     if (runState === "done" && previousRunState.current !== "done") {
       setResultsOpen(true);
-      onRunDone?.({ passed: report.passed, total: report.total, allPass: report.allPass });
+      onRunDone?.({ passed: report.passed, total: report.total, allPass: report.allPass, snapshot: buildSnapshot() });
     }
     previousRunState.current = runState;
     // Only a change of run state should report; the report is read at that moment.
@@ -350,19 +468,16 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
   }, [runState]);
 
   useEffect(() => { onSnapshot?.(board, load); }, [board, load, onSnapshot]);
+  useEffect(() => {
+    if (!onDraftChange) return;
+    onDraftChange({ snapshot: buildSnapshot(), ranKey, armed: [...armed] });
+  }, [buildSnapshot, ranKey, armed, onDraftChange]);
 
   const previousFullscreen = useRef(isFullscreen);
   useEffect(() => {
-    if (isFullscreen && !previousFullscreen.current && !readOnly) {
-      setChallengeOpen(true);
-      setComponentsOpen(false);
-    }
-    if (!isFullscreen) {
+    if (isFullscreen !== previousFullscreen.current) {
       setChallengeOpen(false);
       setComponentsOpen(false);
-    }
-    // The panel sits differently in full screen, so start each side from its own default.
-    if (isFullscreen !== previousFullscreen.current) {
       setTestsOpen(null);
       if (foldedForTests.current) {
         foldedForTests.current = false;
@@ -370,7 +485,7 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
       }
     }
     previousFullscreen.current = isFullscreen;
-  }, [isFullscreen, readOnly]);
+  }, [isFullscreen]);
 
   /** The only way a run starts: the Run tests key (or Run again in the results). */
   function startRun() {
@@ -502,7 +617,6 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 18, height: 18 },
     };
   });
-  const familiesOnBoard = [...new Set(nodes.map((n) => familyOf(n.data.kind)))];
   const palette = useMemo(() => paletteFor(spec.allowedComponents), [spec]);
   const running = runPhase !== null;
   /** No editing while a run plays, and none at all in the reference solution. */
@@ -667,10 +781,8 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
     }
   };
 
-  const hasCache = nodes.some((n) => roleOf(n.data.kind) === "cache");
   const drawerNode = drawerId ? nodes.find((n) => n.id === drawerId) : null;
   const ran = runState === "done";
-  const challengeLabel = spec.challenge ? "Visual challenge" : "LVL 1";
   const solution = spec.solution;
   // The cassette grows out beside its component: its position follows the node through pan and zoom.
   const anchor = drawerNode
@@ -696,24 +808,38 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
   return (
     <BoardCtx.Provider value={ctx}>
       <style>{BOARD_CSS}</style>
-      <div ref={rootRef} onKeyDown={onRootKeyDown} className={`lab-board not-prose @container relative overflow-hidden rounded-[10px] border-[1.5px] border-border bg-card text-card-foreground ${isFullscreen ? "shadow-2xl ring-1 ring-white/10" : "my-6 shadow-[0_2px_0_0_var(--lab-edge-shadow)]"}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[color:var(--lab-inspector)] px-4 py-2 text-slate-100">
+      <div ref={rootRef} onKeyDown={onRootKeyDown} className={`lab-board not-prose @container relative overflow-hidden rounded-xl border border-border bg-card text-card-foreground ${isFullscreen ? "" : "my-4"}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3.5 py-2.5 text-foreground">
           <div className="flex min-w-0 items-center gap-2">
             {readOnly ? (
-              <span className="lab-mono shrink-0 rounded-[4px] bg-amber-300 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-900" data-testid="solution-badge">Reference solution</span>
+              <span className="shrink-0 rounded-sm bg-muted px-2 py-0.5 text-xs font-semibold text-foreground" data-testid="solution-badge">Reference solution</span>
+            ) : null}
+            {isFullscreen || readOnly ? (
+              <span className="truncate text-sm font-semibold text-foreground">{spec.title}</span>
             ) : (
-              <span className="lab-mono shrink-0 rounded-[4px] border border-sky-300/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-200">{challengeLabel}</span>
+              <NamesToggle />
             )}
-            <span className="lab-display truncate text-[14px] font-semibold">{spec.title}</span>
+            {ran ? (
+              <button
+                type="button"
+                onClick={() => setResultsOpen(true)}
+                key={report.passed}
+                className={`lab-mono rounded-md border px-2 py-1 text-xs font-semibold transition-colors hover:bg-muted ${report.allPass ? "border-[color:var(--lab-ok)]/40 bg-[color:var(--lab-ok)]/10 text-[color:var(--lab-ok-ink)]" : "border-[color:var(--lab-down)]/40 bg-[color:var(--lab-down-fill)]/40 text-[color:var(--lab-down-ink)]"}`}
+                data-testid="score-chip"
+                title="Open results"
+              >
+                {report.allPass ? `${report.total}/${report.total} passed` : `${report.passed}/${report.total} checks`}
+              </button>
+            ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {isFullscreen && !readOnly ? (
               <>
                 <button
                   type="button"
                   onClick={() => { setComponentsOpen((open) => !open); setChallengeOpen(false); }}
                   aria-expanded={componentsOpen}
-                  className={`lab-mono flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[10.5px] font-bold uppercase tracking-wide transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 ${componentsOpen ? "border-sky-300 bg-sky-300 text-slate-950" : "border-slate-600 text-slate-100 hover:border-slate-400 hover:bg-white/10"}`}
+                  className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--brand-yellow,#ffc933)] ${componentsOpen ? "border-[color:var(--lab-accent)] bg-[color:var(--lab-accent)] text-[color:var(--lab-on-accent)]" : "border-border bg-card text-foreground hover:bg-muted"}`}
                 >
                   <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 17h6M17 14v6" /></svg>
                   Components
@@ -722,35 +848,30 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
                   type="button"
                   onClick={() => { setChallengeOpen((open) => !open); setComponentsOpen(false); setTestsOpen(false); }}
                   aria-expanded={challengeOpen}
-                  className={`lab-mono flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[10.5px] font-bold uppercase tracking-wide transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 ${challengeOpen ? "border-sky-300 bg-sky-300 text-slate-950" : "border-slate-600 text-slate-100 hover:border-slate-400 hover:bg-white/10"}`}
+                  className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--brand-yellow,#ffc933)] ${challengeOpen ? "border-[color:var(--lab-accent)] bg-[color:var(--lab-accent)] text-[color:var(--lab-on-accent)]" : "border-border bg-card text-foreground hover:bg-muted"}`}
                 >
                   <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 4h6M9 8h6M7 3h10a2 2 0 0 1 2 2v14l-3-2-4 2-4-2-3 2V5a2 2 0 0 1 2-2Z" /></svg>
-                  Challenge
+                  Brief
                 </button>
               </>
             ) : null}
-            <NamesToggle />
-            {ran ? (
-              <button type="button" onClick={() => setResultsOpen(true)} key={report.passed} className={`lab-stamp lab-mono rounded-[4px] border-2 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider transition-colors hover:bg-white/10 ${report.allPass ? "border-emerald-300 text-emerald-300" : "border-red-300 text-red-300"}`} data-testid="score-chip" title="Open detailed results">
-                {report.allPass ? `${report.total}/${report.total} passed` : `${report.passed}/${report.total} checks`}
-              </button>
-            ) : null}
+            {isFullscreen || readOnly ? <NamesToggle /> : null}
             {readOnly ? (
               <>
-                <button type="button" onClick={onBack} className={HEAD_BTN}>Back to my design</button>
-                <button type="button" onClick={onCompare} className={HEAD_BTN} data-testid="compare-button">Compare with mine</button>
-                <button type="button" onClick={() => setConfirm("copy")} disabled={running} className={`${HEAD_BTN} border border-slate-500`} data-testid="copy-button">Copy to my board</button>
+                <button type="button" onClick={onBack} className={HEAD_BTN}>Back to mine</button>
+                <button type="button" onClick={onCompare} className={HEAD_BTN} data-testid="compare-button">Compare</button>
+                <button type="button" onClick={() => setConfirm("copy")} disabled={running} className={`${HEAD_BTN} border border-border`} data-testid="copy-button">Copy to board</button>
               </>
             ) : (
               <>
-                <button type="button" onClick={onReset} disabled={running} className={HEAD_BTN} title="Reset the board">Reset</button>
+                <button type="button" onClick={onReset} disabled={running} className={HEAD_BTN} title="Reset board">Reset</button>
                 {solution && onOpenSolution && (!isFullscreen || canOpenSolution) ? (
                   <button
                     type="button"
                     onClick={() => setConfirm("solution")}
                     disabled={!canOpenSolution || running}
-                    title={canOpenSolution ? "See how this lab is solved" : "Press Run once first, then you can see a solution"}
-                    className={`${HEAD_BTN} border border-slate-500`}
+                    title={canOpenSolution ? "View reference solution" : "Run tests once to unlock solution"}
+                    className={`${HEAD_BTN} border border-border`}
                     data-testid="solution-button"
                   >
                     Solution
@@ -759,31 +880,20 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
               </>
             )}
             {running ? (
-              <button type="button" onClick={skipRun} className={`${HEAD_BTN} border border-slate-500`}>Skip to results</button>
+              <button type="button" onClick={skipRun} className={`${HEAD_BTN} border border-border`}>Skip</button>
             ) : null}
             {onToggleFullscreen && !isFullscreen ? (
               <button
                 type="button"
                 onClick={onToggleFullscreen}
-                className="lab-mono flex items-center gap-1.5 rounded-[4px] border border-sky-400/60 bg-sky-500/20 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-200 hover:bg-sky-500/35 hover:text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300"
-                title={isFullscreen ? "Exit Fullscreen (Esc)" : "Expand to Full Screen"}
+                className="flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--brand-yellow,#ffc933)]"
+                title="Expand to full screen"
                 data-testid="fullscreen-button"
               >
-                {isFullscreen ? (
-                  <>
-                    <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
-                    </svg>
-                    <span>Exit full screen</span>
-                  </>
-                ) : (
-                  <>
-                    <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-                    </svg>
-                    <span>Full screen</span>
-                  </>
-                )}
+                <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                </svg>
+                <span>Full screen</span>
               </button>
             ) : null}
             <button
@@ -791,12 +901,12 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
               onClick={startRun}
               disabled={running}
               data-testid="run-button"
-              className="lab-mono flex items-center gap-2 rounded-[6px] border-b-2 border-emerald-950 bg-emerald-600 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-white hover:bg-emerald-500 active:translate-y-[2px] active:border-b-0 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300"
+              className="flex items-center gap-1.5 rounded-md bg-[color:var(--lab-accent)] px-3.5 py-1.5 text-xs font-semibold text-[color:var(--lab-on-accent)] transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--brand-yellow,#ffc933)]"
             >
               <svg className="size-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="m8 5 11 7-11 7V5Z" /></svg>
-              {running ? "Testing..." : runState === "idle" ? "Run tests" : "Run again"}
+              {running ? "Running…" : runState === "idle" ? "Run tests" : "Run again"}
               {armed.size > 0 && !running ? (
-                <span className="rounded-full bg-red-500 px-1.5 py-px text-[9.5px] text-white" data-testid="armed-count" title={`${armed.size} armed to break on this run`}>
+                <span className="rounded-sm bg-[color:var(--lab-down)] px-1.5 py-px text-[10px] font-semibold text-white" data-testid="armed-count" title={`${armed.size} armed to break on this run`}>
                   {armed.size} armed
                 </span>
               ) : null}
@@ -830,19 +940,16 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
         >
           {/* Full screen overlays open inside the work area, below the top bar however many rows it wraps to. */}
           {isFullscreen && componentsOpen && !readOnly ? (
-            <aside className="custom-scrollbar absolute left-3 top-3 z-40 max-h-[calc(100%-24px)] w-[min(330px,calc(100%-24px))] overflow-y-auto rounded-[12px] border border-slate-600 bg-[color:var(--lab-module)] shadow-2xl" role="dialog" aria-label="Components">
-              <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-[color:var(--lab-module)] px-4 py-3">
-                <div>
-                  <div className="lab-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[color:var(--lab-accent)]">Components</div>
-                  <p className="mt-1 text-[12px] text-muted-foreground">Add a part to the canvas. You can drag it or click once.</p>
-                </div>
-                <button type="button" onClick={() => setComponentsOpen(false)} className="grid size-8 shrink-0 place-items-center rounded-[6px] border border-border text-lg text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close components">×</button>
+            <aside className="custom-scrollbar absolute left-3 top-3 z-40 max-h-[calc(100%-24px)] w-[min(320px,calc(100%-24px))] overflow-y-auto rounded-xl border border-border bg-card shadow-lg" role="dialog" aria-label="Components">
+              <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
+                <span className="text-sm font-semibold text-foreground">Components</span>
+                <button type="button" onClick={() => setComponentsOpen(false)} className="grid size-7 shrink-0 place-items-center rounded-md border border-border text-base text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close components">×</button>
               </div>
               <div className="space-y-4 p-3">
                 {palette.map((group) => (
                   <section key={group.group}>
-                    <h3 className="lab-mono mb-1.5 px-1 text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{group.group}</h3>
-                    <div className="grid grid-cols-2 gap-2">
+                    <h3 className="mb-1.5 px-1 text-xs font-medium text-muted-foreground">{group.group}</h3>
+                    <div className="grid grid-cols-2 gap-1.5">
                       {group.kinds.map((kind) => (
                         <button
                           key={kind}
@@ -851,10 +958,10 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
                           disabled={locked}
                           onDragStart={(event) => { event.dataTransfer.setData(DRAG_TYPE, kind); event.dataTransfer.effectAllowed = "move"; }}
                           onClick={() => { addNode(kind); setComponentsOpen(false); }}
-                          className="flex min-h-14 items-center gap-2 rounded-[8px] border border-border bg-card px-2.5 py-2 text-left shadow-sm transition-colors hover:border-[color:var(--lab-accent)] hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                          className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-2 text-left transition-colors hover:border-[color:var(--lab-accent)] hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-[5px]" style={{ backgroundColor: tint(colorOf(kind), 14), color: colorOf(kind) }}><KindGlyph kind={kind} size={17} /></span>
-                          <span className="text-[11px] font-semibold leading-tight text-foreground">{names.nameOf(kind)}</span>
+                          <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-md" style={{ backgroundColor: tint(colorOf(kind), 14), color: colorOf(kind) }}><KindGlyph kind={kind} size={16} /></span>
+                          <span className="text-xs font-medium leading-tight text-foreground">{names.nameOf(kind)}</span>
                         </button>
                       ))}
                     </div>
@@ -865,88 +972,60 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
           ) : null}
 
           {isFullscreen && challengeOpen && !readOnly ? (
-            <aside className="custom-scrollbar absolute right-3 top-3 z-40 max-h-[calc(100%-24px)] w-[min(400px,calc(100%-24px))] overflow-y-auto rounded-[12px] border border-slate-600 bg-[color:var(--lab-module)] shadow-2xl" role="dialog" aria-label="Challenge brief">
-              <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-[color:var(--lab-module)] px-5 py-4">
-                <div>
-                  <div className="lab-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[color:var(--lab-accent)]">Challenge brief</div>
-                  <h2 className="lab-display mt-1 text-[17px] font-semibold leading-snug text-foreground">Build a design that passes every check</h2>
-                </div>
-                <button type="button" onClick={() => setChallengeOpen(false)} className="grid size-8 shrink-0 place-items-center rounded-[6px] border border-border text-lg text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close challenge">×</button>
+            <aside className="custom-scrollbar absolute right-3 top-3 z-40 max-h-[calc(100%-24px)] w-[min(380px,calc(100%-24px))] overflow-y-auto rounded-xl border border-border bg-card shadow-lg" role="dialog" aria-label="Challenge brief">
+              <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
+                <h2 className="text-sm font-semibold text-foreground">Brief</h2>
+                <button type="button" onClick={() => setChallengeOpen(false)} className="grid size-7 shrink-0 place-items-center rounded-md border border-border text-base text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close brief">×</button>
               </div>
-              <div className="space-y-5 p-5">
-                <section>
-                  <h3 className="lab-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">The problem</h3>
-                  <p className="mt-2 text-[13px] leading-6 text-foreground">{names.text(spec.scenario)}</p>
-                </section>
+              <div className="space-y-4 p-4">
+                <p className="text-sm leading-relaxed text-foreground">{names.text(spec.scenario)}</p>
 
-                <section>
-                  <h3 className="lab-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Your design must</h3>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    {typeof targets.rps === "number" ? <div className="rounded-[8px] border border-border bg-muted/45 p-3"><div className="text-[10px] text-muted-foreground">Handle traffic</div><div className="lab-mono mt-1 text-[13px] font-bold text-foreground">{targets.rps.toLocaleString()} req/s</div></div> : null}
-                    {typeof targets.p99Ms === "number" ? <div className="rounded-[8px] border border-border bg-muted/45 p-3"><div className="text-[10px] text-muted-foreground">Stay fast</div><div className="lab-mono mt-1 text-[13px] font-bold text-foreground">p99 under {targets.p99Ms} ms</div></div> : null}
-                    {typeof targets.availability === "number" ? <div className="rounded-[8px] border border-border bg-muted/45 p-3"><div className="text-[10px] text-muted-foreground">Stay available</div><div className="lab-mono mt-1 text-[13px] font-bold text-foreground">{(targets.availability * 100).toFixed(1)}% uptime</div></div> : null}
-                    {typeof targets.budgetPerHour === "number" ? <div className="rounded-[8px] border border-border bg-muted/45 p-3"><div className="text-[10px] text-muted-foreground">Stay in budget</div><div className="lab-mono mt-1 text-[13px] font-bold text-foreground">Under ${targets.budgetPerHour.toFixed(2)}/hr</div></div> : null}
-                  </div>
-                </section>
-
-                <section>
-                  <h3 className="lab-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">How to work</h3>
-                  <ol className="mt-2 space-y-2">
-                    {["Open Components and add anything your design needs.", "Select a component to change its size, count, or zones. Drag between the dots to connect parts.", "Press Run tests. Fix the failed checks, then run again."].map((step, index) => (
-                      <li key={step} className="flex gap-3 rounded-[8px] border border-border bg-card p-3 text-[12px] leading-5 text-foreground">
-                        <span className="lab-mono grid size-5 shrink-0 place-items-center rounded-full bg-[color:var(--lab-accent)] text-[9px] font-bold text-[color:var(--lab-on-accent)]">{index + 1}</span>
-                        {step}
-                      </li>
-                    ))}
-                  </ol>
-                </section>
+                <div className="grid grid-cols-2 gap-2">
+                  {typeof targets.rps === "number" ? <div className="rounded-lg border border-border bg-muted/40 p-2.5"><div className="text-xs text-muted-foreground">Traffic</div><div className="lab-mono mt-0.5 text-sm font-semibold text-foreground">{targets.rps.toLocaleString()} req/s</div></div> : null}
+                  {typeof targets.p99Ms === "number" ? <div className="rounded-lg border border-border bg-muted/40 p-2.5"><div className="text-xs text-muted-foreground">p99 latency</div><div className="lab-mono mt-0.5 text-sm font-semibold text-foreground">&lt; {targets.p99Ms} ms</div></div> : null}
+                  {typeof targets.availability === "number" ? <div className="rounded-lg border border-border bg-muted/40 p-2.5"><div className="text-xs text-muted-foreground">Availability</div><div className="lab-mono mt-0.5 text-sm font-semibold text-foreground">{(targets.availability * 100).toFixed(1)}%</div></div> : null}
+                  {typeof targets.budgetPerHour === "number" ? <div className="rounded-lg border border-border bg-muted/40 p-2.5"><div className="text-xs text-muted-foreground">Budget</div><div className="lab-mono mt-0.5 text-sm font-semibold text-foreground">&lt; ${targets.budgetPerHour.toFixed(2)}/hr</div></div> : null}
+                </div>
 
                 {spec.hints.length > 0 ? (
-                  <details className="rounded-[8px] border border-border bg-card px-3 py-2.5">
-                    <summary className="cursor-pointer text-[12px] font-semibold text-foreground">Need a hint?</summary>
-                    <ul className="mt-2 space-y-2 pl-4 text-[11px] leading-5 text-muted-foreground">
+                  <details className="rounded-lg border border-border bg-card px-3 py-2">
+                    <summary className="cursor-pointer text-xs font-semibold text-foreground">Hints</summary>
+                    <ul className="mt-2 space-y-1.5 pl-4 text-xs leading-5 text-muted-foreground">
                       {spec.hints.map((hint) => <li key={hint} className="list-disc">{names.text(hint)}</li>)}
                     </ul>
                   </details>
                 ) : null}
-
-
-                <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
-                  <p className="text-[11px] text-muted-foreground">Nothing runs until you press Run tests.</p>
-                  <button type="button" onClick={() => setChallengeOpen(false)} className="rounded-[6px] bg-[color:var(--lab-accent)] px-4 py-2 text-[11px] font-bold text-[color:var(--lab-on-accent)] hover:brightness-110">Start designing</button>
-                </div>
               </div>
             </aside>
           ) : null}
 
           {/* Palette: a row you scroll on a phone, a column on a wider board. In the solution view, the list of parts. */}
           {!isFullscreen ? (paletteCollapsed ? (
-            <div className="flex min-h-[52px] items-center justify-center border-b border-border bg-card/50 @2xl:min-h-0 @2xl:border-b-0 @2xl:border-r @6xl:h-full" role="group" aria-label="Collapsed components sidebar">
+            <div className="flex min-h-[48px] items-center justify-center border-b border-border bg-card @2xl:min-h-0 @2xl:border-b-0 @2xl:border-r @6xl:h-full" role="group" aria-label="Collapsed components sidebar">
               <button type="button" onClick={() => setPaletteCollapsed(false)} className="flex h-full w-full items-center justify-center gap-2 px-2 py-2 text-muted-foreground hover:bg-muted hover:text-foreground @2xl:flex-col" title="Expand components" aria-label="Expand components">
                 <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m9 18 6-6-6-6" /><rect x="4" y="4" width="4" height="4" /><rect x="4" y="10" width="4" height="4" /><rect x="4" y="16" width="4" height="4" /></svg>
-                <span className="lab-mono text-[9px] font-bold uppercase tracking-[0.16em] @2xl:[writing-mode:vertical-rl]">Components</span>
+                <span className="text-xs font-medium @2xl:[writing-mode:vertical-rl]">Components</span>
               </button>
             </div>
           ) : readOnly && solution ? (
             <div className="relative min-w-0 @6xl:h-full">
-              <button type="button" onClick={() => setPaletteCollapsed(true)} className="absolute right-2 top-2 z-10 flex size-7 items-center justify-center rounded-[5px] border border-border bg-card text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground" title="Collapse parts sidebar" aria-label="Collapse parts sidebar">
+              <button type="button" onClick={() => setPaletteCollapsed(true)} className="absolute right-2 top-2 z-10 flex size-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground" title="Collapse parts sidebar" aria-label="Collapse parts sidebar">
                 <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m15 18-6-6 6-6" /></svg>
               </button>
               <PartList solution={solution} nodes={nodes.map((n) => ({ id: n.id, kind: n.data.kind }))} openId={drawerId} onOpen={openSettings} />
             </div>
           ) : (
-          <div className="flex flex-col overflow-hidden border-b border-border bg-card/40 p-3 @2xl:border-b-0 @2xl:border-r @6xl:h-full" role="group" aria-label="Components">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Components</div>
-              <button type="button" onClick={() => setPaletteCollapsed(true)} className="flex size-7 items-center justify-center rounded-[5px] border border-border text-muted-foreground hover:bg-muted hover:text-foreground" title="Collapse components" aria-label="Collapse components">
+          <div className="flex flex-col overflow-hidden border-b border-border bg-card p-3 @2xl:border-b-0 @2xl:border-r @6xl:h-full" role="group" aria-label="Components">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-foreground">Components</div>
+              <button type="button" onClick={() => setPaletteCollapsed(true)} className="flex size-7 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-muted hover:text-foreground" title="Collapse components" aria-label="Collapse components">
                 <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m15 18-6-6 6-6" /></svg>
               </button>
             </div>
-            <div className="mb-2 text-[10px] text-muted-foreground">Drag onto the board, or tap to add.</div>
-            <div className={`diagram-scroll-container custom-scrollbar flex gap-3 overflow-x-auto pb-1.5 @2xl:block @2xl:overflow-x-hidden @2xl:overflow-y-auto @2xl:pb-1 @2xl:pr-1.5 @6xl:min-h-0 @6xl:flex-1 @6xl:max-h-none ${isFullscreen ? "@2xl:max-h-[58vh]" : "@2xl:max-h-[540px]"}`}>
+            <div className={`diagram-scroll-container custom-scrollbar flex gap-2 overflow-x-auto pb-1.5 @2xl:block @2xl:overflow-x-hidden @2xl:overflow-y-auto @2xl:pb-1 @2xl:pr-1 @6xl:min-h-0 @6xl:flex-1 @6xl:max-h-none ${isFullscreen ? "@2xl:max-h-[58vh]" : "@2xl:max-h-[540px]"}`}>
               {palette.map((grp) => (
-                <div key={grp.group} className="flex shrink-0 items-start gap-1.5 @2xl:mb-2.5 @2xl:block">
-                  <div className="hidden text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 @2xl:mb-1 @2xl:block">{grp.group}</div>
+                <div key={grp.group} className="flex shrink-0 items-start gap-1.5 @2xl:mb-3 @2xl:block">
+                  <div className="hidden text-xs font-medium text-muted-foreground @2xl:mb-1 @2xl:block">{grp.group}</div>
                   {grp.kinds.map((k) => {
                     const price = SIZE_CATALOG.find((s) => s.id === COMPONENT_CATALOG[k].properties.find((p) => p.type === "size")?.default);
                     return (
@@ -958,11 +1037,11 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
                         aria-label={`Add ${names.nameOf(k)}`}
                         onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, k); e.dataTransfer.effectAllowed = "move"; }}
                         onClick={() => addNode(k)}
-                        className="flex shrink-0 cursor-grab items-center gap-2 rounded-[6px] border-[1.5px] border-border bg-card px-2 py-1.5 text-left shadow-[0_2px_0_0_var(--lab-edge-shadow)] transition-colors hover:bg-muted active:translate-y-px active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--lab-accent)] @2xl:mb-1 @2xl:w-full"
+                        className="flex shrink-0 cursor-grab items-center gap-2 rounded-lg border border-border bg-card px-2 py-1.5 text-left transition-colors hover:border-[color:var(--lab-accent)]/60 hover:bg-muted active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--brand-yellow,#ffc933)] @2xl:mb-1 @2xl:w-full"
                       >
-                        <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px]" style={{ backgroundColor: tint(colorOf(k), 14), color: colorOf(k) }}><KindGlyph kind={k} size={16} /></span>
-                        <span className="flex-1 whitespace-nowrap text-[12px] font-medium leading-tight @2xl:whitespace-normal">{names.nameOf(k)}</span>
-                        {price ? <span className="hidden shrink-0 text-[10px] tabular-nums text-muted-foreground @2xl:inline">${price.pricePerHour}</span> : null}
+                        <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm" style={{ backgroundColor: tint(colorOf(k), 14), color: colorOf(k) }}><KindGlyph kind={k} size={15} /></span>
+                        <span className="flex-1 whitespace-nowrap text-xs font-medium leading-tight @2xl:whitespace-normal">{names.nameOf(k)}</span>
+                        {price ? <span className="lab-mono hidden shrink-0 text-[11px] text-muted-foreground @2xl:inline">${price.pricePerHour}</span> : null}
                       </button>
                     );
                   })}
@@ -1016,22 +1095,14 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
                 <Controls showInteractive={false} position="bottom-left" />
               </ReactFlow>
               {running && view ? (
-                <div className="pointer-events-none absolute inset-0 z-20" aria-live="polite" data-testid="run-animation">
-                  <div className="lab-scan absolute inset-0" aria-hidden />
-                  <div className="absolute left-1/2 top-4 w-[min(420px,calc(100%-32px))] -translate-x-1/2 overflow-hidden rounded-[12px] border border-sky-300/35 bg-slate-950/90 text-white shadow-2xl backdrop-blur-md">
-                    <div className="flex items-center gap-3 px-4 py-3">
-                      <div className="lab-run-orbit relative flex size-9 shrink-0 items-center justify-center rounded-full border border-sky-300/30 bg-sky-400/10" aria-hidden>
-                        <span className="size-2 rounded-full bg-sky-300 shadow-[0_0_12px_3px_rgba(125,211,252,0.6)]" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="lab-mono text-[9px] font-bold uppercase tracking-[0.18em] text-sky-300">Testing your architecture</div>
-                        <div className="mt-0.5 truncate text-[13px] font-semibold">{names.text(view.title)}</div>
-                        <div className="mt-0.5 truncate text-[10.5px] text-slate-300">{names.text(view.story)}</div>
-                      </div>
-                      <div className="lab-mono shrink-0 text-[10px] font-bold text-slate-300">{(runPhase ?? 0) + 1}/{report.phases.length}</div>
+                <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-3" aria-live="polite" data-testid="run-animation">
+                  <div className="w-full max-w-[380px] overflow-hidden rounded-lg border border-border bg-card text-foreground shadow-sm">
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-2">
+                      <span className="min-w-0 truncate text-xs font-semibold">{names.text(view.title)}</span>
+                      <span className="lab-mono shrink-0 text-xs text-muted-foreground">{(runPhase ?? 0) + 1}/{report.phases.length}</span>
                     </div>
-                    <div className="h-1 bg-white/10">
-                      <span key={`run-progress-${runPhase}`} className="lab-fill block h-full bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-300" style={{ ["--lab-phase-ms" as string]: `${PHASE_MS}ms` }} />
+                    <div className="h-1 bg-muted">
+                      <span key={`run-progress-${runPhase}`} className="lab-fill block h-full bg-[color:var(--lab-accent)]" style={{ ["--lab-phase-ms" as string]: `${PHASE_MS}ms` }} />
                     </div>
                   </div>
                 </div>
@@ -1062,37 +1133,11 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
                 />
               ) : null}
             </div>
-            {!isFullscreen ? <div className="flex flex-wrap gap-x-4 gap-y-0.5 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
-              {notice ? <span className="font-medium text-red-600 dark:text-red-400">{notice}</span> : null}
-              {readOnly ? (
-                <span><span className="font-medium text-foreground">Read only</span> hover or tap a part, then its icon, to see why it is there</span>
-              ) : (
-                <>
-                  <span><span className="font-medium text-foreground">Settings</span> hover or tap a component, then its icon</span>
-                  <span><span className="font-medium text-foreground">Link</span> drag from any dot to another component</span>
-                  <span><span className="font-medium text-foreground">Remove</span> select it, press Delete</span>
-                  <span><span className="font-medium text-foreground">Break</span> Break it in a part's settings arms it; it fails when you press Run tests</span>
-                </>
-              )}
-              {hasCache ? (
-                <span>
-                  <span className="font-medium text-foreground">Cache</span> the server asks it first. If the answer is there (a cache hit), the database is never asked. Only misses go on. Linking the cache to the database too is optional: the cache then loads from it on a miss.
-                </span>
-              ) : null}
-            </div> : null}
-            {!isFullscreen ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
-              <span>Link color = the component it leaves:</span>
-              {familiesOnBoard.map((f) => (
-                <span key={f} className="inline-flex items-center gap-1">
-                  <span aria-hidden className="inline-block h-[3px] w-4" style={{ backgroundColor: familyColor(f) }} />
-                  {FAMILY_LABEL[f]}
-                </span>
-              ))}
-              <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="inline-block h-[3px] w-4" style={{ backgroundColor: RED }} />
-                down, unlinked or overloaded
-              </span>
-            </div> : null}
+            {notice ? (
+              <div role="status" className="border-t border-border bg-card px-3 py-1.5 text-xs font-medium text-[color:var(--lab-down-ink)]">
+                {notice}
+              </div>
+            ) : null}
           </div>
 
           <RunPanel
@@ -1135,6 +1180,7 @@ function Editor({ spec, onReset, solutionMode = false, onRun, onRunDone, onSnaps
 
 export function HldBoard({
   spec,
+  initialSnapshot,
   initialFullscreen = false,
   fullscreenActive,
   hideWhenInline = false,
@@ -1142,6 +1188,8 @@ export function HldBoard({
   onRunDone,
 }: {
   spec: HldLabSpec;
+  /** Optional saved board snapshot to restore when reopening a lab. */
+  initialSnapshot?: unknown;
   initialFullscreen?: boolean;
   /** Optional controlled full-screen state used by the compact course launcher. */
   fullscreenActive?: boolean;
@@ -1156,20 +1204,30 @@ export function HldBoard({
   const [mode, setMode] = useState<"mine" | "solution">("mine");
   // The learner's own board, if they copied the solution onto it.
   const [seed, setSeed] = useState<Board | null>(null);
+  const [draft, setDraft] = useState<HldEditorDraft | null>(() => {
+    const parsed = parseHldSnapshot(initialSnapshot);
+    return parsed ? { snapshot: parsed, ranKey: null, armed: [] } : null;
+  });
   const [everRan, setEverRan] = useState(false);
   const [compare, setCompare] = useState<CompareResult | null>(null);
   const [uncontrolledFullscreen, setUncontrolledFullscreen] = useState(initialFullscreen);
   const isFullscreen = fullscreenActive ?? uncontrolledFullscreen;
   const mine = useRef<{ board: Board; load: number } | null>(null);
+  const latestDraft = useRef<HldEditorDraft | null>(draft);
   const onSnapshot = useCallback((board: Board, load: number) => { mine.current = { board, load }; }, []);
+  const onDraftChange = useCallback((next: HldEditorDraft) => { latestDraft.current = next; }, []);
+  const commitDraft = useCallback(() => {
+    if (latestDraft.current) setDraft(latestDraft.current);
+  }, []);
 
   const mineSpec = useMemo(() => (seed ? { ...spec, startingBoard: seed } : spec), [spec, seed]);
   const solutionSpec = useMemo(() => (spec.solution ? { ...spec, startingBoard: spec.solution.board } : spec), [spec]);
 
   const exitFullscreen = useCallback(() => {
+    commitDraft();
     if (fullscreenActive === undefined) setUncontrolledFullscreen(false);
     onExitFullscreen?.();
-  }, [fullscreenActive, onExitFullscreen]);
+  }, [commitDraft, fullscreenActive, onExitFullscreen]);
 
   // Lock body scroll and listen for Escape key in full-screen modal mode
   useEffect(() => {
@@ -1190,8 +1248,11 @@ export function HldBoard({
 
   const toggleFullscreen = useCallback(() => {
     if (isFullscreen) exitFullscreen();
-    else setUncontrolledFullscreen(true);
-  }, [isFullscreen, exitFullscreen]);
+    else {
+      commitDraft();
+      setUncontrolledFullscreen(true);
+    }
+  }, [commitDraft, isFullscreen, exitFullscreen]);
 
   const boardContent = (
     <div
@@ -1200,26 +1261,26 @@ export function HldBoard({
       aria-label={isFullscreen ? `${spec.title} lab workspace` : undefined}
       className={
         isFullscreen
-          ? "fixed inset-0 z-[100] bg-slate-950/92 backdrop-blur-md p-2 sm:p-4 md:p-5 overflow-y-auto custom-scrollbar animate-in fade-in-0 duration-200"
+          ? "fixed inset-0 z-[100] bg-background p-2 sm:p-4 overflow-y-auto custom-scrollbar"
           : hideWhenInline
             ? "hidden"
             : ""
       }
     >
       {isFullscreen ? (
-        <div className="sticky top-0 z-[60] -mx-2 -mt-2 mb-2 flex items-center justify-between gap-3 border-b border-white/10 bg-slate-950/95 px-3 py-2 backdrop-blur sm:-mx-4 sm:-mt-4 sm:mb-3 sm:px-4 md:-mx-5 md:-mt-5 md:px-5" data-testid="fullscreen-bar">
-          <p className="lab-mono m-0 flex min-w-0 items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-300" data-testid="esc-hint">
-            <kbd className="rounded-[4px] border border-slate-500 border-b-2 bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-100">Esc</kbd>
-            <span className="truncate">to exit full screen</span>
+        <div className="sticky top-0 z-[60] -mx-2 -mt-2 mb-3 flex items-center justify-between gap-3 border-b border-border bg-card px-3 py-2 sm:-mx-4 sm:-mt-4 sm:px-4" data-testid="fullscreen-bar">
+          <p className="m-0 flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid="esc-hint">
+            <kbd className="lab-mono rounded-sm border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground">Esc</kbd>
+            <span className="truncate">Exit full screen</span>
           </p>
           <button
             type="button"
             onClick={exitFullscreen}
             data-testid="exit-fullscreen"
             title="Exit full screen (Esc)"
-            className="lab-mono flex min-h-9 shrink-0 items-center gap-2 rounded-[6px] border border-slate-400 bg-white/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+            className="flex min-h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--brand-yellow,#ffc933)]"
           >
-            <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
             </svg>
             Exit full screen
@@ -1232,10 +1293,17 @@ export function HldBoard({
           <ReactFlowProvider key={generation}>
             <Editor
               spec={mineSpec}
-              onReset={() => { setSeed(null); setGeneration((g) => g + 1); }}
+              initialDraft={draft}
+              onReset={() => {
+                latestDraft.current = null;
+                setDraft(null);
+                setSeed(null);
+                setGeneration((g) => g + 1);
+              }}
               onRun={() => setEverRan(true)}
               onRunDone={onRunDone}
               onSnapshot={onSnapshot}
+              onDraftChange={onDraftChange}
               canOpenSolution={everRan}
               onOpenSolution={() => { setCompare(null); setMode("solution"); }}
               isFullscreen={isFullscreen}
@@ -1251,7 +1319,13 @@ export function HldBoard({
                 solutionMode
                 onReset={() => undefined}
                 onBack={() => setMode("mine")}
-                onCopy={() => { setSeed(spec.solution!.board); setGeneration((g) => g + 1); setMode("mine"); }}
+                onCopy={() => {
+                  latestDraft.current = null;
+                  setDraft(null);
+                  setSeed(spec.solution!.board);
+                  setGeneration((g) => g + 1);
+                  setMode("mine");
+                }}
                 onCompare={() => {
                   if (mine.current) setCompare(compareDesigns(spec, mine.current.board, runChallenge(spec, mine.current.board, mine.current.load)));
                 }}

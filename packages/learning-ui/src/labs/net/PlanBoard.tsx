@@ -15,12 +15,61 @@ import { networkOf, parseCidr, usableHosts } from "./ip";
 
 const TONES = ["bg-sky-500", "bg-amber-500", "bg-emerald-500", "bg-violet-500", "bg-rose-500", "bg-cyan-500", "bg-lime-500", "bg-fuchsia-500"];
 
-export function PlanBoard({ plan, solution }: { plan: PlanSpec; solution?: NetSolution }) {
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+interface PlanSnapshot {
+  version: 1;
+  kind: "net-plan";
+  answers: Record<string, string>;
+}
+
+function parsePlanSnapshot(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object") return {};
+  const obj = raw as Record<string, unknown>;
+  if (obj.version !== 1 || obj.kind !== "net-plan" || !obj.answers || typeof obj.answers !== "object" || Array.isArray(obj.answers)) {
+    return {};
+  }
+  const clean: Record<string, string> = {};
+  for (const [key, value] of Object.entries(obj.answers as Record<string, unknown>)) {
+    if (typeof value === "string" && value.length <= 64) clean[key] = value;
+  }
+  return clean;
+}
+
+export interface PlanBoardResult {
+  passed: number;
+  total: number;
+  allPass: boolean;
+  designSnapshot: PlanSnapshot;
+}
+
+export function PlanBoard({
+  plan,
+  solution,
+  initialSnapshot,
+  onResult,
+}: {
+  plan: PlanSpec;
+  solution?: NetSolution;
+  initialSnapshot?: unknown;
+  onResult?: (result: PlanBoardResult) => void;
+}) {
+  const [answers, setAnswers] = useState<Record<string, string>>(() => parsePlanSnapshot(initialSnapshot));
   const parent = parseCidr(plan.parent) as Cidr;
   const size = 2 ** (32 - parent.prefix);
   const start = networkOf(parent);
   const result = useMemo(() => checkPlan(plan, answers), [plan, answers]);
+
+  function updateAnswers(next: Record<string, string>) {
+    setAnswers(next);
+    if (!onResult || plan.needs.length === 0) return;
+    const checked = checkPlan(plan, next);
+    const passed = checked.needs.filter((n) => n.ok).length;
+    onResult({
+      passed,
+      total: plan.needs.length,
+      allPass: checked.allPass,
+      designSnapshot: { version: 1, kind: "net-plan", answers: next },
+    });
+  }
 
   return (
     <div className="w-full space-y-3 rounded-2xl border border-border bg-background p-3">
@@ -68,7 +117,7 @@ export function PlanBoard({ plan, solution }: { plan: PlanSpec; solution?: NetSo
               </div>
               <input
                 value={answers[need.id] ?? ""}
-                onChange={(e) => setAnswers({ ...answers, [need.id]: e.target.value })}
+                onChange={(e) => updateAnswers({ ...answers, [need.id]: e.target.value })}
                 placeholder="for example 10.20.0.0/26"
                 spellCheck={false}
                 aria-label={`Block for ${need.label}`}
@@ -96,7 +145,7 @@ export function PlanBoard({ plan, solution }: { plan: PlanSpec; solution?: NetSo
           solution={solution}
           plan={plan}
           answers={answers}
-          onFill={() => setAnswers(Object.fromEntries(Object.entries(solution.blocks ?? {}).map(([id, b]) => [id, b.block])))}
+          onFill={() => updateAnswers(Object.fromEntries(Object.entries(solution.blocks ?? {}).map(([id, b]) => [id, b.block])))}
         />
       )}
     </div>
