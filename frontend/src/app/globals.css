@@ -1134,6 +1134,13 @@ body:has([data-audiobook-bar]) {
     --tw-prose-th-borders: var(--border);
     --tw-prose-td-borders: var(--border);
   }
+  /* Inline code can hold a long command, path or address. Let it wrap so a phone page does not scroll sideways and quiz cards do not cut it off. Table cells keep it whole, because tables scroll on their own. */
+  .prose :not(pre) > code {
+    overflow-wrap: anywhere;
+  }
+  .prose :is(td, th) code {
+    overflow-wrap: normal;
+  }
   .dark .prose,
   .dark .prose.prose-neutral {
     @apply prose-invert;
