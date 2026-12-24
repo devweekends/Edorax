@@ -17,10 +17,10 @@ export { PHASE_MS };
 
 function Stat({ label, value, ok, hint }: { label: string; value: string; ok: boolean; hint: string }) {
   return (
-    <div className="rounded-[8px] border border-border border-l-[3px] bg-card px-2.5 py-2" style={{ borderLeftColor: ok ? "var(--lab-ok)" : "var(--lab-down)" }}>
-      <div className="lab-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
-      <div className={`lab-mono mt-0.5 text-[16px] font-bold leading-tight tabular-nums ${okText(ok)}`}>{value}</div>
-      <div className="mt-0.5 text-[10px] leading-tight text-muted-foreground">{hint}</div>
+    <div className="rounded-lg border border-border bg-card px-2.5 py-2">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className={`lab-mono mt-0.5 text-sm font-semibold leading-tight tabular-nums ${okText(ok)}`}>{value}</div>
+      <div className="mt-0.5 text-[11px] leading-tight text-muted-foreground">{hint}</div>
     </div>
   );
 }
@@ -75,14 +75,14 @@ function ResultCheckRow({
         ) : null}
       </div>
 
-      <div className="mt-3 ml-9 grid grid-cols-2 overflow-hidden rounded-[8px] border border-border bg-[color:var(--lab-recessed)]/40">
-        <div className="border-r border-border px-3 py-2.5">
-          <div className="lab-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Need</div>
-          <div className="mt-1 text-[13px] font-medium leading-snug text-foreground">{text(check.target)}</div>
+      <div className="mt-3 ml-9 grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-[color:var(--lab-recessed)]/40">
+        <div className="border-r border-border px-3 py-2">
+          <div className="text-xs text-muted-foreground">Need</div>
+          <div className="mt-0.5 text-[13px] font-medium leading-snug text-foreground">{text(check.target)}</div>
         </div>
-        <div className="px-3 py-2.5">
-          <div className="lab-mono text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Got</div>
-          <div className={`lab-mono mt-1 text-[13px] font-bold leading-snug ${okText(false)}`}>{text(check.measured)}</div>
+        <div className="px-3 py-2">
+          <div className="text-xs text-muted-foreground">Got</div>
+          <div className={`lab-mono mt-0.5 text-[13px] font-semibold leading-snug ${okText(false)}`}>{text(check.measured)}</div>
         </div>
       </div>
 
@@ -151,36 +151,30 @@ export function ResultsDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm lab-results-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/50 p-3 lab-results-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="lab-results-title"
-        className="lab-results-dialog relative flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-[18px] border border-border bg-[color:var(--lab-module)] shadow-2xl"
+        className="lab-results-dialog relative flex max-h-[90vh] w-full max-w-[540px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg"
       >
-        <header className="relative shrink-0 px-5 pt-5 sm:px-6">
-          <button type="button" onClick={onClose} className="absolute right-3 top-3 z-10 flex size-8 items-center justify-center rounded-full text-lg leading-none text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close results">×</button>
+        <header className="relative shrink-0 border-b border-border px-5 py-4">
+          <button type="button" onClick={onClose} className="absolute right-3 top-3 z-10 flex size-8 items-center justify-center rounded-md text-lg leading-none text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close results">×</button>
 
-          <p className="lab-mono text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Test results</p>
-          <h2 id="lab-results-title" className="lab-display mt-1.5 pr-8 text-[22px] font-semibold leading-tight text-foreground sm:text-[24px]">
+          <h2 id="lab-results-title" className="pr-8 text-lg font-semibold leading-tight text-foreground">
             {report.allPass
-              ? "Your design passes"
-              : `${remaining} ${remaining === 1 ? "check" : "checks"} still need a fix`}
+              ? "All checks passed"
+              : `${remaining} ${remaining === 1 ? "check" : "checks"} failed`}
           </h2>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
-            {report.allPass
-              ? "Every target in this model is met."
-              : "Compare what you need with what you got, then change the board."}
-          </p>
 
-          <div className="mt-4" aria-label={`${report.passed} of ${report.total} checks passed`}>
-            <div className="mb-1.5 flex items-center justify-between text-[12px]">
-              <span className="font-medium text-foreground">{report.passed} of {report.total} passed</span>
-              <span className={report.allPass ? "font-medium text-[color:var(--lab-ok-ink)]" : "font-medium text-muted-foreground"}>
-                {report.allPass ? "Ready" : `${remaining} left`}
+          <div className="mt-3" aria-label={`${report.passed} of ${report.total} checks passed`}>
+            <div className="mb-1.5 flex items-center justify-between text-xs">
+              <span className="font-medium tabular-nums text-foreground">{report.passed} of {report.total} passed</span>
+              <span className={report.allPass ? "font-medium text-[color:var(--lab-ok-ink)]" : "font-medium tabular-nums text-muted-foreground"}>
+                {report.allPass ? "Passed" : `${remaining} remaining`}
               </span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-[color:var(--lab-recessed)]">
+            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
               <div
                 className={`h-full rounded-full transition-[width] ${report.allPass ? "bg-[color:var(--lab-ok)]" : "bg-[color:var(--lab-accent)]"}`}
                 style={{ width: `${passPct}%` }}
@@ -189,7 +183,7 @@ export function ResultsDialog({
           </div>
         </header>
 
-        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-2 pt-5 sm:px-6">
+        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {failed.length > 0 ? (
             <section aria-label="Checks to fix">
               <ol>
@@ -209,8 +203,8 @@ export function ResultsDialog({
           {passed.length > 0 ? (
             <section aria-label="Passed checks" className={failed.length > 0 ? "mt-2 border-t border-border/70 pt-3" : undefined}>
               {failed.length > 0 ? (
-                <p className="mb-1 lab-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                  Already passing · {passed.length}
+                <p className="mb-1 text-xs font-medium text-muted-foreground">
+                  Passing ({passed.length})
                 </p>
               ) : null}
               <ul>
@@ -228,11 +222,11 @@ export function ResultsDialog({
           ) : null}
         </div>
 
-        <footer className="flex shrink-0 gap-2 border-t border-border px-5 py-3.5 sm:px-6">
-          <button type="button" onClick={() => { onClose(); onRunAgain(); }} className="flex-1 rounded-[10px] border border-border bg-card px-4 py-2.5 text-[13px] font-semibold text-foreground hover:bg-muted">
+        <footer className="flex shrink-0 gap-2 border-t border-border px-5 py-3">
+          <button type="button" onClick={() => { onClose(); onRunAgain(); }} className="flex-1 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted">
             Run again
           </button>
-          <button type="button" onClick={onClose} className="flex-[1.3] rounded-[10px] bg-emerald-600 px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm hover:bg-emerald-500">
+          <button type="button" onClick={onClose} className="flex-[1.3] rounded-lg bg-[color:var(--lab-accent)] px-4 py-2 text-sm font-semibold text-[color:var(--lab-on-accent)] hover:opacity-90">
             {report.allPass ? "Back to board" : "Fix on board"}
           </button>
         </footer>
@@ -296,13 +290,13 @@ export function RunPanel({
   const verdict =
     state === "done"
       ? report.allPass
-        ? `${report.total} of ${report.total} checks passed. Design accepted.`
-        : `${report.passed} of ${report.total} checks passed. Fix the ones marked fail, then run again.`
+        ? `${report.total} of ${report.total} checks passed`
+        : `${report.passed} of ${report.total} checks passed`
       : state === "stale"
-        ? "You changed the design. Run again to check it."
+        ? "Design changed. Run again to verify."
         : state === "running"
-          ? "Running the design through every scenario..."
-          : `${report.total} checks will run${functional.length > 0 ? `: ${functional.length} on what it does (functional) and ${nonFunctional.length} on how well it does it (non-functional)` : ""}. Press Run.`;
+          ? `Scenario ${(running ?? 0) + 1} of ${report.phases.length}`
+          : `${report.total} checks ready`;
 
   return (
     <TestsDock
@@ -316,23 +310,24 @@ export function RunPanel({
       className={COLUMN_LOOK[columnFrom]}
       testId="run-panel"
     >
-      <div className="sticky top-0 z-10 border-b border-border bg-card/95 px-3.5 py-3 backdrop-blur">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="lab-mono text-[9.5px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Test suite</div>
-            <h3 className="lab-display mt-0.5 text-[15px] font-semibold text-foreground">
-              {state === "running" ? `Running scenario ${(running ?? 0) + 1} of ${report.phases.length}` : state === "done" ? "Run complete" : state === "stale" ? "Design changed" : "Ready to test"}
-            </h3>
-          </div>
+      <div className="sticky top-0 z-10 border-b border-border bg-card px-3.5 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-foreground">Tests</h3>
           <div className="flex shrink-0 items-center gap-1.5">
-            <button type="button" onClick={onOpenResults} disabled={!ran} className={`lab-mono rounded-full border px-2.5 py-1 text-[11px] font-bold tabular-nums disabled:cursor-default ${state === "done" ? (report.allPass ? "border-[color:var(--lab-ok)]/60 bg-[color:var(--lab-ok)]/10 text-[color:var(--lab-ok-ink)]" : "border-[color:var(--lab-down)]/60 bg-[color:var(--lab-down-fill)]/50 text-[color:var(--lab-down-ink)]") : "border-border bg-muted text-muted-foreground"}`} title={ran ? "Open detailed results" : undefined}>
-              {state === "done" ? `${report.passed}/${report.total} passed` : `${report.total} checks`}
+            <button
+              type="button"
+              onClick={onOpenResults}
+              disabled={!ran}
+              className={`lab-mono rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums disabled:cursor-default ${state === "done" ? (report.allPass ? "border-[color:var(--lab-ok)]/40 bg-[color:var(--lab-ok)]/10 text-[color:var(--lab-ok-ink)]" : "border-[color:var(--lab-down)]/40 bg-[color:var(--lab-down-fill)]/40 text-[color:var(--lab-down-ink)]") : "border-border bg-muted text-muted-foreground"}`}
+              title={ran ? "Open results" : undefined}
+            >
+              {state === "done" ? `${report.passed}/${report.total}` : `${report.total}`}
             </button>
             <TestsDockClose onClose={onToggle} />
           </div>
         </div>
         <p
-          className={`mt-2 text-[12px] leading-snug ${state === "done" ? okText(report.allPass) : "text-muted-foreground"}`}
+          className={`mt-1 text-xs tabular-nums ${state === "done" ? okText(report.allPass) : "text-muted-foreground"}`}
           aria-live="polite"
           data-testid="verdict"
         >
@@ -343,19 +338,17 @@ export function RunPanel({
       <div className="space-y-4 p-3.5">
         <section aria-labelledby="lab-brief-heading">
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <h4 id="lab-brief-heading" className="lab-mono text-[9.5px] font-bold uppercase tracking-[0.14em] text-muted-foreground">The brief</h4>
-            {fixedLoad ? <span className="lab-mono rounded-full bg-[color:var(--lab-accent)]/10 px-2 py-0.5 text-[9.5px] font-bold text-[color:var(--lab-accent)]">{load.toLocaleString()} req/s</span> : null}
+            <h4 id="lab-brief-heading" className="text-xs font-semibold text-foreground">Brief</h4>
+            {fixedLoad ? <span className="lab-mono text-xs font-medium text-muted-foreground">{load.toLocaleString()} req/s</span> : null}
           </div>
-          <div className="rounded-[8px] border border-border bg-card p-3 shadow-sm">
-            <p className="text-[12px] leading-relaxed text-foreground">{text(spec.scenario)}</p>
-          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">{text(spec.scenario)}</p>
         </section>
 
         <section aria-labelledby="lab-scenarios-heading">
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <h4 id="lab-scenarios-heading" className="lab-mono text-[9.5px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Test scenarios</h4>
+            <h4 id="lab-scenarios-heading" className="text-xs font-semibold text-foreground">Scenarios</h4>
             {previewId && running === null ? (
-              <button type="button" onClick={onBack} className="text-[10.5px] font-semibold text-[color:var(--lab-accent)] hover:underline">Back to design</button>
+              <button type="button" onClick={onBack} className="text-xs font-medium text-[color:var(--lab-accent)] hover:underline">Back to design</button>
             ) : null}
           </div>
           <ol className="space-y-1.5" data-testid="phase-timeline">
@@ -370,16 +363,16 @@ export function RunPanel({
                     disabled={!ran || running !== null}
                     onClick={() => onShow(phase.id)}
                     aria-current={active ? "step" : undefined}
-                    className={`w-full rounded-[8px] border px-2.5 py-2 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--lab-accent)] disabled:cursor-default ${active ? "border-[color:var(--lab-accent)] bg-[color:var(--lab-accent)]/10" : "border-border bg-card hover:bg-muted"}`}
+                    className={`w-full rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--brand-yellow,#ffc933)] disabled:cursor-default ${active ? "border-[color:var(--lab-accent)] bg-[color:var(--lab-accent)]/10" : "border-border bg-card hover:bg-muted"}`}
                   >
                     <span className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className={`lab-mono flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${active ? "bg-[color:var(--lab-accent)] text-[color:var(--lab-on-accent)]" : "bg-muted text-muted-foreground"}`}>{index + 1}</span>
-                        <span className="truncate text-[12px] font-semibold text-foreground">{text(phase.title)}</span>
+                        <span className={`lab-mono flex size-5 shrink-0 items-center justify-center rounded-sm text-[11px] font-semibold ${active ? "bg-[color:var(--lab-accent)] text-[color:var(--lab-on-accent)]" : "bg-muted text-muted-foreground"}`}>{index + 1}</span>
+                        <span className="truncate text-xs font-medium text-foreground">{text(phase.title)}</span>
                       </span>
-                      <span className="lab-mono shrink-0 text-[9.5px] text-muted-foreground">{ran ? `${phasePassed}/${phaseChecks.length}` : phaseChecks.length}</span>
+                      <span className="lab-mono shrink-0 text-xs text-muted-foreground">{ran ? `${phasePassed}/${phaseChecks.length}` : phaseChecks.length}</span>
                     </span>
-                    {active ? <span className="mt-1.5 block pl-7 text-[10.5px] leading-snug text-muted-foreground">{phase.applicable ? text(phase.story) : `This design has no ${text(phase.missing ?? "part")}, so there is nothing to lose.`}</span> : null}
+                    {active ? <span className="mt-1.5 block pl-7 text-xs leading-snug text-muted-foreground">{phase.applicable ? text(phase.story) : `No ${text(phase.missing ?? "part")} on board.`}</span> : null}
                   </button>
                 </li>
               );
@@ -388,46 +381,43 @@ export function RunPanel({
         </section>
 
         <section aria-labelledby="lab-metrics-heading">
-          <h4 id="lab-metrics-heading" className="lab-mono mb-1.5 text-[9.5px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Live design metrics</h4>
+          <h4 id="lab-metrics-heading" className="mb-1.5 text-xs font-semibold text-foreground">Metrics</h4>
         {fixedLoad ? (
           null
         ) : (
           <>
-            <label className="flex items-center justify-between text-[12px] text-muted-foreground" htmlFor="lab-load">
-              <span>Traffic sent (offered load)</span>
-              <span className="lab-mono font-bold tabular-nums text-foreground">{load.toLocaleString()} req/s</span>
+            <label className="flex items-center justify-between text-xs text-muted-foreground" htmlFor="lab-load">
+              <span>Load</span>
+              <span className="lab-mono font-semibold tabular-nums text-foreground">{load.toLocaleString()} req/s</span>
             </label>
             <input id="lab-load" type="range" min={500} max={12000} step={500} value={load}
               onChange={(e) => onLoad(Number(e.target.value))} className="mb-3 w-full accent-[color:var(--lab-accent)]" />
           </>
         )}
         <div className="grid grid-cols-2 gap-2">
-          <Stat label="Can serve" value={`${result.capacityCeiling.toLocaleString()}/s`} ok={result.pass.rps} hint={targets.rps ? `need ${targets.rps.toLocaleString()}` : "no target"} />
-          <Stat label="Slowest 1 in 100 (p99)" value={`${result.p99Ms} ms`} ok={result.pass.p99} hint={targets.p99Ms ? `under ${targets.p99Ms}` : "no target"} />
-          <Stat label="Stays up (availability)" value={`${(result.availability * 100).toFixed(2)}%`} ok={result.pass.availability} hint={targets.availability ? `need ${(targets.availability * 100).toFixed(1)}%` : "no target"} />
-          <Stat label="Cost" value={`$${result.costPerHour.toFixed(2)}/h`} ok={result.pass.budget} hint={targets.budgetPerHour ? `budget $${targets.budgetPerHour}` : "no target"} />
+          <Stat label="Capacity" value={`${result.capacityCeiling.toLocaleString()}/s`} ok={result.pass.rps} hint={targets.rps ? `Need ${targets.rps.toLocaleString()}/s` : "No target"} />
+          <Stat label="p99 latency" value={`${result.p99Ms} ms`} ok={result.pass.p99} hint={targets.p99Ms ? `Under ${targets.p99Ms} ms` : "No target"} />
+          <Stat label="Availability" value={`${(result.availability * 100).toFixed(2)}%`} ok={result.pass.availability} hint={targets.availability ? `Need ${(targets.availability * 100).toFixed(1)}%` : "No target"} />
+          <Stat label="Cost" value={`$${result.costPerHour.toFixed(2)}/h`} ok={result.pass.budget} hint={targets.budgetPerHour ? `Under $${targets.budgetPerHour}/h` : "No target"} />
         </div>
-        {result.failure ? <p className="mt-2 text-[12px] font-semibold text-[color:var(--lab-down-ink)]">{text(result.failure)}</p> : null}
+        {result.failure ? <p className="mt-2 text-xs font-semibold text-[color:var(--lab-down-ink)]">{text(result.failure)}</p> : null}
         {result.dropped > 0.5 || result.blocked > 0.5 || result.backlog > 0.5 ? (
-          <ul className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
-            {result.dropped > 0.5 ? <li>Turning away {Math.round(result.dropped).toLocaleString()}/s (over a limit)</li> : null}
-            {result.blocked > 0.5 ? <li>Firewall blocking {Math.round(result.blocked).toLocaleString()}/s</li> : null}
-            {result.backlog > 0.5 ? <li>The queue is falling behind by {Math.round(result.backlog).toLocaleString()}/s: add workers</li> : null}
+          <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+            {result.dropped > 0.5 ? <li>Dropped {Math.round(result.dropped).toLocaleString()}/s</li> : null}
+            {result.blocked > 0.5 ? <li>Blocked {Math.round(result.blocked).toLocaleString()}/s</li> : null}
+            {result.backlog > 0.5 ? <li>Queue backlog {Math.round(result.backlog).toLocaleString()}/s</li> : null}
           </ul>
         ) : null}
         </section>
 
         <section aria-labelledby="lab-checks-heading">
-          <div className="mb-1.5 flex items-end justify-between gap-2">
-            <h4 id="lab-checks-heading" className="lab-mono text-[9.5px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Checks</h4>
-            <span className="text-[10px] text-muted-foreground">Target → measured → explanation</span>
-          </div>
-          <div className="space-y-4">
-          {[["What it does (functional)", functional], ["How well it does it (non-functional)", nonFunctional]].map(([title, list]) =>
+          <h4 id="lab-checks-heading" className="mb-2 text-xs font-semibold text-foreground">Checks</h4>
+          <div className="space-y-3">
+          {[["Functional", functional], ["Non-functional", nonFunctional]].map(([title, list]) =>
             (list as CheckResult[]).length === 0 ? null : (
               <section key={title as string} aria-label={`${title} checks`}>
-                <h5 className="lab-display mb-1.5 mt-1 flex items-center justify-between gap-2 text-[12px] font-semibold text-foreground">
-                  {title as string} <span className="font-normal tabular-nums">({(list as CheckResult[]).filter((c) => revealedFor(c) && c.pass).length}/{(list as CheckResult[]).length})</span>
+                <h5 className="mb-1.5 flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+                  {title as string} <span className="lab-mono tabular-nums">{(list as CheckResult[]).filter((c) => revealedFor(c) && c.pass).length}/{(list as CheckResult[]).length}</span>
                 </h5>
                 <ul className="space-y-2">
                   {(list as CheckResult[]).map((c) => (

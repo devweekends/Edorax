@@ -5,6 +5,7 @@ import { LAB_KINDS, type LabKindId } from "@/lib/learn-areas";
 import { shellCollections, visualCollections, type LabCollection } from "@/lib/lab-collections";
 import { labTopicStyle } from "@/lib/lab-topics";
 import { visualLabGroups } from "@/lib/visual-labs";
+import { loadVisualLabProgress } from "@/lib/visual-labs-server";
 import { loadGuidedTracks } from "@/lib/guided-labs-server";
 import { loadShellLabProgress, loadShellLabs } from "@/lib/shell-labs-server";
 import { shellLevelLabel, shellTopicLabel, type PublicShellLab } from "@/lib/shell-labs";
@@ -50,12 +51,21 @@ export default async function LabsPage({ searchParams }: { searchParams: SearchP
   const oldTopic = one(query.topic);
   if (oldKind && LAB_KINDS.some((item) => item.id === oldKind)) redirect(oldTopic && /^[a-z0-9-]+$/.test(oldTopic) ? `/labs/${oldTopic}` : `/labs#${oldKind}`);
 
-  const [guided, shellLabs, shellProgress] = await Promise.all([loadGuidedTracks(), loadShellLabs(), loadShellLabProgress()]);
+  const [guided, shellLabs, shellProgress, visualProgress] = await Promise.all([
+    loadGuidedTracks(),
+    loadShellLabs(),
+    loadShellLabProgress(),
+    loadVisualLabProgress(),
+  ]);
   const shell = shellCollections(shellLabs);
-  const visual = visualCollections(visualLabGroups());
+  const visualGroups = visualLabGroups();
+  const visual = visualCollections(visualGroups);
   const shellInBrowser = shellLabs.filter((lab) => lab.browser).length;
   const finished = Object.fromEntries(
     shell.map((item) => [item.id, shellLabs.filter((lab) => lab.topic === item.id && lab.steps.length > 0 && stepsDone(lab, shellProgress[lab.slug]) >= lab.steps.length).length]),
+  );
+  const visualFinished = Object.fromEntries(
+    visualGroups.map((group) => [group.id, group.labs.filter((lab) => visualProgress[lab.slug]?.passed).length]),
   );
 
   // The featured lab: one the learner has started, else the first lab not done yet (browser labs first).
@@ -112,7 +122,7 @@ export default async function LabsPage({ searchParams }: { searchParams: SearchP
         </LabSection>
 
         <LabSection id="visual" title="Visual labs" count={visual.reduce((sum, item) => sum + item.count, 0)} intro="Design a system on a board, choose what to break, and press Run. No code, and it runs in your browser.">
-          <Collections items={visual} />
+          <Collections items={visual} finished={visualFinished} />
         </LabSection>
 
         <LabSection

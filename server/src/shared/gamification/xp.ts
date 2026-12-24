@@ -11,6 +11,7 @@ export const XP_SOURCES = [
   "course_completed",
   "weekly_goal_met",
   "daily_goal_met",
+  "visual_lab_passed",
 ] as const;
 export type XpSource = (typeof XP_SOURCES)[number];
 
@@ -29,6 +30,8 @@ export const XP_AMOUNTS = {
   weekly_goal_met: 25,
   /** Brand daily-goal reward; no streak freeze (freezes stay on the weekly goal). */
   daily_goal_met: 10,
+  /** Every check passed on a visual lab. One award per lab slug. */
+  visual_lab_passed: 15,
 } as const satisfies Record<XpSource, number>;
 
 /** XP for passing a quiz chapter on a given try. Retakes after passing earn nothing (one key per chapter). */
@@ -44,6 +47,7 @@ export function quizPassedXp(attempt: number): number {
  */
 export const XP_DAILY_CAPS: Partial<Record<XpSource, number>> = {
   light_chapter_completed: 5,
+  visual_lab_passed: 5,
 };
 
 /** Award keys: one per moment, so retries, two tabs or a progress recompute award once. */
@@ -55,4 +59,5 @@ export const xpKeys = {
   course: (courseId: string) => `course:${courseId}`,
   weeklyGoal: (weekStartDayKey: string) => `weekly_goal:${weekStartDayKey}`,
   dailyGoal: (dayKey: string) => `daily_goal:${dayKey}`,
+  visualLab: (labSlug: string) => `visual_lab:${labSlug}`,
 };

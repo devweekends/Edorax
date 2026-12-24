@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { HldLabSpec } from "./types";
-import { HldBoard } from "./HldBoard";
+import { HldBoard, type RunScore } from "./HldBoard";
 import { BOARD_CSS, colorOf, tint } from "./board-style";
 import { COMPONENT_CATALOG } from "./catalog";
 import { KindGlyph } from "./Glyph";
@@ -12,7 +12,15 @@ import { KindGlyph } from "./Glyph";
  * the learner deliberately starts, then put the actual board in its focused
  * workspace. Gallery and authoring views continue to render the full board.
  */
-export function CourseLabLauncher({ spec }: { spec: HldLabSpec }) {
+export function CourseLabLauncher({
+  spec,
+  initialSnapshot,
+  onRunDone,
+}: {
+  spec: HldLabSpec;
+  initialSnapshot?: unknown;
+  onRunDone?: (score: RunScore) => void;
+}) {
   const [launched, setLaunched] = useState(false);
   const [hasLaunched, setHasLaunched] = useState(false);
   const previewNodes = (spec.startingBoard?.nodes ?? []).slice(0, 4);
@@ -128,9 +136,11 @@ export function CourseLabLauncher({ spec }: { spec: HldLabSpec }) {
       {hasLaunched ? (
         <HldBoard
           spec={spec}
+          initialSnapshot={initialSnapshot}
           fullscreenActive={launched}
           hideWhenInline
           onExitFullscreen={() => setLaunched(false)}
+          onRunDone={onRunDone}
         />
       ) : null}
     </figure>

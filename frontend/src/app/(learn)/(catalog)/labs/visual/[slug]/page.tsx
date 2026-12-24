@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { Lab } from "@buildment/learning-ui/labs/Lab";
+import { VisualLabRunner } from "@/components/labs/VisualLabRunner";
 import { SITE_SHARE_IMAGE } from "@/lib/site";
 import { fitDescription } from "@/lib/seo";
 import { isLabSlug } from "@/shared/lab/slugs";
 import { visualLabSummary } from "@/lib/visual-labs";
+import { loadVisualLabDetail } from "@/lib/visual-labs-server";
 
 type Params = Promise<{ slug: string }>;
 
@@ -29,6 +30,9 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 export default async function VisualLabPage({ params }: { params: Params }) {
   const { slug } = await params;
   if (!isLabSlug(slug)) notFound();
+  const lab = visualLabSummary(slug);
+  if (!lab) notFound();
+  const { signedIn, progress } = await loadVisualLabDetail(slug);
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
       <Link
@@ -40,7 +44,13 @@ export default async function VisualLabPage({ params }: { params: Params }) {
       </Link>
       {/* data-nosnippet: the board's labels and readouts; the meta description says what the lab is. */}
       <div data-nosnippet="">
-        <Lab key={slug} slug={slug} />
+        <VisualLabRunner
+          slug={slug}
+          title={lab.title}
+          purpose={lab.purpose}
+          signedIn={signedIn}
+          initialProgress={progress}
+        />
       </div>
     </div>
   );

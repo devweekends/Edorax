@@ -34,7 +34,7 @@ export function TopicBadge({ topic, size = "md" }: { topic: LabTopicStyle; size?
   );
 }
 
-function ProgressLine({ done, total }: { done: number; total: number }) {
+function ProgressLine({ done, total, unit = "steps" }: { done: number; total: number; unit?: string }) {
   return done >= total ? (
     <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">
       <Check className="size-4" aria-hidden />
@@ -46,7 +46,7 @@ function ProgressLine({ done, total }: { done: number; total: number }) {
         <span className="block h-full rounded-full bg-emerald-600" style={{ width: `${(done / total) * 100}%` }} />
       </span>
       <span className="shrink-0 text-muted-foreground">
-        {done} of {total} steps
+        {done} of {total} {unit}
       </span>
     </span>
   );
@@ -69,8 +69,8 @@ export function LabCard({
   /** Short facts under the text, such as "Beginner", "30 min", "5 steps". */
   facts?: string[];
   tag?: ReactNode;
-  /** Steps passed out of all steps. Shown only when the learner has started. */
-  progress?: { done: number; total: number };
+  /** Steps or checks passed out of total. Shown only when the learner has started. */
+  progress?: { done: number; total: number; unit?: string };
 }) {
   const started = progress && progress.done > 0 && progress.total > 0;
   const inner = (
@@ -94,7 +94,7 @@ export function LabCard({
         </div>
         {started ? (
           <div className="mt-2.5">
-            <ProgressLine done={progress.done} total={progress.total} />
+            <ProgressLine done={progress.done} total={progress.total} unit={progress.unit} />
           </div>
         ) : null}
       </div>

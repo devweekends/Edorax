@@ -36,13 +36,45 @@ import { buildWorld } from "./model";
 
 const button = "min-h-9 rounded-lg border border-border px-3 py-1 text-sm font-medium hover:bg-muted";
 
-export function BuildBoard({ spec }: { spec: NetLabSpec }) {
+interface BuildSnapshot {
+  version: 1;
+  kind: "net-build";
+  state: BuildState;
+}
+
+function parseBuildSnapshot(raw: unknown): BuildState | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.version !== 1 || obj.kind !== "net-build" || !obj.state || typeof obj.state !== "object") return null;
+  const s = obj.state as Record<string, unknown>;
+  if (!Array.isArray(s.devices) || !Array.isArray(s.cables) || typeof s.nextId !== "number" || !Number.isFinite(s.nextId)) {
+    return null;
+  }
+  return obj.state as BuildState;
+}
+
+export interface BuildBoardResult {
+  passed: number;
+  total: number;
+  allPass: boolean;
+  designSnapshot: BuildSnapshot;
+}
+
+export function BuildBoard({
+  spec,
+  initialSnapshot,
+  onResult,
+}: {
+  spec: NetLabSpec;
+  initialSnapshot?: unknown;
+  onResult?: (result: BuildBoardResult) => void;
+}) {
   const parts = useMemo(() => spec.palette ?? [], [spec.palette]);
   const goals = useMemo(() => spec.goals ?? [], [spec.goals]);
   const names = useMemo(() => Object.fromEntries(parts.map((p) => [p.id, p.label])), [parts]);
   const canvasRef = useRef<HTMLDivElement | null>(null);
 
-  const [state, setState] = useState<BuildState>(emptyBuild);
+  const [state, setState] = useState<BuildState>(() => parseBuildSnapshot(initialSnapshot) ?? emptyBuild());
   const [selected, setSelected] = useState<Selection>(null);
   const [armed, setArmed] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -164,8 +196,17 @@ export function BuildBoard({ spec }: { spec: NetLabSpec }) {
     setWorld(next);
     setShell(first?.id ?? "");
     setRunId((n) => n + 1);
+    const passedCount = scored.filter((r) => r.pass).length;
     setPhase("run");
-    setNote(`Network running. ${scored.filter((r) => r.pass).length} of ${goals.length} goals pass.`);
+    setNote(`Network running. ${passedCount} of ${goals.length} goals pass.`);
+    if (onResult && goals.length > 0) {
+      onResult({
+        passed: passedCount,
+        total: goals.length,
+        allPass: passedCount === goals.length,
+        designSnapshot: { version: 1, kind: "net-build", state },
+      });
+    }
   }
 
   function edit() {

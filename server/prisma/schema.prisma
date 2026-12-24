@@ -365,6 +365,7 @@ model User {
   personalizedPrompts           PersonalizedPrompt[]
   capstoneChecks                CapstoneCheck[]
   shellLabProgress              ShellLabProgress[]
+  visualLabProgress             VisualLabProgress[]
   certificates                  Certificate[]
   appActivity                   UserAppActivity?
   appActivityDays               AppActivityDay[]
@@ -2291,6 +2292,27 @@ model ShellLabProgress {
 
   @@id([userId, labSlug])
   @@map("shell_lab_progress")
+}
+
+/// A learner's saved work and best check result for one visual lab.
+/// Keeps the latest design snapshot so the learner can return to their board, and records
+/// whether they passed all checks (first pass awards XP once through the ledger).
+model VisualLabProgress {
+  userId         String
+  labSlug        String
+  passed         Boolean   @default(false)
+  checksPassed   Int       @default(0)
+  checksTotal    Int       @default(0)
+  /// Optional board or answer snapshot for resuming the lab later.
+  designSnapshot Json?
+  passedAt       DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, labSlug])
+  @@index([userId, passed])
+  @@map("visual_lab_progress")
 }
 
 enum DesktopPlatform {

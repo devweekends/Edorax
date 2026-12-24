@@ -264,12 +264,66 @@ function Checks({ checks, results, action }: { checks: NetCheck[]; results: NetC
   );
 }
 
-export function NetBoard({ spec }: { spec: NetLabSpec }) {
+type NetCommandStep = { device: string; command: string };
+
+interface NetCommandSnapshot {
+  version: 1;
+  kind: "net-commands";
+  steps: NetCommandStep[];
+}
+
+function parseNetSnapshot(raw: unknown): NetCommandStep[] {
+  if (!raw || typeof raw !== "object") return [];
+  const obj = raw as Record<string, unknown>;
+  if (obj.version !== 1 || obj.kind !== "net-commands" || !Array.isArray(obj.steps)) return [];
+  const out: NetCommandStep[] = [];
+  for (const item of obj.steps.slice(0, 200)) {
+    if (!item || typeof item !== "object") continue;
+    const step = item as Record<string, unknown>;
+    if (typeof step.device === "string" && step.device && typeof step.command === "string" && step.command.trim()) {
+      out.push({ device: step.device, command: step.command.trim() });
+    }
+  }
+  return out;
+}
+
+export interface NetBoardResult {
+  passed: number;
+  total: number;
+  allPass: boolean;
+  designSnapshot: NetCommandSnapshot;
+}
+
+export function NetBoard({
+  spec,
+  initialSnapshot,
+  onResult,
+}: {
+  spec: NetLabSpec;
+  initialSnapshot?: unknown;
+  onResult?: (result: NetBoardResult) => void;
+}) {
   const topology = spec.topology as NetTopology;
   const shells = topology.devices.filter((d) => d.kind !== "switch");
-  const [world, setWorld] = useState<World>(() => buildWorld(topology));
+  const restored = useMemo(() => {
+    const steps = parseNetSnapshot(initialSnapshot);
+    const initialWorld = buildWorld(topology);
+    const initialLog: LogEntry[] = [];
+    const validSteps: NetCommandStep[] = [];
+    for (const step of steps) {
+      if (!initialWorld.devices[step.device]) continue;
+      const out = runCommand(initialWorld, step.device, step.command);
+      initialLog.push({ device: step.device, command: step.command, output: out.output });
+      validSteps.push(step);
+    }
+    return { world: initialWorld, log: initialLog, steps: validSteps };
+    // Replay saved steps only when mounting for this lab.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [world, setWorld] = useState<World>(() => restored.world);
   const [selected, setSelected] = useState<string>(spec.startDevice ?? shells[0]?.id ?? "");
-  const [log, setLog] = useState<LogEntry[]>([]);
+  const [log, setLog] = useState<LogEntry[]>(() => restored.log);
+  const [recordedSteps, setRecordedSteps] = useState<NetCommandStep[]>(() => restored.steps);
   const [line, setLine] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [historyAt, setHistoryAt] = useState(-1);
@@ -283,6 +337,18 @@ export function NetBoard({ spec }: { spec: NetLabSpec }) {
   const focus = stepper ? stepper.events[stepper.index] : undefined;
   const device = world.devices[selected];
 
+  function reportChecks(nextWorld: World, nextSteps: NetCommandStep[]) {
+    if (!onResult || !spec.checks || spec.checks.length === 0) return;
+    const checked = runChecks(nextWorld, spec.checks);
+    const passed = checked.filter((r) => r.pass).length;
+    onResult({
+      passed,
+      total: spec.checks.length,
+      allPass: passed === spec.checks.length,
+      designSnapshot: { version: 1, kind: "net-commands", steps: nextSteps.slice(-200) },
+    });
+  }
+
   function run(command: string) {
     const text = command.trim();
     if (!text) return;
@@ -292,11 +358,14 @@ export function NetBoard({ spec }: { spec: NetLabSpec }) {
     }
     const next = cloneWorld(world);
     const result: CommandResult = runCommand(next, selected, text);
+    const nextSteps = [...recordedSteps, { device: selected, command: text }].slice(-200);
     setWorld(next);
+    setRecordedSteps(nextSteps);
     setLog((l) => [...l, { device: selected, command: text, output: result.output }]);
     setHistory((h) => [...h, text]);
     setHistoryAt(-1);
     if (result.run && result.run.events.length > 0) setStepper(stepperFor(text, result.run));
+    reportChecks(next, nextSteps);
     requestAnimationFrame(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight }));
   }
 
@@ -304,9 +373,12 @@ export function NetBoard({ spec }: { spec: NetLabSpec }) {
     const steps = spec.solution?.steps ?? [];
     const next = cloneWorld(world);
     const entries = steps.map((s) => ({ device: s.device, command: s.command, output: runCommand(next, s.device, s.command).output }));
+    const nextSteps = [...recordedSteps, ...steps.map((s) => ({ device: s.device, command: s.command }))].slice(-200);
     setWorld(next);
+    setRecordedSteps(nextSteps);
     setLog((l) => [...l, ...entries]);
     setStepper(null);
+    reportChecks(next, nextSteps);
   }
 
   function stepperFor(title: string, r: Run): Stepper {
@@ -315,6 +387,7 @@ export function NetBoard({ spec }: { spec: NetLabSpec }) {
 
   function reset() {
     setWorld(buildWorld(topology));
+    setRecordedSteps([]);
     setLog([]);
     setStepper(null);
   }

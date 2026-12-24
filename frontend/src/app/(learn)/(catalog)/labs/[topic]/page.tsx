@@ -6,6 +6,7 @@ import { SITE_SHARE_IMAGE } from "@/lib/site";
 import { shellCollections, visualCollections } from "@/lib/lab-collections";
 import { labTopicStyle } from "@/lib/lab-topics";
 import { visualLabGroups } from "@/lib/visual-labs";
+import { loadVisualLabProgress } from "@/lib/visual-labs-server";
 import { loadShellLabProgress, loadShellLabs } from "@/lib/shell-labs-server";
 import { shellLevelLabel, type PublicShellLab } from "@/lib/shell-labs";
 import { AreaPage, StepList } from "@/components/areas/area-page";
@@ -61,6 +62,7 @@ export default async function LabCollectionPage({ params, searchParams }: { para
   const query = await searchParams;
 
   const progress = collection.kind === "shell" ? await loadShellLabProgress() : {};
+  const visualProgress = collection.kind === "visual" ? await loadVisualLabProgress() : {};
   const inBrowser = shellLabs.filter((lab) => lab.browser).length;
   // The one filter a shell collection has: only the labs that start in the browser.
   const where = collection.kind === "shell" && inBrowser > 0 && inBrowser < shellLabs.length ? pickFilter(query.where, ["browser"]) : null;
@@ -69,7 +71,12 @@ export default async function LabCollectionPage({ params, searchParams }: { para
     const [x, y] = [LEVEL_ORDER.indexOf(a), LEVEL_ORDER.indexOf(b)];
     return (x < 0 ? 99 : x) - (y < 0 ? 99 : y);
   });
-  const finished = shellLabs.filter((lab) => lab.steps.length > 0 && stepsDone(lab, progress[lab.slug]) >= lab.steps.length).length;
+  const finished =
+    collection.kind === "shell"
+      ? shellLabs.filter((lab) => lab.steps.length > 0 && stepsDone(lab, progress[lab.slug]) >= lab.steps.length).length
+      : group
+        ? group.labs.filter((lab) => visualProgress[lab.slug]?.passed).length
+        : 0;
 
   return (
     <AreaPage>
@@ -159,9 +166,27 @@ export default async function LabCollectionPage({ params, searchParams }: { para
 
         {group ? (
           <LabGrid>
-            {group.labs.map((lab) => (
-              <LabCard key={lab.slug} title={lab.title} body={lab.purpose} href={`/labs/visual/${lab.slug}`} topic={topic} facts={lab.challenge ? [`${lab.checks} checks`] : undefined} />
-            ))}
+            {group.labs.map((lab) => {
+              const saved = visualProgress[lab.slug];
+              const cardProgress = saved
+                ? saved.passed
+                  ? { done: Math.max(saved.checksTotal, 1), total: Math.max(saved.checksTotal, 1), unit: "checks" }
+                  : saved.checksTotal > 0
+                    ? { done: saved.checksPassed, total: saved.checksTotal, unit: "checks" }
+                    : undefined
+                : undefined;
+              return (
+                <LabCard
+                  key={lab.slug}
+                  title={lab.title}
+                  body={lab.purpose}
+                  href={`/labs/visual/${lab.slug}`}
+                  topic={topic}
+                  facts={lab.challenge ? [`${lab.checks} checks`] : undefined}
+                  progress={cardProgress}
+                />
+              );
+            })}
           </LabGrid>
         ) : null}
       </div>
