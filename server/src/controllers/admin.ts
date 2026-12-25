@@ -160,6 +160,10 @@ export async function transferOrganizationCourse(req: Request, res: Response) {
   ok(res, await organizations.transferCourseToOrganization(req.user!, param(req, "orgId"), param(req, "courseId")));
 }
 
+export async function transferOrganizationCourses(req: Request, res: Response) {
+  ok(res, await organizations.transferCoursesToOrganization(req.user!, param(req, "orgId"), req.body.courseIds));
+}
+
 export async function removeOrganizationMember(req: Request, res: Response) {
   await organizations.removeOrganizationMember(req.user!, param(req, "orgId"), param(req, "userId"));
   noContent(res);

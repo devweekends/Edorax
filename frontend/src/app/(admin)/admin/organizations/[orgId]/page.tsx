@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AdminActionForm } from "@/components/admin/admin-action-form";
 import { OrganizationCourseDrawer } from "@/components/admin/organization-course-drawer";
+import { OrganizationCourseTransferDrawer } from "@/components/admin/organization-course-transfer-drawer";
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { AdminPagination } from "@/components/admin/admin-pagination";
 import { paginateList } from "@/lib/admin-paginate";
@@ -38,7 +39,6 @@ import {
   rotateOrganizationCredentialFormAction,
   setAllocationAllowedAction,
   setOrganizationCouponPoolActiveAction,
-  transferOrganizationCourseAction,
 } from "@/server/actions/admin/organizations";
 import {
   AdminBackLink,
@@ -216,18 +216,7 @@ export default async function AdminOrganizationDetailPage({
             </tbody>
           </table>
         </div>
-        {transferableCourses.length > 0 ? <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
-          <div><h3 className="text-sm font-semibold">Transfer one instructor course</h3><p className="mt-1 text-xs text-muted-foreground">Choose a single course to move. Its enrollments and learner progress stay with it.</p></div>
-          {members.filter((member) => member.role === "MENTOR").map((member) => {
-            const courses = transferableCourses.filter((course) => course.instructorId === member.userId);
-            if (!courses.length) return null;
-            return <AdminActionForm key={member.userId} action={transferOrganizationCourseAction} submitLabel="Transfer course" pendingLabel="Transferring…" variant="outline" className="flex flex-wrap items-end gap-3" confirm={{ question: `Transfer one course into ${org.name}?`, description: "The selected course becomes organization-owned. Its existing learners, enrollments, and progress remain attached. Any unpaid instructor earnings must be paid before transfer.", confirmLabel: "Transfer course" }}>
-              <input type="hidden" name="organizationId" value={org.id} />
-              <span className="w-56 pb-2 text-xs text-muted-foreground">Instructor: {member.name || member.email}</span>
-              <label className="space-y-1 text-xs font-medium"><span>Course</span><select name="courseId" required defaultValue="" className={adminSelectClassName}><option value="" disabled>Choose one course…</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select></label>
-            </AdminActionForm>;
-          })}
-        </div> : null}
+        {transferableCourses.length > 0 ? <OrganizationCourseTransferDrawer organizationId={org.id} organizationName={org.name} courses={transferableCourses} instructors={members} /> : null}
       </AdminPanel>
 
       {pendingRequests.length > 0 ? (

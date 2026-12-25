@@ -44,6 +44,8 @@ import {
   organizationTypeBody,
   organizationMemberParams,
   organizationCourseTransferParams,
+  organizationCoursesTransferParams,
+  organizationCoursesTransferBody,
   grantAdminBody,
   grantInstructorBody,
   instructorAccessBody,
@@ -213,6 +215,7 @@ router.post("/organizations/:orgId/admins", validate({ params: orgIdParams, body
 router.patch("/organizations/:orgId/members/:userId/role", validate({ params: organizationMemberParams, body: organizationMemberRoleBody }), admin.updateOrganizationMemberRole);
 router.delete("/organizations/:orgId/members/:userId", validateParams(organizationMemberParams), admin.removeOrganizationMember);
 router.post("/organizations/:orgId/courses/:courseId/transfer", validateParams(organizationCourseTransferParams), admin.transferOrganizationCourse);
+router.post("/organizations/:orgId/courses/transfer", validate({ params: organizationCoursesTransferParams, body: organizationCoursesTransferBody }), admin.transferOrganizationCourses);
 router.post("/organizations/:orgId/credentials/rotate", validateParams(orgIdParams), admin.rotateCredential);
 router.put("/organizations/:orgId/allocations", validate({ params: orgIdParams, body: allocationsBody }), admin.upsertAllocations);
 router.patch(

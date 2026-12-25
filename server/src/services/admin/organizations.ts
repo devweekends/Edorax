@@ -341,22 +341,25 @@ export async function getOrganization(orgId: string): Promise<AdminOrganizationD
 }
 
 export async function transferCourseToOrganization(actor: AdminActor, orgId: string, courseId: string) {
-  const organization = await requireOrganization(orgId);
-  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true, title: true, mentorId: true, organizationId: true } });
-  if (!course) throw new NotFoundError("Course not found.");
-  if (course.organizationId) throw new UnprocessableError("This course already belongs to an organization.", "COURSE_ALREADY_ORGANIZATION_OWNED");
-  const mentor = await prisma.organizationMember.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: course.mentorId } }, select: { role: true } });
-  if (mentor?.role !== "MENTOR") throw new UnprocessableError("The instructor must be an organization mentor before their course can be transferred.", "ORGANIZATION_MENTOR_REQUIRED");
+  return transferCoursesToOrganization(actor, orgId, [courseId]);
+}
 
+export async function transferCoursesToOrganization(actor: AdminActor, orgId: string, courseIds: string[]) {
+  const organization = await requireOrganization(orgId);
   await prisma.$transaction(async (tx) => {
-    const unpaid = await tx.payment.count({ where: { status: "SUCCEEDED", instructorShareCents: { gt: 0 }, instructorPayoutStatus: "PENDING", enrollment: { courseId } } });
-    if (unpaid > 0) throw new UnprocessableError("This course has instructor earnings waiting to be paid out. Pay them out before transferring the course.", "COURSE_TRANSFER_BLOCKED");
-    const moved = await tx.course.updateMany({ where: { id: courseId, mentorId: course.mentorId, organizationId: null }, data: { organizationId: orgId, visibility: "ORGANIZATION" } });
-    if (moved.count !== 1) throw new UnprocessableError("The course ownership changed. Refresh the page and try again.", "COURSE_TRANSFER_CONFLICT");
-    await tx.organizationAuditEvent.create({ data: { organizationId: orgId, actorId: actor.id, action: "course.moved-to-organization", summary: `Platform admin moved “${course.title}” into the organization.`, metadata: { courseId, instructorId: course.mentorId } } });
-    await recordAdminAction(tx, { actor, action: ADMIN_AUDIT_ACTIONS.ORGANIZATION_ADMIN_ASSIGN, targetType: "Course", targetId: courseId, summary: `Moved ${course.title} into ${organization.name}`, metadata: { organizationId: orgId, instructorId: course.mentorId } });
+    const courses = await tx.course.findMany({ where: { id: { in: courseIds }, organizationId: null }, select: { id: true, title: true, mentorId: true } });
+    if (courses.length !== courseIds.length) throw new UnprocessableError("One or more selected courses are no longer available to transfer. Refresh the page and try again.", "COURSE_TRANSFER_CONFLICT");
+    const instructorIds = [...new Set(courses.map((course) => course.mentorId))];
+    const mentors = await tx.organizationMember.findMany({ where: { organizationId: orgId, userId: { in: instructorIds }, role: "MENTOR" }, select: { userId: true } });
+    if (mentors.length !== instructorIds.length) throw new UnprocessableError("Each selected instructor must be an organization mentor before their courses can be transferred.", "ORGANIZATION_MENTOR_REQUIRED");
+    const unpaid = await tx.payment.count({ where: { status: "SUCCEEDED", instructorShareCents: { gt: 0 }, instructorPayoutStatus: "PENDING", enrollment: { courseId: { in: courseIds } } } });
+    if (unpaid > 0) throw new UnprocessableError("At least one selected course has instructor earnings waiting to be paid out. No courses were transferred.", "COURSE_TRANSFER_BLOCKED");
+    const moved = await tx.course.updateMany({ where: { id: { in: courseIds }, mentorId: { in: instructorIds }, organizationId: null }, data: { organizationId: orgId, visibility: "ORGANIZATION" } });
+    if (moved.count !== courseIds.length) throw new UnprocessableError("Course ownership changed during transfer. No courses were transferred; refresh the page and try again.", "COURSE_TRANSFER_CONFLICT");
+    await tx.organizationAuditEvent.create({ data: { organizationId: orgId, actorId: actor.id, action: "courses.moved-to-organization", summary: `Platform admin moved ${courses.length} instructor course${courses.length === 1 ? "" : "s"} into the organization.`, metadata: { courseIds, instructorIds } } });
+    await recordAdminAction(tx, { actor, action: ADMIN_AUDIT_ACTIONS.ORGANIZATION_ADMIN_ASSIGN, targetType: "Organization", targetId: orgId, summary: `Moved ${courses.length} instructor course${courses.length === 1 ? "" : "s"} into ${organization.name}`, metadata: { courseIds, instructorIds } });
   });
-  return { courseId, organizationId: orgId };
+  return { transferredCount: courseIds.length, organizationId: orgId };
 }
 
 /** Deactivates every live credential and issues a fresh pair. */
