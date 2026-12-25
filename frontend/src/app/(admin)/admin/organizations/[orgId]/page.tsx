@@ -197,20 +197,21 @@ export default async function AdminOrganizationDetailPage({
           </div>
         </div>
         <div className="overflow-x-auto rounded-xl border">
-          <table className="w-full min-w-[800px] table-fixed text-left text-sm"><colgroup><col className="w-[26%]" /><col className="w-[12%]" /><col className="w-[62%]" /></colgroup><thead className="bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-4 py-3">Member</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Manage access</th></tr></thead>
+          <table className="w-full min-w-[760px] table-fixed text-left text-sm"><colgroup><col className="w-[38%]" /><col className="w-[36%]" /><col className="w-[26%]" /></colgroup><thead className="bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-4 py-3">Member</th><th className="px-4 py-3">Organization role</th><th className="px-4 py-3">Actions</th></tr></thead>
             <tbody className="divide-y">
               {members.map((member) => <tr key={member.userId}>
-                <td className="px-4 py-3"><div className="font-medium">{member.name || member.email}</div><div className="text-xs text-muted-foreground">{member.email}</div></td>
-                <td className="px-4 py-3">{member.role}</td>
-                <td className="px-4 py-3"><div className="flex items-center gap-2 whitespace-nowrap">
-                  <AdminActionForm action={updateOrganizationMemberRoleAction} submitLabel="Update role" pendingLabel="Updating…" variant="outline" className="flex flex-wrap items-center gap-2">
+                <td className="px-4 py-3.5"><div className="truncate font-medium">{member.name || member.email}</div><div className="mt-0.5 truncate text-xs text-muted-foreground">{member.email}</div></td>
+                <td className="px-4 py-3.5">
+                  <AdminActionForm action={updateOrganizationMemberRoleAction} submitLabel="Save role" pendingLabel="Saving…" variant="outline" size="sm" className="flex items-center gap-2 whitespace-nowrap">
                     <input type="hidden" name="organizationId" value={org.id} /><input type="hidden" name="userId" value={member.userId} />
-                    <select name="role" defaultValue={member.role} aria-label={`Role for ${member.email}`} className={adminSelectClassName}>{["ADMIN", "MENTOR", "LEARNER"].map((role) => <option key={role} value={role}>{role}</option>)}</select>
+                    <select name="role" defaultValue={member.role} aria-label={`Role for ${member.email}`} className={cn(adminSelectClassName, "h-9 w-40 min-w-0")}>{["ADMIN", "MENTOR", "LEARNER"].map((role) => <option key={role} value={role}>{role}</option>)}</select>
                   </AdminActionForm>
-                  <AdminActionForm action={removeOrganizationMemberAction} submitLabel="Remove" pendingLabel="Removing…" variant="destructive" confirm={{ question: `Remove ${member.email} from ${org.name}?`, description: "This revokes their organization access. Organization-owned courses stay with the organization; remaining organization mentors and admins can continue teaching them.", confirmLabel: "Remove member" }}>
+                </td>
+                <td className="px-4 py-3.5">
+                  <AdminActionForm action={removeOrganizationMemberAction} submitLabel="Remove" pendingLabel="Removing…" variant="destructive" size="sm" confirm={{ question: `Remove ${member.email} from ${org.name}?`, description: "This revokes their organization access. Organization-owned courses stay with the organization; remaining organization mentors and admins can continue teaching them.", confirmLabel: "Remove member" }}>
                     <input type="hidden" name="organizationId" value={org.id} /><input type="hidden" name="userId" value={member.userId} />
                   </AdminActionForm>
-                </div></td>
+                </td>
               </tr>)}
             </tbody>
           </table>
