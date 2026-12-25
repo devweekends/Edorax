@@ -43,7 +43,7 @@ export default async function OrganizationPage({ params, searchParams }: { param
   const isStaff = isAdmin || isMentor;
   const [{ courses: options }, learnerTraining] = await Promise.all([
     isStaff
-      ? serverApiFetch<ClassCourseOptionsView>("/api/v1/teach/classes/course-options").catch(() => ({ courses: [] }))
+      ? serverApiFetch<ClassCourseOptionsView>(`/api/v1/teach/classes/course-options?organizationId=${encodeURIComponent(organizationId)}`).catch(() => ({ courses: [] }))
       : Promise.resolve({ courses: [] }),
     !isStaff
       ? serverApiFetch<LearnerOrgTrainingView>("/api/v1/learner/org-training").catch(() => null)

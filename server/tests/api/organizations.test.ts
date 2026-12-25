@@ -210,6 +210,65 @@ describe("organisation mentors run classes", () => {
       await prisma.user.deleteMany({ where: { id: peer.id } });
     }
   });
+
+  it("keeps organization courses and classes out of personal instructor views while allowing org authoring", async () => {
+    const created = await request(app)
+      .post(`/api/v1/organizations/${orgId}/courses`)
+      .set(as("teacher"))
+      .send({ title: `Org Scoped Course ${fx.tag}`, description: "Internal org course" });
+    expect(created.status).toBe(201);
+    const { courseSlug } = created.body.data as { courseSlug: string };
+    const { id: courseId } = await prisma.course.findUniqueOrThrow({
+      where: { slug: courseSlug },
+      select: { id: true },
+    });
+
+    try {
+      // Neither the org course creator nor another org mentor sees the org course in personal course lists.
+      for (const actor of ["teacher", "second", "owner"] as const) {
+        const list = await request(app).get("/api/v1/teach/courses").set(as(actor));
+        expect(list.status).toBe(200);
+        expect(list.body.data.courses.map((c: { id: string }) => c.id)).not.toContain(courseId);
+
+        const ws = await request(app).get("/api/v1/teach/workspace").set(as(actor));
+        expect(ws.status).toBe(200);
+        expect(ws.body.data.courses.map((c: { id: string }) => c.id)).not.toContain(courseId);
+        expect(ws.body.data.organizationCourses).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: courseId, slug: courseSlug, organizationId: orgId, organizationOwned: true }),
+          ])
+        );
+      }
+
+      // Personal classes list and personal dashboard exclude organization classes and courses.
+      const personalClasses = await request(app).get("/api/v1/teach/classes").set(as("teacher"));
+      expect(personalClasses.status).toBe(200);
+      expect(personalClasses.body.data.classes.map((c: { id: string }) => c.id)).not.toContain(classId);
+
+      const personalDash = await request(app).get("/api/v1/teach/dashboard").set(as("teacher"));
+      expect(personalDash.status).toBe(200);
+      expect(personalDash.body.data.classes.map((c: { id: string }) => c.id)).not.toContain(classId);
+
+      // Org private course is excluded from personal course-options, included when scoped to the org.
+      await prisma.course.update({ where: { id: courseId }, data: { status: "PUBLISHED" } });
+      const personalOptions = await request(app).get("/api/v1/teach/classes/course-options").set(as("teacher"));
+      expect(personalOptions.status).toBe(200);
+      expect(personalOptions.body.data.courses.map((c: { id: string }) => c.id)).not.toContain(courseId);
+
+      const orgOptions = await request(app)
+        .get(`/api/v1/teach/classes/course-options?organizationId=${encodeURIComponent(orgId)}`)
+        .set(as("teacher"));
+      expect(orgOptions.status).toBe(200);
+      expect(orgOptions.body.data.courses.map((c: { id: string }) => c.id)).toContain(courseId);
+
+      // Org staff can still open the course builder directly; outsiders cannot.
+      expect((await request(app).get(`/api/v1/teach/courses/${courseSlug}/builder`).set(as("teacher"))).status).toBe(200);
+      expect((await request(app).get(`/api/v1/teach/courses/${courseSlug}/builder`).set(as("owner"))).status).toBe(200);
+      expect((await request(app).get(`/api/v1/teach/courses/${courseSlug}/builder`).set(as("stranger"))).status).toBe(403);
+    } finally {
+      await prisma.course.deleteMany({ where: { id: courseId } });
+    }
+  });
 });
 
 describe("changing who is in the organisation", () => {

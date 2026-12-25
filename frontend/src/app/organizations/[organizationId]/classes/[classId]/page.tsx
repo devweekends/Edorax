@@ -57,7 +57,7 @@ export default async function OrganizationClassPage({
     loaded = await Promise.all([
       serverApiFetch<TeachClassDetail>(`/api/v1/teach/classes/${id}`),
       serverApiFetch<ClassGradebookView>(`/api/v1/teach/classes/${id}/gradebook`),
-      serverApiFetch<ClassCourseOptionsView>("/api/v1/teach/classes/course-options"),
+      serverApiFetch<ClassCourseOptionsView>(`/api/v1/teach/classes/course-options?organizationId=${encodeURIComponent(organizationId)}`),
       serverApiFetch<OrganizationDetail>(`/api/v1/organizations/${encodeURIComponent(organizationId)}`),
       serverApiFetch<MyOrganizationsView>("/api/v1/organizations"),
     ]);

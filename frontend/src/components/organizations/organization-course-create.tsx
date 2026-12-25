@@ -31,7 +31,7 @@ export function OrganizationCourseCreate({
         `/api/v1/organizations/${encodeURIComponent(organizationId)}/courses`,
         { method: "POST", json: { title, description } },
       );
-      router.push(`/workspace/courses/${encodeURIComponent(result.courseSlug)}`);
+      router.push(`/courses/${encodeURIComponent(result.courseSlug)}/edit`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not create course.");
       setBusy(false);

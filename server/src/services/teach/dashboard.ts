@@ -44,7 +44,7 @@ export async function loadTeachDashboard(user: SessionUser, now = new Date()): P
       select: { id: true, slug: true, title: true, status: true },
     }),
     prisma.teachingClass.findMany({
-      where: { teacherId: user.id, archivedAt: null },
+      where: { teacherId: user.id, organizationId: null, archivedAt: null },
       orderBy: { updatedAt: "desc" },
       select: {
         id: true,

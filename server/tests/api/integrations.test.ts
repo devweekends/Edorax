@@ -148,6 +148,100 @@ describe("/integrations/v1 (public organisation API)", () => {
     expect(allocations.body.allocations[0].current_enrollments).toBe(0);
   });
 
+  it("reuses a learner's existing course enrollment for a Pathment assignment without consuming a seat", async () => {
+    const existingCourse = await createCourseFixture();
+    const existingOrg = await createOrganizationFixture(existingCourse.course.id, { maxEnrollments: 0 });
+    const assignmentId = `existing-${existingCourse.tag}`;
+
+    try {
+      const currentStatus = await request(app)
+        .get("/integrations/v1/learners/course-status")
+        .set(existingOrg.headers)
+        .query({ course_id: existingCourse.course.id, learner_email: existingCourse.learner.email });
+      expect(currentStatus.body).toMatchObject({
+        state: "ENROLLED",
+        through: "DIRECT",
+      });
+
+      const assigned = await request(app)
+        .post("/integrations/v1/enrollments")
+        .set(existingOrg.headers)
+        .send({
+          student_email: existingCourse.learner.email,
+          course_id: existingCourse.course.id,
+          external_assignment_id: assignmentId,
+        });
+
+      expect(assigned.status).toBe(200);
+      expect(assigned.body).toMatchObject({
+        created: false,
+        enrollment_id: existingCourse.enrollment.id,
+        course_id: existingCourse.course.id,
+        learner_email: existingCourse.learner.email,
+        external_assignment_id: assignmentId,
+      });
+
+      const assignedStatus = await request(app)
+        .get("/integrations/v1/learners/course-status")
+        .set(existingOrg.headers)
+        .query({ course_id: existingCourse.course.id, learner_email: existingCourse.learner.email });
+      expect(assignedStatus.body.through).toBe("THIS_ORGANIZATION");
+
+      const allocation = await prisma.organizationCourse.findUniqueOrThrow({
+        where: {
+          organizationId_courseId: {
+            organizationId: existingOrg.organization.id,
+            courseId: existingCourse.course.id,
+          },
+        },
+      });
+      expect(allocation.currentEnrollments).toBe(0);
+
+      const lookup = await request(app)
+        .get("/integrations/v1/enrollments")
+        .set(existingOrg.headers)
+        .query({ external_assignment_id: assignmentId });
+      expect(lookup.body.enrollment).toMatchObject({
+        enrollment_id: existingCourse.enrollment.id,
+        learner_email: existingCourse.learner.email,
+        external_assignment_id: assignmentId,
+      });
+
+      const cancelled = await request(app)
+        .post("/integrations/v1/enrollments/cancel")
+        .set(existingOrg.headers)
+        .send({
+          org_slug: existingOrg.organization.slug,
+          email: existingCourse.learner.email,
+          course_id: existingCourse.course.id,
+          external_assignment_id: assignmentId,
+        });
+      expect(cancelled.body).toMatchObject({
+        cancelled: true,
+        already_cancelled: false,
+        enrollment: {
+          lifecycle: "ACTIVE",
+          status: "IN_PROGRESS",
+          source: "DIRECT",
+          external_assignment_id: null,
+        },
+      });
+
+      const allocationAfterCancel = await prisma.organizationCourse.findUniqueOrThrow({
+        where: {
+          organizationId_courseId: {
+            organizationId: existingOrg.organization.id,
+            courseId: existingCourse.course.id,
+          },
+        },
+      });
+      expect(allocationAfterCancel.currentEnrollments).toBe(0);
+    } finally {
+      await existingOrg.cleanup();
+      await existingCourse.cleanup();
+    }
+  });
+
   it("describes a course outline with stable module and chapter keys", async () => {
     await prisma.module.updateMany({ where: { courseId: fx.course.id }, data: { contentKey: `module-${fx.tag}` } });
     await prisma.chapter.update({ where: { id: fx.chapterA.id }, data: { contentKey: `chapter-a-${fx.tag}` } });

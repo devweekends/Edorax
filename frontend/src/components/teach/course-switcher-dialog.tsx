@@ -52,6 +52,7 @@ export function CourseSwitcherDialog(props: {
   activeCourseSlug: string | null;
   onSelectCourse: (course: MentorSidebarCourse) => void;
   onViewAllCourses: () => void;
+  allCoursesLabel?: string;
 }) {
   if (!props.open) return null;
   return <CourseSwitcherDialogBody {...props} />;
@@ -63,6 +64,7 @@ function CourseSwitcherDialogBody({
   activeCourseSlug,
   onSelectCourse,
   onViewAllCourses,
+  allCoursesLabel,
 }: {
   open: boolean;
   onClose: () => void;
@@ -70,6 +72,7 @@ function CourseSwitcherDialogBody({
   activeCourseSlug: string | null;
   onSelectCourse: (course: MentorSidebarCourse) => void;
   onViewAllCourses: () => void;
+  allCoursesLabel?: string;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("ALL");
@@ -362,7 +365,7 @@ function CourseSwitcherDialogBody({
             className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-foreground transition-colors hover:bg-muted"
           >
             <LibraryBig className="size-3.5 text-muted-foreground" aria-hidden />
-            Manage all courses ({courses.length})
+            {allCoursesLabel ?? `Manage all courses (${courses.length})`}
           </button>
           <span className="hidden items-center gap-2 text-[11px] sm:inline-flex">
             <span>↑↓ move</span>
