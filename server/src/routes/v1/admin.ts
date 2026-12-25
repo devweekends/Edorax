@@ -10,6 +10,7 @@ import { getEnrollmentDetail, listEnrollments, updateEnrollment } from "../../se
 import { Router } from "express";
 import { userRateLimit } from "../../middlewares/rate-limit.js";
 import * as admin from "../../controllers/admin.js";
+import * as organizationPolicies from "../../controllers/organization-policies.js";
 import { authenticate } from "../../middlewares/authenticate.js";
 import { requireAdmin } from "../../middlewares/require-admin.js";
 import { validate, validateBody, validateParams, validateQuery } from "../../middlewares/validate.js";
@@ -66,6 +67,7 @@ import {
   listEnrollmentsQuery,
   type ListEnrollmentsQuery,
 } from "../../validations/admin.js";
+import { organizationPolicyOverrideBody } from "../../validations/organizations.js";
 
 // Platform administration: organisations and their integration access,
 // course requests, accounts and instructor capability.
@@ -204,6 +206,8 @@ router.get("/organizations", validateQuery(listOrganizationsQuery), admin.listOr
 router.post("/organizations", validateBody(createOrganizationBody), admin.createOrganization);
 router.get("/organizations/:orgId", validateParams(orgIdParams), admin.getOrganization);
 router.patch("/organizations/:orgId/type", validate({ params: orgIdParams, body: organizationTypeBody }), admin.setOrganizationType);
+router.get("/organizations/:orgId/policy-overrides", validateParams(orgIdParams), organizationPolicies.getOrganizationPolicyOverrides);
+router.put("/organizations/:orgId/policy-overrides", validate({ params: orgIdParams, body: organizationPolicyOverrideBody }), organizationPolicies.setOrganizationPolicyOverrides);
 router.post("/organizations/:orgId/admins", validate({ params: orgIdParams, body: addOrganizationAdminBody }), admin.addOrganizationAdmin);
 router.patch("/organizations/:orgId/members/:userId/role", validate({ params: organizationMemberParams, body: organizationMemberRoleBody }), admin.updateOrganizationMemberRole);
 router.delete("/organizations/:orgId/members/:userId", validateParams(organizationMemberParams), admin.removeOrganizationMember);

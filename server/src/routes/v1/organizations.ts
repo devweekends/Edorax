@@ -10,6 +10,8 @@ import {
   createOrganizationInviteBody,
   organizationIdParams,
   organizationInviteParams,
+  organizationJoinRequestParams,
+  organizationJoinRequestDecisionBody,
   organizationInviteTokenParams,
   organizationMemberParams,
   organizationCreditCheckoutBody,
@@ -20,6 +22,7 @@ import {
   organizationClassSeatBody,
   bulkOrganizationInvitesBody,
   organizationDomainBody,
+  organizationPolicyUpdateBody,
   createOrganizationCourseBody,
   organizationCourseAccessBody,
   organizationCourseParams,
@@ -50,6 +53,10 @@ router.get("/:organizationId/educator-dashboard", validateParams(organizationIdP
 router.patch("/:organizationId", validate({ params: organizationIdParams, body: renameOrganizationBody }), organizations.rename);
 router.patch("/:organizationId/billing", validate({ params: organizationIdParams, body: organizationBillingProfileBody }), organizations.updateBillingProfile);
 router.patch("/:organizationId/email-domain", validate({ params: organizationIdParams, body: organizationDomainBody }), organizations.setEmailDomain);
+router.get("/:organizationId/policy", validateParams(organizationIdParams), organizations.getPolicy);
+router.put("/:organizationId/policy", validate({ params: organizationIdParams, body: organizationPolicyUpdateBody }), organizations.updatePolicy);
+router.post("/:organizationId/join-request", validateParams(organizationIdParams), organizations.requestJoin);
+router.patch("/:organizationId/join-requests/:requestId", validate({ params: organizationJoinRequestParams, body: organizationJoinRequestDecisionBody }), organizations.resolveJoinRequest);
 router.post("/:organizationId/billing/portal", validateParams(organizationIdParams), organizations.billingPortal);
 router.post("/:organizationId/billing/credits/checkout", validate({ params: organizationIdParams, body: organizationCreditCheckoutBody }), organizations.createCreditCheckout);
 router.post("/:organizationId/billing/seats/checkout", validate({ params: organizationIdParams, body: organizationSeatCheckoutBody }), organizations.createSeatCheckout);

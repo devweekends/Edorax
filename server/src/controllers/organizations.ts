@@ -15,6 +15,7 @@ import { listOrganizationEnrollments } from "../services/organizations/enrollmen
 import * as shares from "../services/organizations/shares.js";
 import { saveWeeklyReportSchedule } from "../services/organizations/scheduled-reports.js";
 import { loadEducatorOrgDashboard } from "../services/organizations/educator-dashboard.js";
+import { getMyOrganizationPolicy, requestOrganizationJoin, resolveOrganizationJoinRequest, updateOrganizationPolicy } from "../services/organizations/policies.js";
 
 const param = (req: Request, name: string) => req.params[name] as string;
 
@@ -44,6 +45,22 @@ export async function updateBillingProfile(req: Request, res: Response) {
 
 export async function setEmailDomain(req: Request, res: Response) {
   ok(res, await organizations.setOrganizationEmailDomain(req.user!, param(req, "organizationId"), req.body.emailDomain));
+}
+
+export async function getPolicy(req: Request, res: Response) {
+  ok(res, await getMyOrganizationPolicy(req.user!, param(req, "organizationId")));
+}
+
+export async function updatePolicy(req: Request, res: Response) {
+  ok(res, await updateOrganizationPolicy(req.user!, param(req, "organizationId"), req.body));
+}
+
+export async function requestJoin(req: Request, res: Response) {
+  created(res, await requestOrganizationJoin(req.user!, param(req, "organizationId")));
+}
+
+export async function resolveJoinRequest(req: Request, res: Response) {
+  ok(res, await resolveOrganizationJoinRequest(req.user!, param(req, "organizationId"), param(req, "requestId"), req.body.approved));
 }
 
 // PATCH /api/v1/organizations/:organizationId/members/:userId

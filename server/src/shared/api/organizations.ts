@@ -5,6 +5,22 @@
 export type OrganizationRole = "ADMIN" | "LEARNER" | "MENTOR";
 export type OrganizationType = "COMPANY" | "EDUCATION";
 
+export type OrganizationPolicySettings = {
+  joinMode: "INVITE_ONLY" | "APPROVAL_REQUIRED" | "DOMAIN_AUTO_JOIN";
+  instructorsCanCreateClasses: boolean;
+  learnersCanJoinClasses: boolean;
+  fullSeatBehavior: "REJECT" | "UNPAID_JOIN";
+  reportsEnabled: boolean;
+  csvExportsEnabled: boolean;
+};
+
+export type OrganizationPolicyView = {
+  settings: OrganizationPolicySettings;
+  platformOverrides: Partial<OrganizationPolicySettings>;
+  effective: OrganizationPolicySettings;
+  version: number;
+};
+
 export type MyOrganization = {
   id: string;
   name: string;
@@ -16,6 +32,7 @@ export type MyOrganization = {
 
 export type MyOrganizationsView = {
   organizations: MyOrganization[];
+  pendingJoinRequests: Array<{ organizationId: string; organizationName: string; status: "PENDING" | "REJECTED"; createdAt: string }>;
 };
 
 export type OrganizationMemberRow = {
@@ -69,6 +86,7 @@ export type OrganizationDetail = {
   billingEmail: string | null;
   purchaseOrder: string | null;
   emailDomain: string | null;
+  policy: OrganizationPolicyView;
   activeApiKey: string | null;
   creditPurchases: Array<{ id: string; kind: string; credits: number; seatQuantity: number | null; amountCents: number; currency: string; status: string; createdAt: string; paidAt: string | null }>;
   courses: Array<{ id: string; slug: string; title: string; coverUrl?: string | null; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; visibility: "PUBLIC" | "ORGANIZATION"; pricingType: "FREE" | "PAID"; priceCents: number | null; currency: string; /** Members' price when the course is both internal and external; null otherwise. */ internalPricingType: "FREE" | "PAID" | null; internalPriceCents: number | null }>;
@@ -77,6 +95,7 @@ export type OrganizationDetail = {
   members: OrganizationMemberRow[];
   /** Open invites. Empty unless the viewer is an admin. */
   invites: OrganizationInviteRow[];
+  pendingJoinRequests: Array<{ id: string; userId: string; name: string; email: string; createdAt: string }>;
   classes: OrganizationClassRow[];
 };
 

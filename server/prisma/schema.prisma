@@ -385,8 +385,11 @@ model User {
   classesTaught                 TeachingClass[]       @relation("ClassTeacher")
   classMemberships              TeachingClassMember[]
   organizationMemberships       OrganizationMember[]
+  organizationMemberRemovals   OrganizationMemberRemoval[]
   organizationsCreated          Organization[]        @relation("OrganizationCreator")
   organizationInvitesSent       OrganizationInvite[]  @relation("OrganizationInviteSender")
+  organizationMemberRemovalsMade OrganizationMemberRemoval[] @relation("OrganizationMemberRemovalActor")
+  organizationJoinRequests      OrganizationJoinRequest[]
   instructorWithdrawals         InstructorWithdrawal[]
   reviewDigestPreference        ReviewDigestPreference?
   reviewDigestItems             ReviewDigestItemState[]
@@ -959,6 +962,23 @@ enum OrganizationType {
   EDUCATION
 }
 
+enum OrganizationJoinMode {
+  INVITE_ONLY
+  APPROVAL_REQUIRED
+  DOMAIN_AUTO_JOIN
+}
+
+enum OrganizationJoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum OrganizationFullSeatBehavior {
+  REJECT
+  UNPAID_JOIN
+}
+
 model Organization {
   id              String                      @id @default(cuid())
   slug            String                      @unique
@@ -995,9 +1015,58 @@ model Organization {
   createdById     String?
   createdBy       User?                   @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members         OrganizationMember[]
+  memberRemovals  OrganizationMemberRemoval[]
   invites         OrganizationInvite[]
+  policy          OrganizationPolicy?
+  joinRequests    OrganizationJoinRequest[]
 
   @@index([createdById])
+}
+
+/// Versioned workspace policy. Platform overrides are partial JSON values applied over org settings.
+model OrganizationPolicy {
+  id                       String                       @id @default(cuid())
+  organizationId           String                       @unique
+  organization             Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  joinMode                 OrganizationJoinMode         @default(DOMAIN_AUTO_JOIN)
+  instructorsCanCreateClasses Boolean                    @default(true)
+  learnersCanJoinClasses   Boolean                      @default(true)
+  fullSeatBehavior         OrganizationFullSeatBehavior @default(UNPAID_JOIN)
+  reportsEnabled           Boolean                      @default(true)
+  csvExportsEnabled        Boolean                      @default(true)
+  platformOverrides        Json?
+  version                  Int                          @default(1)
+  updatedAt                DateTime                     @updatedAt
+  revisions                OrganizationPolicyRevision[]
+}
+
+model OrganizationPolicyRevision {
+  id          String            @id @default(cuid())
+  policyId    String
+  policy      OrganizationPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  version     Int
+  source      String
+  actorId     String?
+  snapshot    Json
+  createdAt   DateTime          @default(now())
+
+  @@unique([policyId, version])
+  @@index([policyId, createdAt])
+}
+
+model OrganizationJoinRequest {
+  id             String                       @id @default(cuid())
+  organizationId String
+  organization   Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         OrganizationJoinRequestStatus @default(PENDING)
+  createdAt      DateTime                     @default(now())
+  resolvedAt     DateTime?
+  resolvedById   String?
+
+  @@unique([organizationId, userId])
+  @@index([organizationId, status, createdAt])
 }
 
 /// Platform-admin-controlled allow-list for organizations that receive a paid course at no charge.
@@ -1035,10 +1104,13 @@ model OrganizationCreditPurchase {
   seatCourseId   String?
   seatCourse     Course?      @relation(fields: [seatCourseId], references: [id], onDelete: SetNull)
   seatQuantity   Int?
+  /// Unique purchase for a paid organization-to-organization course share.
+  organizationShareId String? @unique
   amountCents    Int
   currency       String       @default("USD")
   status         String       @default("PENDING")
   checkoutId     String?      @unique
+  checkoutUrl    String?      @db.Text
   orderId        String?      @unique
   createdAt      DateTime     @default(now())
   paidAt         DateTime?
@@ -2434,6 +2506,21 @@ model OrganizationMember {
   user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   role           OrganizationRole
   createdAt      DateTime         @default(now())
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+}
+
+/// Durable opt-out from automatic organization re-entry after a member leaves or is removed.
+model OrganizationMemberRemoval {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  removedById    String?
+  removedBy      User?        @relation("OrganizationMemberRemovalActor", fields: [removedById], references: [id], onDelete: SetNull)
+  removedAt      DateTime     @default(now())
 
   @@unique([organizationId, userId])
   @@index([userId])

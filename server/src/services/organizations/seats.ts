@@ -68,19 +68,24 @@ export async function assignClassSeat(user: SessionUser, organizationId: string,
 }
 
 /** Materialize an individual seat for a learner joining a class with a seat template. */
-export async function reserveClassMemberSeats(userId: string, classId: string) {
-  const templates = await prisma.organizationSeatAssignment.findMany({ where: { classId }, select: { organizationId: true, courseId: true, assignedById: true } });
-  for (const template of templates) {
-    // Same lock as the manual assignment, so two joins cannot take the last seat together.
-    await prisma.$transaction(async (tx) => {
+export async function reserveClassMemberSeats(userId: string, classId: string, transaction?: Prisma.TransactionClient) {
+  const reserve = async (tx: Prisma.TransactionClient) => {
+    const templates = (await tx.organizationSeatAssignment.findMany({ where: { classId }, select: { organizationId: true, courseId: true, assignedById: true } }))
+      .sort((a, b) => a.organizationId.localeCompare(b.organizationId) || a.courseId.localeCompare(b.courseId));
+    const pending: typeof templates = [];
+    for (const template of templates) {
+      // Same lock as the manual assignment, so two joins cannot take the last seat together.
       const seats = await lockSeatPool(tx, template.organizationId, template.courseId);
-      if (seats === null) return;
+      if (seats === null) return false;
       const already = await tx.organizationSeatAssignment.findFirst({ where: { organizationId: template.organizationId, courseId: template.courseId, userId }, select: { id: true } });
-      if (already) return;
-      if (await occupiedSeats(template.organizationId, template.courseId, tx) >= seats) return;
-      await tx.organizationSeatAssignment.create({ data: { ...template, userId } });
-    });
-  }
+      if (already) continue;
+      if (await occupiedSeats(template.organizationId, template.courseId, tx) >= seats) return false;
+      pending.push(template);
+    }
+    for (const template of pending) await tx.organizationSeatAssignment.create({ data: { ...template, userId } });
+    return true;
+  };
+  return transaction ? reserve(transaction) : prisma.$transaction(reserve);
 }
 
 export async function organizationSeatInventory(user: SessionUser, organizationId: string) {

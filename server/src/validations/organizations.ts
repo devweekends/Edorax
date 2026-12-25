@@ -8,6 +8,8 @@ export const organizationIdParams = params("organizationId");
 export const organizationMemberParams = z.object({ organizationId: id, userId: id });
 export const organizationCourseParams = z.object({ organizationId: id, courseId: id });
 export const organizationInviteParams = z.object({ organizationId: id, inviteId: id });
+export const organizationJoinRequestParams = z.object({ organizationId: id, requestId: id });
+export const organizationJoinRequestDecisionBody = z.object({ approved: z.boolean() });
 export const organizationInviteTokenParams = z.object({ token: z.string().trim().min(16).max(64) });
 
 export const renameOrganizationBody = z.object({ name });
@@ -27,6 +29,16 @@ export const organizationBillingProfileBody = z.object({
   purchaseOrder: z.string().trim().max(80).nullable(),
 });
 export const organizationDomainBody = z.object({ emailDomain: z.string().trim().max(253).nullable() });
+export const organizationPolicySettings = z.object({
+  joinMode: z.enum(["INVITE_ONLY", "APPROVAL_REQUIRED", "DOMAIN_AUTO_JOIN"]),
+  instructorsCanCreateClasses: z.boolean(),
+  learnersCanJoinClasses: z.boolean(),
+  fullSeatBehavior: z.enum(["REJECT", "UNPAID_JOIN"]),
+  reportsEnabled: z.boolean(),
+  csvExportsEnabled: z.boolean(),
+});
+export const organizationPolicyUpdateBody = organizationPolicySettings;
+export const organizationPolicyOverrideBody = z.object({ overrides: organizationPolicySettings.partial() });
 export const createOrganizationCourseBody = z.object({ title: z.string().trim().min(3).max(160), description: z.string().trim().max(5000).optional() });
 export const organizationCourseAccessBody = z.object({
   setting: z.enum(["PUBLIC", "ORGANIZATION", "DRAFT"]),

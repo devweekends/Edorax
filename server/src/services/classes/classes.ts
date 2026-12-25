@@ -23,6 +23,8 @@ import { appBaseUrl } from "../email/send.js";
 import { selfEnroll } from "../enrollment/self-enroll.js";
 import { buildLearnerModuleCompletionResolver } from "../learner/org-training.js";
 import { reserveClassMemberSeats } from "../organizations/seats.js";
+import { getOrganizationPolicy } from "../organizations/policies.js";
+import { hasOrganizationRemoval, lockOrganizationMemberships } from "../organizations/membership-state.js";
 
 // A class is a teacher's named group of learners. Learners join with a code, which
 // gives the teacher sight of their progress in the class's courses and nothing else.
@@ -158,6 +160,10 @@ export async function createClass(
   if (input.organizationId) {
     const membership = await requireMembership(user, input.organizationId);
     if (membership.role === "LEARNER") throw new ForbiddenError("Only organization teachers, mentors, and admins can create classes.", "ORGANIZATION_TEACHING_ROLE_REQUIRED");
+    const policy = await getOrganizationPolicy(input.organizationId);
+    if (!policy.effective.instructorsCanCreateClasses && membership.role !== "ADMIN") {
+      throw new ForbiddenError("Organization policy allows only admins to create classes.", "ORGANIZATION_CLASS_CREATION_DISABLED");
+    }
   } else if (!canAccessTeachSurface(user)) {
     throw new ForbiddenError("Pick the organisation this class belongs to.", ORGANIZATION_ERROR_CODES.ORGANIZATION_REQUIRED);
   }
@@ -378,12 +384,30 @@ export async function joinClass(user: SessionUser, code: string): Promise<JoinCl
   if (state === "ended") throw new ConflictError("This class has ended.", CLASS_ERROR_CODES.CLASS_ENDED);
   if (row.teacherId === user.id) throw new ConflictError("You teach this class, so you cannot join it as a learner.", CLASS_ERROR_CODES.OWN_CLASS);
 
-  await prisma.teachingClassMember.upsert({
-    where: { classId_userId: { classId: row.id, userId: user.id } },
-    create: { classId: row.id, userId: user.id },
-    update: {},
+  const policy = row.organization?.id ? await getOrganizationPolicy(row.organization.id) : null;
+  if (policy && !policy.effective.learnersCanJoinClasses) {
+    throw new ForbiddenError("Organization policy does not allow learners to join classes with a code.", "ORGANIZATION_CLASS_JOIN_DISABLED");
+  }
+
+  const { wasMember, seatReserved } = await prisma.$transaction(async (tx) => {
+    if (row.organization?.id) {
+      await lockOrganizationMemberships(tx, row.organization.id);
+      if (await hasOrganizationRemoval(row.organization.id, user.id, tx)) {
+        throw new ForbiddenError("Ask an organization admin for an invite to rejoin before joining this class.", "ORGANIZATION_REENTRY_REQUIRES_INVITE");
+      }
+    }
+    const existing = await tx.teachingClassMember.findUnique({ where: { classId_userId: { classId: row.id, userId: user.id } }, select: { id: true } });
+    await tx.teachingClassMember.upsert({
+      where: { classId_userId: { classId: row.id, userId: user.id } },
+      create: { classId: row.id, userId: user.id },
+      update: {},
+    });
+    return { wasMember: Boolean(existing), seatReserved: await reserveClassMemberSeats(user.id, row.id, tx) };
   });
-  await reserveClassMemberSeats(user.id, row.id);
+  if (!seatReserved && policy?.effective.fullSeatBehavior === "REJECT" && !wasMember) {
+    await prisma.teachingClassMember.deleteMany({ where: { classId: row.id, userId: user.id } });
+    throw new ConflictError("This class has no organization-funded seat available. Ask the organization admin for access.", "ORGANIZATION_SEATS_EXHAUSTED");
+  }
 
   const courses = publishedCourses(row);
   for (const course of courses) {
