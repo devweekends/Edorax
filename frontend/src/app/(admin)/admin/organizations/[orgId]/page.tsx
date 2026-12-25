@@ -186,7 +186,7 @@ export default async function AdminOrganizationDetailPage({
 
       <AdminPanel className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-5">
-          <div><h2 className="font-semibold">Organization access</h2><p className="mt-1 text-sm text-muted-foreground">Assign administrators, change member roles, or remove access.</p></div>
+          <div><h2 className="font-semibold">Organization access</h2><p className="mt-1 text-sm text-muted-foreground">Assign administrators, change member roles, or remove access. Instructors keep ownership of personal courses unless you explicitly move them into the organization.</p></div>
           <AdminActionForm action={addOrganizationAdminAction} submitLabel="Assign admin" pendingLabel="Assigning…" className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="organizationId" value={org.id} />
             <label className="space-y-1 text-xs font-medium"><span>Existing account email</span><input name="email" type="email" required placeholder="admin@company.com" className="block h-10 w-64 rounded-lg border border-input bg-background px-3 text-sm" /></label>
@@ -199,11 +199,15 @@ export default async function AdminOrganizationDetailPage({
                 <td className="px-4 py-3"><div className="font-medium">{member.name || member.email}</div><div className="text-xs text-muted-foreground">{member.email}</div></td>
                 <td className="px-4 py-3">{member.role}</td>
                 <td className="px-4 py-3"><div className="flex items-center gap-2 whitespace-nowrap">
-                  <AdminActionForm action={updateOrganizationMemberRoleAction} submitLabel="Update role" pendingLabel="Updating…" variant="outline" className="flex flex-nowrap items-center gap-2">
+                  <AdminActionForm action={updateOrganizationMemberRoleAction} submitLabel="Update role" pendingLabel="Updating…" variant="outline" className="flex flex-wrap items-center gap-2">
                     <input type="hidden" name="organizationId" value={org.id} /><input type="hidden" name="userId" value={member.userId} />
                     <select name="role" defaultValue={member.role} aria-label={`Role for ${member.email}`} className={adminSelectClassName}>{["ADMIN", "MENTOR", "LEARNER"].map((role) => <option key={role} value={role}>{role}</option>)}</select>
+                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Only applies when this member's role is Mentor.">
+                      <input type="checkbox" name="moveCoursesToOrganization" className="accent-primary" />
+                      Move personal courses to org ownership
+                    </label>
                   </AdminActionForm>
-                  <AdminActionForm action={removeOrganizationMemberAction} submitLabel="Remove" pendingLabel="Removing…" variant="destructive" confirm={{ question: `Remove ${member.email} from ${org.name}?`, description: "This revokes their organization access and membership.", confirmLabel: "Remove member" }}>
+                  <AdminActionForm action={removeOrganizationMemberAction} submitLabel="Remove" pendingLabel="Removing…" variant="destructive" confirm={{ question: `Remove ${member.email} from ${org.name}?`, description: "This revokes their organization access. Organization-owned courses stay with the organization; remaining organization mentors and admins can continue teaching them.", confirmLabel: "Remove member" }}>
                     <input type="hidden" name="organizationId" value={org.id} /><input type="hidden" name="userId" value={member.userId} />
                   </AdminActionForm>
                 </div></td>

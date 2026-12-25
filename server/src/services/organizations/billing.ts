@@ -7,7 +7,7 @@ import { getPolarClient } from "../payments/polar.js";
 import { createCouponPool, listCouponPools } from "../coupons/pools.js";
 import type { CreateCouponPoolInput } from "../coupons/pools.js";
 import { recordOrganizationEvent } from "./audit.js";
-import { markShareAccepted } from "./shares.js";
+import { logger } from "../../utils/logger.js";
 
 const MIN_CREDITS = 5_000;
 const MAX_CREDITS = 1_000_000;
@@ -103,15 +103,33 @@ export async function startSeatPurchase(user: SessionUser, organizationId: strin
 export async function fulfillCreditPurchase(input: { orderId: string; checkoutId: string | null; metadata: Record<string, unknown> | null }) {
   const purchaseId = typeof input.metadata?.organizationCreditPurchaseId === "string" ? input.metadata.organizationCreditPurchaseId : null;
   if (!purchaseId) return false;
-  const fulfilled = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const purchase = await tx.organizationCreditPurchase.findUnique({ where: { id: purchaseId } });
-    if (!purchase || purchase.status !== "PENDING") return false;
-    if (purchase.checkoutId && input.checkoutId !== purchase.checkoutId) return false;
+    if (!purchase || purchase.status !== "PENDING") return { fulfilled: false, revokedShare: false };
+    if (purchase.checkoutId && input.checkoutId !== purchase.checkoutId) return { fulfilled: false, revokedShare: false };
+    if (purchase.organizationShareId) {
+      await tx.$queryRaw`SELECT "id" FROM "OrganizationCourseShare" WHERE "id" = ${purchase.organizationShareId} FOR UPDATE`;
+      const share = await tx.organizationCourseShare.findUnique({ where: { id: purchase.organizationShareId }, select: { status: true } });
+      if (!share || share.status !== "PENDING") {
+        const flagged = await tx.organizationCreditPurchase.updateMany({
+          where: { id: purchase.id, status: "PENDING" },
+          data: { status: "REFUND_REQUIRED", orderId: input.orderId, paidAt: new Date() },
+        });
+        return { fulfilled: false, revokedShare: Boolean(flagged.count) };
+      }
+    }
     const claimed = await tx.organizationCreditPurchase.updateMany({
       where: { id: purchase.id, status: "PENDING" },
       data: { status: "PAID", orderId: input.orderId, paidAt: new Date() },
     });
-    if (!claimed.count) return false;
+    if (!claimed.count) return { fulfilled: false, revokedShare: false };
+    if (purchase.organizationShareId) {
+      const accepted = await tx.organizationCourseShare.updateMany({
+        where: { id: purchase.organizationShareId, status: "PENDING" },
+        data: { status: "ACCEPTED", respondedAt: new Date() },
+      });
+      if (!accepted.count) throw new Error("The shared course offer changed while the checkout was completing.");
+    }
     if (purchase.kind === "SEATS" && purchase.seatCourseId && purchase.seatQuantity) {
       await tx.organizationSeatPool.upsert({
         where: { organizationId_courseId: { organizationId: purchase.organizationId, courseId: purchase.seatCourseId } },
@@ -121,9 +139,13 @@ export async function fulfillCreditPurchase(input: { orderId: string; checkoutId
     } else {
       await tx.organization.update({ where: { id: purchase.organizationId }, data: { creditBalance: { increment: purchase.credits } } });
     }
-    return true;
+    return { fulfilled: true, revokedShare: false };
   });
-  if (fulfilled && typeof input.metadata?.organizationShareId === "string") await markShareAccepted(input.metadata.organizationShareId);
+  if (!result.fulfilled && result.revokedShare) {
+    logger.warn({ purchaseId, orderId: input.orderId }, "paid organization share checkout was revoked before fulfillment; manual refund reconciliation required");
+    return false;
+  }
+  const fulfilled = result.fulfilled;
   if (fulfilled) {
     const purchase = await prisma.organizationCreditPurchase.findUnique({ where: { id: purchaseId }, select: { organizationId: true, credits: true, amountCents: true, kind: true, seatQuantity: true } });
     if (purchase) await recordOrganizationEvent({ organizationId: purchase.organizationId, action: "spend.completed", summary: `Paid $${(purchase.amountCents / 100).toFixed(2)} for ${purchase.kind === "SEATS" ? `${purchase.seatQuantity ?? 0} course seats` : `${purchase.credits.toLocaleString()} credits`}.`, metadata: { purchaseId, orderId: input.orderId, amountCents: purchase.amountCents, kind: purchase.kind, credits: purchase.credits, seats: purchase.seatQuantity } });

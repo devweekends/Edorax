@@ -46,7 +46,7 @@ export async function saveCourseScore(
   courseSlug: string,
   input: CourseScoreInput,
 ): Promise<CourseScoreView> {
-  const course = await prisma.course.findUnique({ where: { slug: courseSlug }, select: { id: true, mentorId: true } });
+  const course = await prisma.course.findUnique({ where: { slug: courseSlug }, select: { id: true, mentorId: true, organizationId: true } });
   if (!course) throw new NotFoundError("Course not found");
   // The instructor scoring their own course would only skew the ranking.
   if (isCourseInstructor(user.id, course)) {

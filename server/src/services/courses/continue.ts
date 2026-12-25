@@ -20,6 +20,7 @@ export async function continueChapterPath(input: {
       lockScope: true,
       familySlug: true,
       mentorId: true,
+      organizationId: true,
       modules: {
         where: { archivedAt: null },
         orderBy: { order: "asc" },

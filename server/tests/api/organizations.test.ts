@@ -111,6 +111,32 @@ describe("inviting mentors", () => {
     expect((await request(app).get(`/api/v1/organizations/invites/${boundToken}`)).body.data.state).toBe("accepted");
   });
 
+  it("does not move a mentor's personal courses on role changes or invite acceptance", async () => {
+    await prisma.organizationMember.create({ data: { organizationId: orgId, userId: fx.mentor.id, role: "LEARNER" } });
+    const changed = await request(app).patch(`/api/v1/organizations/${orgId}/members/${fx.mentor.id}`).set(as("owner")).send({ role: "MENTOR" });
+    expect(changed.status).toBe(200);
+    expect((await prisma.course.findUniqueOrThrow({ where: { id: fx.course.id }, select: { organizationId: true } })).organizationId).toBeNull();
+
+    const mentorSession = await createSession(fx.mentor.id);
+    const invite = await request(app).post(`/api/v1/organizations/${orgId}/invites`).set(as("owner"))
+      .send({ role: "MENTOR", email: fx.mentor.email });
+    const accepted = await request(app).post(`/api/v1/organizations/invites/${tokenOf(invite.body.data.url)}/accept`)
+      .set({ Authorization: `Bearer ${mentorSession.sessionToken}` });
+    expect(accepted.status).toBe(200);
+    expect((await prisma.course.findUniqueOrThrow({ where: { id: fx.course.id }, select: { organizationId: true } })).organizationId).toBeNull();
+    expect((await request(app).delete(`/api/v1/organizations/${orgId}/members/${fx.mentor.id}`).set(as("owner"))).status).toBe(204);
+  });
+
+  it("does not move a mentor's personal courses when they accept an organization invite", async () => {
+    const mentorSession = await createSession(fx.mentor.id);
+    const invite = await request(app).post(`/api/v1/organizations/${orgId}/invites`).set(as("owner")).send({ role: "MENTOR", email: fx.mentor.email });
+    const accepted = await request(app).post(`/api/v1/organizations/invites/${tokenOf(invite.body.data.url)}/accept`)
+      .set({ Authorization: `Bearer ${mentorSession.sessionToken}` });
+    expect(accepted.status).toBe(200);
+    expect((await prisma.course.findUniqueOrThrow({ where: { id: fx.course.id }, select: { organizationId: true } })).organizationId).toBeNull();
+    expect((await request(app).delete(`/api/v1/organizations/${orgId}/members/${fx.mentor.id}`).set(as("owner"))).status).toBe(204);
+  });
+
   it("lets an open link be used by whoever opens it first", async () => {
     const res = await request(app).post(`/api/v1/organizations/${orgId}/invites`).set(as("owner")).send({ role: "MENTOR" });
     openInviteUrl = res.body.data.url;
@@ -295,7 +321,39 @@ describe("changing who is in the organisation", () => {
   });
 
   it("lets a member leave on their own", async () => {
-    expect((await request(app).delete(`/api/v1/organizations/${orgId}/members/${users.second.id}`).set(as("second"))).status).toBe(204);
+    await prisma.teachingClassMember.create({ data: { classId, userId: users.second.id } });
+    await prisma.organizationSeatAssignment.create({
+      data: { organizationId: orgId, courseId: fx.course.id, userId: users.second.id, assignedById: users.owner.id },
+    });
+    const personalEnrollment = await prisma.enrollment.create({
+      data: { courseId: fx.course.id, userId: users.second.id, status: "IN_PROGRESS", lifecycle: "ACTIVE", source: "SELF", startedAt: new Date() },
+    });
+
+    const domain = `${fx.tag}.test.local`;
+    users.second.email = `second-${fx.tag}@${domain}`;
+    await prisma.user.update({ where: { id: users.second.id }, data: { email: users.second.email } });
+    await prisma.organization.update({ where: { id: orgId }, data: { emailDomain: domain } });
+    try {
+      expect((await request(app).delete(`/api/v1/organizations/${orgId}/members/${users.second.id}`).set(as("second"))).status).toBe(204);
+      expect(await prisma.teachingClassMember.findUnique({ where: { classId_userId: { classId, userId: users.second.id } } })).toBeNull();
+      expect(await prisma.organizationSeatAssignment.findFirst({ where: { organizationId: orgId, userId: users.second.id } })).toBeNull();
+      expect(await prisma.organizationMemberRemoval.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: users.second.id } } })).not.toBeNull();
+      expect(await prisma.enrollment.findUnique({ where: { id: personalEnrollment.id } })).not.toBeNull();
+
+      await request(app).get("/api/v1/organizations").set(as("second"));
+      expect(await prisma.organizationMember.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: users.second.id } } })).toBeNull();
+      const classJoin = await request(app).post(`/api/v1/classes/join/${joinCode}`).set(as("second"));
+      expect(classJoin.status).toBe(403);
+      expect(classJoin.body.code).toBe("ORGANIZATION_REENTRY_REQUIRES_INVITE");
+
+      const invite = await request(app).post(`/api/v1/organizations/${orgId}/invites`).set(as("owner")).send({ role: "LEARNER", email: users.second.email });
+      const accepted = await request(app).post(`/api/v1/organizations/invites/${tokenOf(invite.body.data.url)}/accept`).set(as("second"));
+      expect(accepted.status).toBe(200);
+      expect(await prisma.organizationMemberRemoval.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: users.second.id } } })).toBeNull();
+      expect((await request(app).delete(`/api/v1/organizations/${orgId}/members/${users.second.id}`).set(as("owner"))).status).toBe(204);
+    } finally {
+      await prisma.organization.update({ where: { id: orgId }, data: { emailDomain: null } });
+    }
     const left = await request(app).get(`/api/v1/organizations/${orgId}`).set(as("owner"));
     expect(left.body.data.members.map((member: { userId: string }) => member.userId)).toEqual([users.owner.id]);
   });

@@ -41,7 +41,7 @@ export async function courseReviewRequirement(
 
   const course = await db.course.findUnique({
     where: { id: enrollment.courseId },
-    select: { status: true, mentorId: true },
+    select: { status: true, mentorId: true, organizationId: true },
   });
   if (!course || course.status !== "PUBLISHED" || isCourseInstructor(userId, course)) return NOT_REQUIRED;
 

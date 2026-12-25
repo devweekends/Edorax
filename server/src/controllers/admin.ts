@@ -149,8 +149,10 @@ export async function setOrganizationType(req: Request, res: Response) {
   ok(res, await organizations.setOrganizationType(req.user!, param(req, "orgId"), req.body.type));
 }
 
+
 export async function updateOrganizationMemberRole(req: Request, res: Response) {
-  await organizations.updateOrganizationMemberRole(req.user!, param(req, "orgId"), param(req, "userId"), req.body.role);
+  const { role, moveCoursesToOrganization } = req.body;
+  await organizations.updateOrganizationMemberRole(req.user!, param(req, "orgId"), param(req, "userId"), role, moveCoursesToOrganization);
   noContent(res);
 }
 

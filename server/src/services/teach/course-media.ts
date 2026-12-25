@@ -50,16 +50,26 @@ export async function getCourseImage(
   filename: string,
 ): Promise<{ bytes: Uint8Array; contentType: string }> {
   if (!/^[a-f0-9]{32}\.(?:jpg|png|gif|webp|avif)$/.test(filename)) throw new NotFoundError("Image not found");
-  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { mentorId: true } });
+  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { mentorId: true, organizationId: true } });
   if (!course) throw new NotFoundError("Image not found");
   if (purpose === "content") {
     if (!user) throw new UnauthorizedError("Sign in to view this course image.");
-    if (user.role !== "ADMIN" && course.mentorId !== user.id) {
-      const [membership, enrollment] = await Promise.all([
-        prisma.courseInstructor.findUnique({ where: { courseId_userId: { courseId, userId: user.id } }, select: { id: true } }),
+    const organizationRole = course.organizationId
+      ? await prisma.organizationMember.findUnique({
+          where: { organizationId_userId: { organizationId: course.organizationId, userId: user.id } },
+          select: { role: true },
+        })
+      : null;
+    const organizationInstructor = organizationRole?.role === "ADMIN" || organizationRole?.role === "MENTOR";
+    const personalInstructor = !course.organizationId && user.role === "MENTOR" && course.mentorId === user.id;
+    if (user.role !== "ADMIN" && !organizationInstructor && !personalInstructor) {
+      const [teamMembership, enrollment] = await Promise.all([
+        course.organizationId
+          ? Promise.resolve(null)
+          : prisma.courseInstructor.findUnique({ where: { courseId_userId: { courseId, userId: user.id } }, select: { id: true } }),
         prisma.enrollment.findFirst({ where: { courseId, userId: user.id }, select: { lifecycle: true } }),
       ]);
-      if (!membership && (!enrollment || !enrollmentGrantsContentAccess(enrollment.lifecycle))) {
+      if (!teamMembership && (!enrollment || !enrollmentGrantsContentAccess(enrollment.lifecycle))) {
         throw new ForbiddenError("You do not have access to this course image.");
       }
     }

@@ -17,6 +17,7 @@ describe("isCourseInstructor", () => {
     expect(isCourseInstructor("m1", { mentorId: "m1" })).toBe(true);
     expect(isCourseInstructor("m2", { mentorId: "m1" })).toBe(false);
     expect(isCourseInstructor(undefined, { mentorId: "m1" })).toBe(false);
+    expect(isCourseInstructor("m1", { mentorId: "m1", organizationId: "org-1" })).toBe(false);
   });
 });
 

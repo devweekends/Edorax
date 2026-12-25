@@ -58,11 +58,14 @@ export async function updateOrganizationMemberRoleAction(_prev: AdminActionState
   const organizationId = String(formData.get("organizationId") ?? "");
   const userId = String(formData.get("userId") ?? "");
   const role = String(formData.get("role") ?? "");
+  const moveCoursesToOrganization = formData.get("moveCoursesToOrganization") === "on";
   if (!organizationId || !userId || !["ADMIN", "LEARNER", "MENTOR"].includes(role)) return { ok: false, message: "Choose a valid organization role." };
   return runAdminAction(async () => {
-    await adminCall(`/api/v1/admin/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(userId)}/role`, { method: "PATCH", json: { role } });
+    await adminCall(`/api/v1/admin/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(userId)}/role`, { method: "PATCH", json: { role, moveCoursesToOrganization } });
     revalidatePath(`/admin/organizations/${organizationId}`);
-    return "Organization role updated.";
+    return moveCoursesToOrganization
+      ? "Organization role updated. Any existing personal courses are now organization-owned."
+      : "Organization role updated. The member's personal courses remain instructor-owned.";
   });
 }
 

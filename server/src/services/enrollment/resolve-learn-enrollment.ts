@@ -31,7 +31,7 @@ export async function resolveLearnEnrollment(
 ): Promise<Enrollment> {
   const course = await prisma.course.findUnique({
     where: { id: courseId },
-    select: { id: true, mentorId: true, priceCents: true, pricingType: true },
+    select: { id: true, mentorId: true, organizationId: true, priceCents: true, pricingType: true },
   });
   if (!course) throw new NotFoundError("Course not found");
 

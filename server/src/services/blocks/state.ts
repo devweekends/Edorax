@@ -51,7 +51,7 @@ export async function loadBlockState(blockId: string, user: SessionUser | undefi
           id: true,
           archivedAt: true,
           order: true,
-          course: { select: { id: true, familySlug: true, variantFamily: true, pricingType: true, ...AI_GRADING_COURSE_SELECT } },
+          course: { select: { id: true, organizationId: true, familySlug: true, variantFamily: true, pricingType: true, ...AI_GRADING_COURSE_SELECT } },
         },
       },
     },
@@ -62,10 +62,21 @@ export async function loadBlockState(blockId: string, user: SessionUser | undefi
   const { course } = block.chapter;
   let enrollment = user ? await findEnrollmentForBlockState(course.id, user.id) : null;
   if (course.pricingType === "PAID") {
-    const isCourseInstructor = user && (user.role === "MENTOR" || user.role === "ADMIN") &&
-      (user.role === "ADMIN" || course.mentorId === user.id || Boolean(await prisma.courseInstructor.findUnique({
-        where: { courseId_userId: { courseId: course.id, userId: user.id } }, select: { id: true },
-      })));
+    const organizationRole = user && course.organizationId
+      ? await prisma.organizationMember.findUnique({
+          where: { organizationId_userId: { organizationId: course.organizationId, userId: user.id } },
+          select: { role: true },
+        })
+      : null;
+    const isOrganizationInstructor = organizationRole?.role === "ADMIN" || organizationRole?.role === "MENTOR";
+    const isCourseInstructor = user && (
+      user.role === "ADMIN" ||
+      (course.organizationId
+        ? isOrganizationInstructor
+        : user.role === "MENTOR" && (course.mentorId === user.id || Boolean(await prisma.courseInstructor.findUnique({
+            where: { courseId_userId: { courseId: course.id, userId: user.id } }, select: { id: true },
+          }))))
+    );
     if (!isCourseInstructor) {
       enrollment = await requireBlockSubmissionAccess(course.id, user);
     }

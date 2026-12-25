@@ -15,8 +15,11 @@ async function assertOwner(user: SessionUser, course: OwnedCourse | null, access
   if (!course) throw new NotFoundError("Course not found");
   const organizationRole = course.organizationId ? await prisma.organizationMember.findUnique({ where: { organizationId_userId: { organizationId: course.organizationId, userId: user.id } }, select: { role: true } }) : null;
   const organizationCanTeach = organizationRole?.role === "ADMIN" || organizationRole?.role === "MENTOR";
+  if (course.organizationId) {
+    if (organizationCanTeach) return course;
+    throw new ForbiddenError("You do not have access to this organization course.", "NOT_COURSE_MENTOR");
+  }
   if (user.role !== "MENTOR" && user.role !== "ADMIN" && !organizationCanTeach) throw new ForbiddenError("You do not have access to this course.", "NOT_COURSE_MENTOR");
-  if (course.organizationId && organizationCanTeach) return course;
   if (course.mentorId === user.id) return course;
   const membership = await prisma.courseInstructor.findFirst({
     where: { courseId: course.id, userId: user.id, ...(access === "COURSE_CREATOR" ? { role: "COURSE_CREATOR" } : {}) },

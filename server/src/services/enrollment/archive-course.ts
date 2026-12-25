@@ -8,6 +8,7 @@ import { isCourseInstructor } from "./own-course.js";
 
 type ArchiveCheckCourse = {
   mentorId: string;
+  organizationId?: string | null;
 };
 
 type ArchiveCheckEnrollment = {
@@ -37,7 +38,7 @@ export function canLearnerArchiveEnrollment(
 export async function archiveCourse(courseSlug: string, user: SessionUser): Promise<ArchiveCourseResult> {
   const course = await prisma.course.findUnique({
     where: { slug: courseSlug },
-    select: { id: true, slug: true, mentorId: true },
+    select: { id: true, slug: true, mentorId: true, organizationId: true },
   });
   if (!course) {
     throw new NotFoundError("Course not found");

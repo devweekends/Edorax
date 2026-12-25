@@ -26,6 +26,10 @@ describe("isMentorOfCourse", () => {
     expect(isMentorOfCourse("user_2", "MENTOR", { mentorId: "user_1" })).toBe(false);
   });
 
+  it("does not grant an org course's previous instructor ownership access", () => {
+    expect(isMentorOfCourse("user_1", "MENTOR", { mentorId: "user_1", organizationId: "org-1" })).toBe(false);
+  });
+
   it("always allows an admin, regardless of ownership", () => {
     expect(isMentorOfCourse("user_2", "ADMIN", { mentorId: "user_1" })).toBe(true);
   });

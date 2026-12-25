@@ -26,7 +26,7 @@ export function shouldBypassProgressGating(user: {
  */
 export function shouldBypassProgressGatingForCourse(
   user: { id: string; email: string; testerEnabled?: boolean },
-  course: { mentorId: string }
+  course: { mentorId: string; organizationId?: string | null }
 ): boolean {
   return shouldBypassProgressGating(user) || isCourseInstructor(user.id, course);
 }

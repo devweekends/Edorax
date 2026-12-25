@@ -150,7 +150,7 @@ async function walletFor(owner: WalletOwner): Promise<InstructorWalletSummary> {
       currency: w.currency,
       status: w.status,
       note: w.note,
-      paymentCount: w.paymentIds.length,
+      paymentCount: Math.max(0, w.paymentIds.length - (w.refundedPaymentIds?.length ?? 0)),
       requestedAt: w.requestedAt.toISOString(),
       resolvedAt: w.resolvedAt?.toISOString() ?? null,
     })),
@@ -257,7 +257,7 @@ export async function listAdminWithdrawals(status?: InstructorWithdrawalStatus):
     currency: w.currency,
     status: w.status,
     note: w.note,
-    paymentCount: w.paymentIds.length,
+    paymentCount: Math.max(0, w.paymentIds.length - (w.refundedPaymentIds?.length ?? 0)),
     requestedAt: w.requestedAt.toISOString(),
     resolvedAt: w.resolvedAt?.toISOString() ?? null,
     resolvedById: w.resolvedById,
@@ -280,22 +280,22 @@ export async function markWithdrawalPaid(withdrawalId: string, actor: AdminActor
     }
 
     const now = new Date();
-    await tx.instructorWithdrawal.update({
-      where: { id: withdrawal.id },
-      data: {
-        status: "PAID",
-        resolvedAt: now,
-        resolvedById: actor.id,
-      },
-    });
-
-    await tx.payment.updateMany({
-      where: { payoutWithdrawalId: withdrawal.id },
+    const paidPayments = await tx.payment.updateMany({
+      where: { payoutWithdrawalId: withdrawal.id, status: "SUCCEEDED", instructorPayoutStatus: "PENDING" },
       data: {
         instructorPayoutStatus: "PAID",
         instructorPayoutPaidAt: now,
       },
     });
+    const remainingPaymentCount = withdrawal.paymentIds.length - (withdrawal.refundedPaymentIds?.length ?? 0);
+    if (paidPayments.count !== remainingPaymentCount) {
+      throw new ConflictError("Some earnings in this withdrawal were refunded or are no longer payable.");
+    }
+    const claimed = await tx.instructorWithdrawal.updateMany({
+      where: { id: withdrawal.id, status: "REQUESTED" },
+      data: { status: "PAID", resolvedAt: now, resolvedById: actor.id },
+    });
+    if (!claimed.count) throw new ConflictError("This withdrawal was already resolved.");
 
     await recordAdminAction(tx, {
       actor,
@@ -325,23 +325,23 @@ export async function rejectWithdrawal(withdrawalId: string, actor: AdminActor, 
       throw new ConflictError(`This withdrawal is already ${withdrawal.status.toLowerCase()}.`);
     }
 
-    const now = new Date();
-    await tx.instructorWithdrawal.update({
-      where: { id: withdrawal.id },
-      data: {
-        status: "REJECTED",
-        resolvedAt: now,
-        resolvedById: actor.id,
-      },
-    });
-
-    // Release the payments back so they become available to withdraw again
-    await tx.payment.updateMany({
-      where: { payoutWithdrawalId: withdrawal.id },
+    // Release only still-succeeded earnings. A refund reconciliation detaches refunded rows.
+    const released = await tx.payment.updateMany({
+      where: { payoutWithdrawalId: withdrawal.id, status: "SUCCEEDED", instructorPayoutStatus: "PENDING" },
       data: {
         payoutWithdrawalId: null,
       },
     });
+    const remainingPaymentCount = withdrawal.paymentIds.length - (withdrawal.refundedPaymentIds?.length ?? 0);
+    if (released.count !== remainingPaymentCount) {
+      throw new ConflictError("Some earnings in this withdrawal were refunded or are no longer reserved.");
+    }
+    const now = new Date();
+    const claimed = await tx.instructorWithdrawal.updateMany({
+      where: { id: withdrawal.id, status: "REQUESTED" },
+      data: { status: "REJECTED", resolvedAt: now, resolvedById: actor.id },
+    });
+    if (!claimed.count) throw new ConflictError("This withdrawal was already resolved.");
 
     await recordAdminAction(tx, {
       actor,

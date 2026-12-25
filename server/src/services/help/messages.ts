@@ -70,7 +70,7 @@ export async function sendLearnerMessages(
       userId: true,
       courseId: true,
       user: { select: { name: true, email: true } },
-      course: { select: { title: true, mentorId: true } },
+      course: { select: { title: true, mentorId: true, organizationId: true } },
     },
   });
   const byId = new Map(enrollments.map((row) => [row.id, row]));

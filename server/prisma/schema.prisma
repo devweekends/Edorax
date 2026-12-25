@@ -1426,6 +1426,8 @@ model InstructorWithdrawal {
   note         String                      @db.VarChar(240)
   /// Payment ids included when the request was created. Kept after a rejection.
   paymentIds   String[]
+  /// Payment ids later refunded while the request was pending; retained separately for audit.
+  refundedPaymentIds String[] @default([])
   requestedAt  DateTime                    @default(now())
   resolvedAt   DateTime?
   resolvedById String?

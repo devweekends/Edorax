@@ -25,9 +25,9 @@ export function surfaceHomeRoute(surface: ActiveSurface): string {
 export function isMentorOfCourse(
   userId: string,
   userRole: Role,
-  course: { mentorId: string }
+  course: { mentorId: string; organizationId?: string | null }
 ): boolean {
-  return userRole === "ADMIN" || (userRole === "MENTOR" && course.mentorId === userId);
+  return userRole === "ADMIN" || (userRole === "MENTOR" && !course.organizationId && course.mentorId === userId);
 }
 
 export function homeRouteForRole(role: Role): string {

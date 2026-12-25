@@ -29,3 +29,6 @@ ADD COLUMN "checkoutUrl" TEXT;
 
 CREATE UNIQUE INDEX "OrganizationCreditPurchase_organizationShareId_key"
 ON "OrganizationCreditPurchase"("organizationShareId");
+
+ALTER TABLE "InstructorWithdrawal"
+ADD COLUMN "refundedPaymentIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

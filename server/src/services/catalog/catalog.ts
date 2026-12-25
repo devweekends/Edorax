@@ -121,7 +121,7 @@ export async function getCatalogCourse(courseSlug: string, userId: string | unde
         select: { lifecycle: true },
       })
     : null;
-  const { mentor, mentorId, _count, status: _status, visibility: _visibility, organizationId: _organizationId, familySlug: _family, variantFamily: _variants, activeReleaseId: _release, ...rest } = course;
+  const { mentor, mentorId, _count, status: _status, visibility: _visibility, organizationId, familySlug: _family, variantFamily: _variants, activeReleaseId: _release, ...rest } = course;
   const releaseModules = (await activeReleaseModules([course])).get(course.id);
   const modules = releaseModules
     ? releaseModules.map((module) => ({
@@ -142,7 +142,7 @@ export async function getCatalogCourse(courseSlug: string, userId: string | unde
     chapterCount: modules.reduce((sum, module) => sum + module.chapters.length, 0),
     enrollmentLifecycle: enrollment?.lifecycle ?? null,
     // The course's instructor opens it free (see own-course.ts), so the catalog never asks them to pay.
-    access: isCourseInstructor(userId, { mentorId })
+    access: isCourseInstructor(userId, { mentorId, organizationId })
       ? "active"
       : !enrollment
       ? "none"

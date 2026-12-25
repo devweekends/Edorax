@@ -15,6 +15,7 @@ import { hashIntegrationSecret } from "../integrations/credential-hash.js";
 import { CONFIRMED_ENROLLMENT_WHERE } from "../enrollment/lifecycle.js";
 import { ADMIN_AUDIT_ACTIONS, recordAdminAction, type AdminActor } from "./audit.js";
 import { pageInfo, resolvePaging } from "./paging.js";
+import { lockOrganizationMemberships } from "../organizations/membership-state.js";
 
 // Tenants that call /integrations/v1: their API credentials and which published
 // courses they may enrol learners into (caps and expiry are enforced there).
@@ -96,16 +97,20 @@ export async function addOrganizationAdmin(actor: AdminActor, orgId: string, ema
   ]);
   if (!organization) throw new NotFoundError("Organization not found");
   if (!target) throw new UnprocessableError("That email does not belong to an existing Edorax account.", "ORGANIZATION_USER_NOT_FOUND");
-  await prisma.organizationMember.upsert({
-    where: { organizationId_userId: { organizationId: orgId, userId: target.id } },
-    create: { organizationId: orgId, userId: target.id, role: "ADMIN" },
-    update: { role: "ADMIN" },
+  await prisma.$transaction(async (tx) => {
+    await lockOrganizationMemberships(tx, orgId);
+    await tx.organizationMemberRemoval.deleteMany({ where: { organizationId: orgId, userId: target.id } });
+    await tx.organizationMember.upsert({
+      where: { organizationId_userId: { organizationId: orgId, userId: target.id } },
+      create: { organizationId: orgId, userId: target.id, role: "ADMIN" },
+      update: { role: "ADMIN" },
+    });
+    await recordAdminAction(tx, {
+      actor, action: ADMIN_AUDIT_ACTIONS.ORGANIZATION_ADMIN_ASSIGN, targetType: "Organization", targetId: orgId,
+      summary: `Assigned ${target.email} as an admin of ${organization.name}`,
+    });
+    await tx.organizationAuditEvent.create({ data: { organizationId: orgId, actorId: actor.id, action: "role.assigned", summary: `Platform admin assigned ${target.email} as an organization admin.`, metadata: { userId: target.id, role: "ADMIN" } } });
   });
-  await recordAdminAction(prisma, {
-    actor, action: ADMIN_AUDIT_ACTIONS.ORGANIZATION_ADMIN_ASSIGN, targetType: "Organization", targetId: orgId,
-    summary: `Assigned ${target.email} as an admin of ${organization.name}`,
-  });
-  await prisma.organizationAuditEvent.create({ data: { organizationId: orgId, actorId: actor.id, action: "role.assigned", summary: `Platform admin assigned ${target.email} as an organization admin.`, metadata: { userId: target.id, role: "ADMIN" } } });
   return { organizationId: orgId, userId: target.id, email: target.email, role: "ADMIN" as const };
 }
 
@@ -132,29 +137,96 @@ export async function setOrganizationType(actor: AdminActor, orgId: string, type
   return { type, closedPublicCourses };
 }
 
-export async function updateOrganizationMemberRole(actor: AdminActor, orgId: string, userId: string, role: "ADMIN" | "LEARNER" | "MENTOR") {
+export async function updateOrganizationMemberRole(
+  actor: AdminActor,
+  orgId: string,
+  userId: string,
+  role: "ADMIN" | "LEARNER" | "MENTOR",
+  moveCoursesToOrganization = false,
+) {
   const member = await prisma.organizationMember.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } }, include: { user: { select: { email: true } }, organization: { select: { name: true } } } });
   if (!member) throw new NotFoundError("Organization member not found");
   if (member.role === "ADMIN" && role !== "ADMIN") {
     const admins = await prisma.organizationMember.count({ where: { organizationId: orgId, role: "ADMIN" } });
     if (admins <= 1) throw new UnprocessableError("Assign another organization admin before changing the last admin.", "LAST_ORGANIZATION_ADMIN");
   }
-  await prisma.organizationMember.update({ where: { id: member.id }, data: { role } });
-  if (role === "MENTOR" && member.role !== "MENTOR") {
-    const transferred = await prisma.course.updateMany({ where: { mentorId: userId, organizationId: null }, data: { organizationId: orgId, visibility: "ORGANIZATION" } });
-    if (transferred.count > 0) await prisma.organizationAuditEvent.create({ data: { organizationId: orgId, actorId: actor.id, action: "courses.moved-to-organization", summary: `${transferred.count} existing mentor course${transferred.count === 1 ? "" : "s"} added to the organization.`, metadata: { userId, courseCount: transferred.count } } });
+  if (moveCoursesToOrganization && role !== "MENTOR") {
+    throw new UnprocessableError("Only an organization mentor can have courses moved into the organization.", "ORGANIZATION_MENTOR_REQUIRED");
   }
-  await recordAdminAction(prisma, { actor, action: ADMIN_AUDIT_ACTIONS.ORGANIZATION_ADMIN_ASSIGN, targetType: "Organization", targetId: orgId, summary: `Changed ${member.user.email} role to ${role} in ${member.organization.name}` });
-  await prisma.organizationAuditEvent.create({ data: { organizationId: orgId, actorId: actor.id, action: "role.changed", summary: `Platform admin changed ${member.user.email} role to ${role}.`, metadata: { userId, role } } });
+  await prisma.$transaction(async (tx) => {
+    if (moveCoursesToOrganization) {
+      const unpaid = await tx.payment.count({
+        where: {
+          status: "SUCCEEDED",
+          instructorShareCents: { gt: 0 },
+          instructorPayoutStatus: "PENDING",
+          enrollment: { course: { mentorId: userId, organizationId: null } },
+        },
+      });
+      if (unpaid > 0) {
+        throw new UnprocessableError("This instructor has course earnings waiting to be paid out. Pay them out before moving their courses into the organization.", "COURSE_TRANSFER_BLOCKED");
+      }
+    }
+
+    await tx.organizationMember.update({ where: { id: member.id }, data: { role } });
+    let movedCourseCount = 0;
+    if (moveCoursesToOrganization) {
+      const transferred = await tx.course.updateMany({
+        where: { mentorId: userId, organizationId: null },
+        data: { organizationId: orgId, visibility: "ORGANIZATION" },
+      });
+      movedCourseCount = transferred.count;
+      if (movedCourseCount > 0) {
+        await tx.organizationAuditEvent.create({
+          data: {
+            organizationId: orgId,
+            actorId: actor.id,
+            action: "courses.moved-to-organization",
+            summary: `${movedCourseCount} existing mentor course${movedCourseCount === 1 ? "" : "s"} added to the organization.`,
+            metadata: { userId, courseCount: movedCourseCount },
+          },
+        });
+      }
+    }
+    await recordAdminAction(tx, {
+      actor,
+      action: ADMIN_AUDIT_ACTIONS.ORGANIZATION_ADMIN_ASSIGN,
+      targetType: "Organization",
+      targetId: orgId,
+      summary: `Changed ${member.user.email} role to ${role} in ${member.organization.name}`,
+      metadata: moveCoursesToOrganization ? { userId, role, movedCourseCount } : { userId, role },
+    });
+    await tx.organizationAuditEvent.create({
+      data: {
+        organizationId: orgId,
+        actorId: actor.id,
+        action: "role.changed",
+        summary: `Platform admin changed ${member.user.email} role to ${role}.`,
+        metadata: { userId, role },
+      },
+    });
+  });
 }
 
 export async function removeOrganizationMember(actor: AdminActor, orgId: string, userId: string) {
-  const member = await prisma.organizationMember.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } }, include: { user: { select: { email: true } }, organization: { select: { name: true } } } });
-  if (!member) throw new NotFoundError("Organization member not found");
-  if (member.role === "ADMIN" && await prisma.organizationMember.count({ where: { organizationId: orgId, role: "ADMIN" } }) <= 1) throw new UnprocessableError("Assign another organization admin before removing the last admin.", "LAST_ORGANIZATION_ADMIN");
-  await prisma.organizationMember.delete({ where: { id: member.id } });
-  await recordAdminAction(prisma, { actor, action: ADMIN_AUDIT_ACTIONS.ORGANIZATION_ADMIN_ASSIGN, targetType: "Organization", targetId: orgId, summary: `Removed ${member.user.email} from ${member.organization.name}` });
-  await prisma.organizationAuditEvent.create({ data: { organizationId: orgId, actorId: actor.id, action: "member.removed", summary: `Platform admin removed ${member.user.email} from the organization.`, metadata: { userId } } });
+  await prisma.$transaction(async (tx) => {
+    await lockOrganizationMemberships(tx, orgId);
+    const member = await tx.organizationMember.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } }, include: { user: { select: { email: true } }, organization: { select: { name: true } } } });
+    if (!member) throw new NotFoundError("Organization member not found");
+    if (member.role === "ADMIN" && await tx.organizationMember.count({ where: { organizationId: orgId, role: "ADMIN", userId: { not: userId } } }) === 0) {
+      throw new UnprocessableError("Assign another organization admin before removing the last admin.", "LAST_ORGANIZATION_ADMIN");
+    }
+    await tx.organizationMemberRemoval.upsert({
+      where: { organizationId_userId: { organizationId: orgId, userId } },
+      create: { organizationId: orgId, userId, removedById: actor.id },
+      update: { removedById: actor.id, removedAt: new Date() },
+    });
+    await tx.teachingClassMember.deleteMany({ where: { userId, class: { organizationId: orgId } } });
+    await tx.organizationSeatAssignment.deleteMany({ where: { organizationId: orgId, userId, classId: null } });
+    await tx.organizationMember.delete({ where: { id: member.id } });
+    await recordAdminAction(tx, { actor, action: ADMIN_AUDIT_ACTIONS.ORGANIZATION_ADMIN_ASSIGN, targetType: "Organization", targetId: orgId, summary: `Removed ${member.user.email} from ${member.organization.name}` });
+    await tx.organizationAuditEvent.create({ data: { organizationId: orgId, actorId: actor.id, action: "member.removed", summary: `Platform admin removed ${member.user.email} from the organization.`, metadata: { userId } } });
+  });
 }
 
 async function requireOrganization(orgId: string) {

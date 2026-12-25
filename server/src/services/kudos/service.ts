@@ -45,7 +45,7 @@ export async function giveKudos(user: SessionUser, input: { enrollmentIds: strin
 
   const enrollments = await prisma.enrollment.findMany({
     where: { AND: [{ id: { in: ids } }, CONFIRMED_ENROLLMENT_WHERE] },
-    select: { id: true, userId: true, courseId: true, user: { select: { name: true } }, course: { select: { title: true, slug: true, mentorId: true } } },
+    select: { id: true, userId: true, courseId: true, user: { select: { name: true } }, course: { select: { title: true, slug: true, mentorId: true, organizationId: true } } },
   });
   const byId = new Map(enrollments.map((row) => [row.id, row]));
   const since = new Date(Date.now() - MANUAL_GAP_MS);

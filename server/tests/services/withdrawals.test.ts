@@ -12,6 +12,7 @@ const db = vi.hoisted(() => ({
     findUnique: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
   },
   adminAuditLog: {
     create: vi.fn(),
@@ -139,30 +140,43 @@ describe("Instructor wallet & withdrawals", () => {
       instructorId,
       amountCents: 7000,
       status: "REQUESTED",
+      paymentIds: ["p1", "p2"],
+      refundedPaymentIds: [],
       instructor: { name: "Instructor One", email: "instructor@test.local" },
     });
-    db.instructorWithdrawal.update.mockResolvedValue({});
+    db.instructorWithdrawal.updateMany.mockResolvedValue({ count: 1 });
     db.payment.updateMany.mockResolvedValue({ count: 2 });
     db.adminAuditLog.create.mockResolvedValue({});
 
     const result = await markWithdrawalPaid("withdrawal-1", admin);
 
     expect(result).toEqual({ paid: true });
-    expect(db.instructorWithdrawal.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: "withdrawal-1" },
-        data: expect.objectContaining({
-          status: "PAID",
-          resolvedById: admin.id,
-        }),
-      })
-    );
+    expect(db.instructorWithdrawal.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "withdrawal-1", status: "REQUESTED" },
+      data: expect.objectContaining({ status: "PAID", resolvedById: admin.id }),
+    }));
     expect(db.payment.updateMany).toHaveBeenCalledWith({
-      where: { payoutWithdrawalId: "withdrawal-1" },
+      where: { payoutWithdrawalId: "withdrawal-1", status: "SUCCEEDED", instructorPayoutStatus: "PENDING" },
       data: expect.objectContaining({
         instructorPayoutStatus: "PAID",
       }),
     });
+  });
+
+  it("does not mark a withdrawal paid when a reserved earning was refunded", async () => {
+    db.instructorWithdrawal.findUnique.mockResolvedValue({
+      id: "withdrawal-1",
+      instructorId,
+      amountCents: 7000,
+      status: "REQUESTED",
+      paymentIds: ["p1", "p2"],
+      refundedPaymentIds: [],
+      instructor: { name: "Instructor One", email: "instructor@test.local" },
+    });
+    db.payment.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(markWithdrawalPaid("withdrawal-1", admin)).rejects.toThrow("Some earnings in this withdrawal were refunded or are no longer payable.");
+    expect(db.instructorWithdrawal.updateMany).not.toHaveBeenCalled();
   });
 
   it("rejects a withdrawal and restores payments back to the available balance", async () => {
@@ -171,27 +185,24 @@ describe("Instructor wallet & withdrawals", () => {
       instructorId,
       amountCents: 7000,
       status: "REQUESTED",
+      paymentIds: ["p1", "p2"],
+      refundedPaymentIds: [],
       instructor: { name: "Instructor One", email: "instructor@test.local" },
     });
-    db.instructorWithdrawal.update.mockResolvedValue({});
+    db.instructorWithdrawal.updateMany.mockResolvedValue({ count: 1 });
     db.payment.updateMany.mockResolvedValue({ count: 2 });
     db.adminAuditLog.create.mockResolvedValue({});
 
     const result = await rejectWithdrawal("withdrawal-1", admin, "Incorrect account number provided");
 
     expect(result).toEqual({ rejected: true });
-    expect(db.instructorWithdrawal.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: "withdrawal-1" },
-        data: expect.objectContaining({
-          status: "REJECTED",
-          resolvedById: admin.id,
-        }),
-      })
-    );
+    expect(db.instructorWithdrawal.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "withdrawal-1", status: "REQUESTED" },
+      data: expect.objectContaining({ status: "REJECTED", resolvedById: admin.id }),
+    }));
     // Unlinks the payments by setting payoutWithdrawalId to null
     expect(db.payment.updateMany).toHaveBeenCalledWith({
-      where: { payoutWithdrawalId: "withdrawal-1" },
+      where: { payoutWithdrawalId: "withdrawal-1", status: "SUCCEEDED", instructorPayoutStatus: "PENDING" },
       data: {
         payoutWithdrawalId: null,
       },

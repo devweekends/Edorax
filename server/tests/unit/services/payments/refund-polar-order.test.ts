@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   enrollment: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
-  payment: { updateMany: vi.fn() },
+  payment: { findUnique: vi.fn(), updateMany: vi.fn() },
+  instructorWithdrawal: { findUnique: vi.fn(), updateMany: vi.fn() },
+  $queryRaw: vi.fn(),
   $transaction: vi.fn(),
 }));
 const logger = vi.hoisted(() => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }));
@@ -30,6 +32,7 @@ const paidEnrollment = (payment: Record<string, unknown> = {}) => ({
     amountCents: 1000,
     instructorPayoutStatus: "PENDING",
     instructorShareCents: 700,
+    payoutWithdrawalId: null,
     ...payment,
   },
 });
@@ -49,7 +52,15 @@ describe("revokePolarOrderRefund", () => {
     vi.clearAllMocks();
     db.$transaction.mockImplementation(async (fn: (tx: typeof db) => Promise<unknown>) => fn(db));
     db.enrollment.findFirst.mockResolvedValue(null);
+    db.payment.findUnique.mockResolvedValue({
+      id: "pay_1",
+      status: "SUCCEEDED",
+      instructorPayoutStatus: "PENDING",
+      instructorShareCents: 700,
+      payoutWithdrawalId: null,
+    });
     db.payment.updateMany.mockResolvedValue({ count: 1 });
+    db.instructorWithdrawal.findUnique.mockResolvedValue(null);
     getRefundPolicyMock.mockResolvedValue(P);
   });
 
@@ -122,6 +133,13 @@ describe("revokePolarOrderRefund", () => {
 
   it("keeps an instructor payout that was already paid, and flags it", async () => {
     db.enrollment.findUnique.mockResolvedValue(paidEnrollment({ instructorPayoutStatus: "PAID" }));
+    db.payment.findUnique.mockResolvedValue({
+      id: "pay_1",
+      status: "SUCCEEDED",
+      instructorPayoutStatus: "PAID",
+      instructorShareCents: 700,
+      payoutWithdrawalId: null,
+    });
 
     await revokePolarOrderRefund(policyRefund);
     expect(db.payment.updateMany).toHaveBeenCalledWith({
@@ -132,6 +150,96 @@ describe("revokePolarOrderRefund", () => {
       expect.objectContaining({ enrollmentId: "enr_1" }),
       expect.stringMatching(/manual adjustment/),
     );
+  });
+
+  it("uses the live payout state instead of the enrollment snapshot", async () => {
+    db.enrollment.findUnique.mockResolvedValue(paidEnrollment());
+    db.payment.findUnique.mockResolvedValue({
+      id: "pay_1",
+      status: "SUCCEEDED",
+      instructorPayoutStatus: "PAID",
+      instructorShareCents: 700,
+      payoutWithdrawalId: null,
+    });
+
+    await revokePolarOrderRefund(policyRefund);
+
+    expect(db.payment.updateMany).toHaveBeenCalledWith({
+      where: { enrollmentId: "enr_1", status: "SUCCEEDED" },
+      data: { status: "REFUNDED" },
+    });
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ enrollmentId: "enr_1" }),
+      expect.stringMatching(/manual adjustment/),
+    );
+  });
+
+  it("removes refunded earnings from a requested withdrawal before it can be paid", async () => {
+    db.enrollment.findUnique.mockResolvedValue(paidEnrollment({
+      id: "pay_1",
+      payoutWithdrawalId: "withdrawal_1",
+    }));
+    db.payment.findUnique.mockResolvedValue({
+      id: "pay_1",
+      status: "SUCCEEDED",
+      instructorPayoutStatus: "PENDING",
+      instructorShareCents: 700,
+      payoutWithdrawalId: "withdrawal_1",
+    });
+    db.instructorWithdrawal.findUnique.mockResolvedValue({
+      id: "withdrawal_1",
+      status: "REQUESTED",
+      amountCents: 1200,
+      paymentIds: ["pay_1", "pay_2"],
+      refundedPaymentIds: [],
+      note: "Bank transfer",
+    });
+    db.instructorWithdrawal.updateMany.mockResolvedValue({ count: 1 });
+
+    await revokePolarOrderRefund(policyRefund);
+
+    expect(db.payment.updateMany).toHaveBeenCalledWith({
+      where: { enrollmentId: "enr_1", status: "SUCCEEDED" },
+      data: { status: "REFUNDED", instructorPayoutStatus: "NOT_DUE", payoutWithdrawalId: null },
+    });
+    expect(db.instructorWithdrawal.updateMany).toHaveBeenCalledWith({
+      where: { id: "withdrawal_1", status: "REQUESTED" },
+      data: { refundedPaymentIds: ["pay_1"], amountCents: 500 },
+    });
+  });
+
+  it("closes a pending withdrawal when its only earning is refunded", async () => {
+    db.enrollment.findUnique.mockResolvedValue(paidEnrollment({
+      id: "pay_1",
+      payoutWithdrawalId: "withdrawal_1",
+    }));
+    db.payment.findUnique.mockResolvedValue({
+      id: "pay_1",
+      status: "SUCCEEDED",
+      instructorPayoutStatus: "PENDING",
+      instructorShareCents: 700,
+      payoutWithdrawalId: "withdrawal_1",
+    });
+    db.instructorWithdrawal.findUnique.mockResolvedValue({
+      id: "withdrawal_1",
+      status: "REQUESTED",
+      amountCents: 700,
+      paymentIds: ["pay_1"],
+      refundedPaymentIds: [],
+      note: "Bank transfer",
+    });
+    db.instructorWithdrawal.updateMany.mockResolvedValue({ count: 1 });
+
+    await revokePolarOrderRefund(policyRefund);
+
+    expect(db.instructorWithdrawal.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "withdrawal_1", status: "REQUESTED" },
+      data: expect.objectContaining({
+        refundedPaymentIds: ["pay_1"],
+        amountCents: 0,
+        status: "REJECTED",
+      }),
+    }));
   });
 
   it("reports an order it cannot match without failing", async () => {

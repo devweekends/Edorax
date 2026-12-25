@@ -25,7 +25,7 @@ export async function saveChapterScore(
   courseSlug: string,
   input: ChapterScoreInput,
 ): Promise<ChapterScoreView> {
-  const course = await prisma.course.findUnique({ where: { slug: courseSlug }, select: { id: true, mentorId: true } });
+  const course = await prisma.course.findUnique({ where: { slug: courseSlug }, select: { id: true, mentorId: true, organizationId: true } });
   if (!course) throw new NotFoundError("Course not found");
   if (isCourseInstructor(user.id, course)) {
     throw new ForbiddenError("You teach this course, so it is not scored by you.");

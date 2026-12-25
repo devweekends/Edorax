@@ -4,8 +4,8 @@ import { enrollmentGrantsContentAccess } from "./lifecycle.js";
 type Db = PrismaClient | Prisma.TransactionClient;
 
 /** The instructor of a course never pays for it: they get the same free access as the instructor preview. */
-export function isCourseInstructor(userId: string | undefined | null, course: { mentorId: string }): boolean {
-  return Boolean(userId) && course.mentorId === userId;
+export function isCourseInstructor(userId: string | undefined | null, course: { mentorId: string; organizationId?: string | null }): boolean {
+  return Boolean(userId) && !course.organizationId && course.mentorId === userId;
 }
 
 /**
