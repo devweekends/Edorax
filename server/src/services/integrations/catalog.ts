@@ -17,11 +17,15 @@ export async function listAllocatedCourses(org: AuthenticatedOrganization) {
       course: {
         select: {
           id: true,
+          organizationId: true,
+          visibility: true,
           slug: true,
           title: true,
           description: true,
           pricingType: true,
           priceCents: true,
+          internalPricingType: true,
+          internalPriceCents: true,
           currency: true,
           status: true,
           organizationFreeAccesses: { where: { organizationId: org.id }, select: { organizationId: true } },
@@ -33,18 +37,25 @@ export async function listAllocatedCourses(org: AuthenticatedOrganization) {
 
   return rows.map((row) => {
     const freeForOrganization = row.course.organizationFreeAccesses.length > 0;
+    const usesMemberPrice = row.course.organizationId === org.id
+      && row.course.visibility === "PUBLIC"
+      && row.course.internalPricingType !== null;
+    const pricingType = usesMemberPrice ? row.course.internalPricingType! : row.course.pricingType;
+    const price = pricingType === "PAID"
+      ? (usesMemberPrice ? row.course.internalPriceCents ?? row.course.priceCents : row.course.priceCents)
+      : 0;
     return {
       course_id: row.course.id,
       course_slug: row.course.slug,
       title: row.course.title,
       description: row.course.description,
-      price: row.course.priceCents,
+      price,
       currency: row.course.currency,
-      pricing_type: row.course.pricingType,
+      pricing_type: pricingType,
       // Platform-admin grant: the organization sees this course at no charge and it
       // bypasses organization credits and contribution coupons when assigned via Pathment.
       free_for_organization: freeForOrganization,
-      effective_price: freeForOrganization ? 0 : row.course.priceCents,
+      effective_price: freeForOrganization ? 0 : price,
       status: row.course.status,
       expires_at: row.expiresAt?.toISOString() ?? null,
       available_enrollment_count: availableEnrollmentCount(row),
