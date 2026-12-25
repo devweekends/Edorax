@@ -25,6 +25,7 @@ export function OrganizationCourseTransferDrawer({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [selectedInstructorId, setSelectedInstructorId] = useState("");
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [state, formAction, pending] = useActionState(transferOrganizationCourseAction, initialState);
 
@@ -52,6 +53,8 @@ export function OrganizationCourseTransferDrawer({
   }, [state]);
 
   const instructorById = useMemo(() => new Map(instructors.map((instructor) => [instructor.userId, instructor])), [instructors]);
+  const availableInstructors = useMemo(() => instructors.filter((instructor) => courses.some((course) => course.instructorId === instructor.userId)), [courses, instructors]);
+  const instructorCourses = useMemo(() => courses.filter((course) => course.instructorId === selectedInstructorId), [courses, selectedInstructorId]);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return courses;
@@ -63,12 +66,7 @@ export function OrganizationCourseTransferDrawer({
         || (instructor?.name ?? "").toLowerCase().includes(needle);
     });
   }, [courses, instructorById, query]);
-
-  const grouped = useMemo(() => {
-    const groups = new Map<string, TransferCourse[]>();
-    for (const course of visible) groups.set(course.instructorId, [...(groups.get(course.instructorId) ?? []), course]);
-    return [...groups.entries()];
-  }, [visible]);
+  const shownCourses = useMemo(() => visible.filter((course) => course.instructorId === selectedInstructorId), [selectedInstructorId, visible]);
 
   function toggle(courseId: string) {
     setSelected((current) => {
@@ -81,15 +79,22 @@ export function OrganizationCourseTransferDrawer({
 
   function openDrawer() {
     setQuery("");
+    setSelectedInstructorId("");
     setSelected(new Set());
     setOpen(true);
+  }
+
+  function chooseInstructor(instructorId: string) {
+    setSelectedInstructorId(instructorId);
+    setQuery("");
+    setSelected(new Set());
   }
 
   return (
     <>
       <Button type="button" variant="outline" onClick={openDrawer}>
         <ArrowRightLeft className="size-4" aria-hidden />
-        Transfer courses
+        Select courses
         <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{courses.length}</span>
       </Button>
 
@@ -106,42 +111,52 @@ export function OrganizationCourseTransferDrawer({
           <header className="flex items-start justify-between gap-4 border-b border-border bg-card px-5 py-4 sm:px-7">
             <div>
               <h2 id="organization-course-transfer-title" className="text-lg font-semibold">Transfer instructor courses</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Select only the courses you want to move into {organizationName}.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Choose an instructor, then select only the courses to move into {organizationName}.</p>
             </div>
             <button type="button" onClick={() => setOpen(false)} className="rounded-xl p-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Close course transfer drawer">
               <X className="size-5" aria-hidden />
             </button>
           </header>
 
-          <div className="border-b border-border bg-card px-5 py-3 sm:px-7">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search course or instructor…" aria-label="Search courses and instructors" className="h-11 pl-9" />
-            </div>
-            <div className="mt-3 flex items-center justify-between text-sm">
-              <span className="font-medium">{selected.size} selected</span>
-              <button type="button" onClick={() => setSelected(new Set())} disabled={selected.size === 0 || pending} className="rounded px-2 py-1 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50">Clear selection</button>
-            </div>
-          </div>
-
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {grouped.length === 0 ? <p className="px-6 py-14 text-center text-sm text-muted-foreground">No instructor courses match this search.</p> : grouped.map(([instructorId, group]) => {
-              const instructor = instructorById.get(instructorId);
-              return <section key={instructorId} aria-label={`Courses by ${instructor?.name ?? group[0]?.instructorEmail}`}>
-                <h3 className="sticky top-0 z-10 border-y border-border bg-muted px-5 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:px-7">{instructor?.name || group[0]?.instructorEmail}</h3>
-                <ul className="divide-y divide-border">
-                  {group.map((course) => <li key={course.id}>
-                    <label className="flex min-h-16 cursor-pointer items-center gap-3 px-5 py-3 hover:bg-muted/40 sm:px-7">
-                      <input type="checkbox" checked={selected.has(course.id)} onChange={() => toggle(course.id)} disabled={pending} className="size-4 shrink-0 accent-primary" />
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium leading-5">{course.title}</span>
-                        <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{course.slug}</span>
-                      </span>
-                    </label>
-                  </li>)}
-                </ul>
-              </section>;
-            })}
+            <div className="border-b border-border bg-muted/20 px-5 py-4 sm:px-7">
+              <label htmlFor="transfer-instructor" className="mb-1.5 block text-sm font-semibold">1. Choose an instructor</label>
+              <select id="transfer-instructor" value={selectedInstructorId} onChange={(event) => chooseInstructor(event.target.value)} disabled={pending} className="flex h-11 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                <option value="">Select an organization mentor…</option>
+                {availableInstructors.map((instructor) => {
+                  const count = courses.filter((course) => course.instructorId === instructor.userId).length;
+                  return <option key={instructor.userId} value={instructor.userId}>{instructor.name || instructor.email} · {count} course{count === 1 ? "" : "s"}</option>;
+                })}
+              </select>
+              {selectedInstructorId ? <div className="mt-3 flex items-center justify-between text-sm">
+                <span className="font-medium">{selected.size} of {instructorCourses.length} selected</span>
+                <button type="button" onClick={() => setSelected(new Set())} disabled={selected.size === 0 || pending} className="rounded px-2 py-1 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50">Clear selection</button>
+              </div> : null}
+            </div>
+            {selectedInstructorId ? <section aria-label="Courses to transfer">
+              <div className="border-b border-border px-5 py-4 sm:px-7">
+                <h3 className="text-sm font-semibold">2. Choose courses</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Select any subset. Leave the others with the instructor.</p>
+                <div className="relative mt-3">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter this instructor’s courses…" aria-label="Filter selected instructor’s courses" className="h-10 pl-9" />
+                </div>
+                {instructorCourses.length > 1 ? <div className="mt-2 flex justify-end">
+                  <button type="button" onClick={() => setSelected((current) => new Set([...current, ...shownCourses.map((course) => course.id)]))} disabled={pending || shownCourses.length === 0} className="rounded px-2 py-1 text-xs font-medium text-primary underline-offset-4 hover:underline disabled:opacity-50">Select {shownCourses.length} shown</button>
+                </div> : null}
+              </div>
+              {shownCourses.length === 0 ? <p className="px-6 py-14 text-center text-sm text-muted-foreground">No courses match this filter.</p> : <ul className="divide-y divide-border">
+                {shownCourses.map((course) => <li key={course.id}>
+                  <label className="flex min-h-16 cursor-pointer items-center gap-3 px-5 py-3 hover:bg-muted/40 sm:px-7">
+                    <input type="checkbox" checked={selected.has(course.id)} onChange={() => toggle(course.id)} disabled={pending} className="size-4 shrink-0 accent-primary" />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium leading-5">{course.title}</span>
+                      <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{course.slug}</span>
+                    </span>
+                  </label>
+                </li>)}
+              </ul>}
+            </section> : <p className="px-6 py-14 text-center text-sm text-muted-foreground">Choose an instructor to see their courses.</p>}
           </div>
 
           <footer className="space-y-3 border-t border-border bg-card px-5 py-4 sm:px-7">

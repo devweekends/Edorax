@@ -151,8 +151,8 @@ export async function setOrganizationType(req: Request, res: Response) {
 
 
 export async function updateOrganizationMemberRole(req: Request, res: Response) {
-  const { role, moveCoursesToOrganization } = req.body;
-  await organizations.updateOrganizationMemberRole(req.user!, param(req, "orgId"), param(req, "userId"), role, moveCoursesToOrganization);
+  const { role } = req.body;
+  await organizations.updateOrganizationMemberRole(req.user!, param(req, "orgId"), param(req, "userId"), role);
   noContent(res);
 }
 

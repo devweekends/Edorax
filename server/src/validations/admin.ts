@@ -82,10 +82,6 @@ export type CreateOrganizationBody = z.infer<typeof createOrganizationBody>;
 export const addOrganizationAdminBody = z.object({ email });
 export const organizationMemberRoleBody = z.object({
   role: z.enum(["ADMIN", "LEARNER", "MENTOR"]),
-  moveCoursesToOrganization: z.boolean().default(false),
-}).refine((input) => !input.moveCoursesToOrganization || input.role === "MENTOR", {
-  path: ["moveCoursesToOrganization"],
-  message: "Only an organization mentor can have courses moved into the organization.",
 });
 export const organizationTypeBody = z.object({ type: z.enum(["COMPANY", "EDUCATION"]) });
 export const organizationMemberParams = z.object({ orgId: id, userId: id });

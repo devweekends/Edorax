@@ -187,11 +187,14 @@ export default async function AdminOrganizationDetailPage({
 
       <AdminPanel className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-5">
-          <div><h2 className="font-semibold">Organization access</h2><p className="mt-1 text-sm text-muted-foreground">Assign administrators, change member roles, or remove access. Instructors keep ownership of personal courses unless you explicitly move them into the organization.</p></div>
-          <AdminActionForm action={addOrganizationAdminAction} submitLabel="Assign admin" pendingLabel="Assigning…" className="flex flex-wrap items-end gap-3">
-            <input type="hidden" name="organizationId" value={org.id} />
-            <label className="space-y-1 text-xs font-medium"><span>Existing account email</span><input name="email" type="email" required placeholder="admin@company.com" className="block h-10 w-64 rounded-lg border border-input bg-background px-3 text-sm" /></label>
-          </AdminActionForm>
+          <div><h2 className="font-semibold">Organization access</h2><p className="mt-1 text-sm text-muted-foreground">Assign administrators, change member roles, or remove access. Use Transfer courses to choose which instructor courses become organization-owned.</p></div>
+          <div className="flex flex-wrap items-end gap-3">
+            {transferableCourses.length > 0 ? <OrganizationCourseTransferDrawer organizationId={org.id} organizationName={org.name} courses={transferableCourses} instructors={members} /> : null}
+            <AdminActionForm action={addOrganizationAdminAction} submitLabel="Assign admin" pendingLabel="Assigning…" className="flex flex-wrap items-end gap-3">
+              <input type="hidden" name="organizationId" value={org.id} />
+              <label className="space-y-1 text-xs font-medium"><span>Existing account email</span><input name="email" type="email" required placeholder="admin@company.com" className="block h-10 w-64 rounded-lg border border-input bg-background px-3 text-sm" /></label>
+            </AdminActionForm>
+          </div>
         </div>
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full min-w-[800px] table-fixed text-left text-sm"><colgroup><col className="w-[26%]" /><col className="w-[12%]" /><col className="w-[62%]" /></colgroup><thead className="bg-muted/40 text-xs text-muted-foreground"><tr><th className="px-4 py-3">Member</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Manage access</th></tr></thead>
@@ -203,10 +206,6 @@ export default async function AdminOrganizationDetailPage({
                   <AdminActionForm action={updateOrganizationMemberRoleAction} submitLabel="Update role" pendingLabel="Updating…" variant="outline" className="flex flex-wrap items-center gap-2">
                     <input type="hidden" name="organizationId" value={org.id} /><input type="hidden" name="userId" value={member.userId} />
                     <select name="role" defaultValue={member.role} aria-label={`Role for ${member.email}`} className={adminSelectClassName}>{["ADMIN", "MENTOR", "LEARNER"].map((role) => <option key={role} value={role}>{role}</option>)}</select>
-                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Only applies when this member's role is Mentor.">
-                      <input type="checkbox" name="moveCoursesToOrganization" className="accent-primary" />
-                      Move personal courses to org ownership
-                    </label>
                   </AdminActionForm>
                   <AdminActionForm action={removeOrganizationMemberAction} submitLabel="Remove" pendingLabel="Removing…" variant="destructive" confirm={{ question: `Remove ${member.email} from ${org.name}?`, description: "This revokes their organization access. Organization-owned courses stay with the organization; remaining organization mentors and admins can continue teaching them.", confirmLabel: "Remove member" }}>
                     <input type="hidden" name="organizationId" value={org.id} /><input type="hidden" name="userId" value={member.userId} />
@@ -216,7 +215,6 @@ export default async function AdminOrganizationDetailPage({
             </tbody>
           </table>
         </div>
-        {transferableCourses.length > 0 ? <OrganizationCourseTransferDrawer organizationId={org.id} organizationName={org.name} courses={transferableCourses} instructors={members} /> : null}
       </AdminPanel>
 
       {pendingRequests.length > 0 ? (
@@ -323,14 +321,14 @@ export default async function AdminOrganizationDetailPage({
                           </p>
                         </AdminQueryForm>
 
-                        <form id="bulk-free-access" action={setCoursesFreeForOrganizationAction} className="mb-3 flex flex-wrap items-center gap-2">
+                        <form id="bulk-free-access" action={setCoursesFreeForOrganizationAction} className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/20 p-3">
                           <input type="hidden" name="organizationId" value={org.id} />
-                          <span className="mr-auto text-xs text-muted-foreground">Select courses, then apply free access to all of them at once.</span>
+                          <span className="mr-auto max-w-2xl text-xs leading-5 text-muted-foreground">API-key pricing applies to external instructor courses. Organization-owned course access and internal pricing are managed by the organization.</span>
                           <Button type="submit" name="freeForOrganization" value="true" size="sm" variant="outline">
-                            Make selected free
+                            Make API-key assignments free
                           </Button>
                           <Button type="submit" name="freeForOrganization" value="false" size="sm" variant="ghost">
-                            Revoke selected free
+                            Restore credits or coupons
                           </Button>
                         </form>
 
@@ -349,27 +347,29 @@ export default async function AdminOrganizationDetailPage({
                             <AdminTableHead>
                               <tr>
                                 <AdminTableHeaderCell>
-                                  <SelectAllCheckbox formId="bulk-free-access" name="courseIds" label="Select all courses" />
+                                  <SelectAllCheckbox formId="bulk-free-access" name="courseIds" label="Select all external courses for API-key pricing" />
                                 </AdminTableHeaderCell>
                                 <AdminTableHeaderCell>Course</AdminTableHeaderCell>
                                 <AdminTableHeaderCell align="right">Used / max</AdminTableHeaderCell>
                                 <AdminTableHeaderCell>Expires</AdminTableHeaderCell>
                                 <AdminTableHeaderCell>Assignable</AdminTableHeaderCell>
-                                <AdminTableHeaderCell>Free for org</AdminTableHeaderCell>
+                                <AdminTableHeaderCell>API-key pricing</AdminTableHeaderCell>
                               </tr>
                             </AdminTableHead>
                             <AdminTableBody>
-                              {coursePage.items.map((row) => (
+                              {coursePage.items.map((row) => {
+                                const organizationOwned = row.course.sourceLabel.startsWith("Organization course ·");
+                                return (
                                 <AdminTableRow key={row.id}>
                                   <AdminTableCell>
-                                    <input
+                                    {organizationOwned ? <span aria-label="Organization-owned course; internal access is managed by the organization" title="Organization-owned courses are managed in organization settings." className="text-xs text-muted-foreground">—</span> : <input
                                       type="checkbox"
                                       form="bulk-free-access"
                                       name="courseIds"
                                       value={row.course.id}
                                       aria-label={`Select ${row.course.title}`}
                                       className="size-4 rounded border-input accent-primary"
-                                    />
+                                    />}
                                   </AdminTableCell>
                                   <AdminTableCell>
                                     <span className="font-medium">{row.course.title}</span>
@@ -405,18 +405,18 @@ export default async function AdminOrganizationDetailPage({
                                     </form>
                                   </AdminTableCell>
                                   <AdminTableCell>
-                                    {row.freeForOrganization ? (
+                                    {organizationOwned ? <span className="text-xs leading-5 text-muted-foreground">Set by the organization for internal learners</span> : row.freeForOrganization ? (
                                       <AdminActionForm
                                         action={revokeCourseOrgAccessAction}
-                                        submitLabel="Revoke free"
+                                        submitLabel="Revoke API free"
                                         pendingLabel="Revoking…"
                                         variant="outline"
                                         size="sm"
                                         confirm={{
-                                          question: `Revoke free access to ${row.course.title} for ${org.name}?`,
+                                          question: `Restore credits or coupons for API-key assignments of ${row.course.title}?`,
                                           description:
-                                            "Future Pathment assignments of this course will use credits or coupons again. Existing enrollments are not changed.",
-                                          confirmLabel: "Revoke free access",
+                                            "Future API-key assignments will use the organization’s credits or coupons again. Existing enrollments are not changed.",
+                                          confirmLabel: "Restore paid assignments",
                                         }}
                                       >
                                         <input type="hidden" name="courseId" value={row.course.id} />
@@ -425,15 +425,15 @@ export default async function AdminOrganizationDetailPage({
                                     ) : (
                                       <AdminActionForm
                                         action={grantCourseOrgAccessAction}
-                                        submitLabel="Make free"
+                                        submitLabel="Make API free"
                                         pendingLabel="Saving…"
                                         variant="outline"
                                         size="sm"
                                         confirm={{
-                                          question: `Make ${row.course.title} free for ${org.name}?`,
+                                          question: `Make API-key assignments of ${row.course.title} free for ${org.name}?`,
                                           description:
-                                            "Pathment assignments of this course to this organization will not use credits or coupons, and the instructor receives no payout for them.",
-                                          confirmLabel: "Make free for organization",
+                                            "Future assignments through the organization API key will not use credits or coupons. This does not change internal organization course pricing.",
+                                          confirmLabel: "Make API assignments free",
                                         }}
                                       >
                                         <input type="hidden" name="courseId" value={row.course.id} />
@@ -442,7 +442,8 @@ export default async function AdminOrganizationDetailPage({
                                     )}
                                   </AdminTableCell>
                                 </AdminTableRow>
-                              ))}
+                                );
+                              })}
                             </AdminTableBody>
                           </AdminTable>
           <AdminPagination page={coursePage.page} hrefFor={courseHref} />
