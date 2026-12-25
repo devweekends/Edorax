@@ -185,6 +185,22 @@ export function OrganizationPeople({ detail, viewerId }: { detail: OrganizationD
 
   return (
     <section aria-label="People" className="space-y-4">
+      {isAdmin && detail.pendingJoinRequests.length > 0 ? (
+        <div className="space-y-3 rounded-2xl border border-border/80 bg-card p-4 shadow-[0_1px_2px_rgb(10_15_44/4%)]">
+          <div><h2 className="font-semibold">Join requests</h2><p className="mt-1 text-xs text-muted-foreground">Approve verified people from your configured email domain.</p></div>
+          <ul className="divide-y divide-border">
+            {detail.pendingJoinRequests.map((request) => (
+              <li key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <div><p className="text-sm font-medium">{request.name}</p><p className="text-xs text-muted-foreground">{request.email}</p></div>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void run(() => apiFetch(`/api/v1/organizations/${encodeURIComponent(detail.id)}/join-requests/${encodeURIComponent(request.id)}`, { method: "PATCH", json: { approved: false } }).then(() => undefined))}>Reject</Button>
+                  <Button type="button" size="sm" disabled={busy} onClick={() => void run(() => apiFetch(`/api/v1/organizations/${encodeURIComponent(detail.id)}/join-requests/${encodeURIComponent(request.id)}`, { method: "PATCH", json: { approved: true } }).then(() => undefined))}>Approve</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="space-y-3 rounded-2xl border border-border/80 bg-card p-4 shadow-[0_1px_2px_rgb(10_15_44/4%)]">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>

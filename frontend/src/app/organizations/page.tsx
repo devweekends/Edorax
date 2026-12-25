@@ -10,14 +10,15 @@ import { serverApiFetch } from "@/lib/api-server";
 import { countLabel, organizationHref, organizationRoleLabel } from "@/lib/organizations";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { JoinRequestStatus } from "@/components/organizations/join-request-status";
 
 export const metadata: Metadata = { title: "Organisations" };
 
 export default async function OrganizationsPage() {
   const user = await requireVerifiedUser();
-  const { organizations } = await serverApiFetch<MyOrganizationsView>("/api/v1/organizations");
+  const { organizations, pendingJoinRequests } = await serverApiFetch<MyOrganizationsView>("/api/v1/organizations");
 
-  if (organizations.length === 1) {
+  if (organizations.length === 1 && pendingJoinRequests.length === 0) {
     redirect(organizationHref(organizations[0]!.id));
   }
 
@@ -29,6 +30,15 @@ export default async function OrganizationsPage() {
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Organisations</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Choose an organization workspace to open.</p>
       </header>
+
+      {pendingJoinRequests.length > 0 ? (
+        <section aria-label="Pending organization join requests" className="mt-6 rounded-2xl border border-border bg-card p-4">
+          <h2 className="font-semibold">Join requests awaiting approval</h2>
+          <ul className="mt-2 space-y-2 text-sm text-muted-foreground">
+            {pendingJoinRequests.map((request) => <li key={request.organizationId} className="flex flex-wrap items-center justify-between gap-2"><span>{request.organizationName}</span><JoinRequestStatus organizationId={request.organizationId} status={request.status} /></li>)}
+          </ul>
+        </section>
+      ) : null}
 
       {organizations.length > 0 ? (
         <ul className="mt-8 grid gap-4 sm:grid-cols-2">

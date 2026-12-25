@@ -112,6 +112,7 @@ export default async function AdminOrganizationsPage({
                     >
                       {org.name}
                     </Link>
+                    <Link href={`/admin/organizations/${org.id}/policy`} className="mt-1 block text-xs text-muted-foreground underline-offset-4 hover:text-primary hover:underline">Policy overrides</Link>
                   </AdminTableCell>
                   <AdminTableCell><Badge variant="outline">{org.type === "COMPANY" ? "Company" : "Education"}</Badge></AdminTableCell>
                   <AdminTableCell>
