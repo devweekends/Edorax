@@ -43,6 +43,7 @@ import {
   organizationMemberRoleBody,
   organizationTypeBody,
   organizationMemberParams,
+  organizationCourseTransferParams,
   grantAdminBody,
   grantInstructorBody,
   instructorAccessBody,
@@ -211,6 +212,7 @@ router.put("/organizations/:orgId/policy-overrides", validate({ params: orgIdPar
 router.post("/organizations/:orgId/admins", validate({ params: orgIdParams, body: addOrganizationAdminBody }), admin.addOrganizationAdmin);
 router.patch("/organizations/:orgId/members/:userId/role", validate({ params: organizationMemberParams, body: organizationMemberRoleBody }), admin.updateOrganizationMemberRole);
 router.delete("/organizations/:orgId/members/:userId", validateParams(organizationMemberParams), admin.removeOrganizationMember);
+router.post("/organizations/:orgId/courses/:courseId/transfer", validateParams(organizationCourseTransferParams), admin.transferOrganizationCourse);
 router.post("/organizations/:orgId/credentials/rotate", validateParams(orgIdParams), admin.rotateCredential);
 router.put("/organizations/:orgId/allocations", validate({ params: orgIdParams, body: allocationsBody }), admin.upsertAllocations);
 router.patch(

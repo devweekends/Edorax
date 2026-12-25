@@ -282,6 +282,13 @@ export async function getOrganization(orgId: string): Promise<AdminOrganizationD
   ]);
   if (!org) throw new NotFoundError("Organization not found");
 
+  const mentorIds = org.members.filter((member) => member.role === "MENTOR").map((member) => member.userId);
+  const transferableCourses = mentorIds.length ? await prisma.course.findMany({
+    where: { mentorId: { in: mentorIds }, organizationId: null },
+    orderBy: { title: "asc" },
+    select: { id: true, slug: true, title: true, mentorId: true, mentor: { select: { email: true } } },
+  }) : [];
+
   const truncated = publishedCourses.length > PUBLISHED_COURSES_CAP;
 
   const { listCouponPools } = await import("../coupons/pools.js");
@@ -328,8 +335,28 @@ export async function getOrganization(orgId: string): Promise<AdminOrganizationD
     couponPools,
     pendingRequests: org.courseRequests.map((r) => ({ id: r.id, courseId: r.courseId, courseTitle: r.course.title, courseSlug: r.course.slug })),
     publishedCourses: publishedCourses.slice(0, PUBLISHED_COURSES_CAP).map(({ organizationId, organization, mentor, ...course }) => ({ ...course, sourceLabel: organizationId ? `Organization course · ${organization?.name ?? "Organization"}` : mentor.role === "ADMIN" ? "Edorax internal" : "Individual mentor" })),
+    transferableCourses: transferableCourses.map((course) => ({ id: course.id, slug: course.slug, title: course.title, instructorId: course.mentorId, instructorEmail: course.mentor.email })),
     publishedCoursesTruncated: truncated,
   };
+}
+
+export async function transferCourseToOrganization(actor: AdminActor, orgId: string, courseId: string) {
+  const organization = await requireOrganization(orgId);
+  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true, title: true, mentorId: true, organizationId: true } });
+  if (!course) throw new NotFoundError("Course not found.");
+  if (course.organizationId) throw new UnprocessableError("This course already belongs to an organization.", "COURSE_ALREADY_ORGANIZATION_OWNED");
+  const mentor = await prisma.organizationMember.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: course.mentorId } }, select: { role: true } });
+  if (mentor?.role !== "MENTOR") throw new UnprocessableError("The instructor must be an organization mentor before their course can be transferred.", "ORGANIZATION_MENTOR_REQUIRED");
+
+  await prisma.$transaction(async (tx) => {
+    const unpaid = await tx.payment.count({ where: { status: "SUCCEEDED", instructorShareCents: { gt: 0 }, instructorPayoutStatus: "PENDING", enrollment: { courseId } } });
+    if (unpaid > 0) throw new UnprocessableError("This course has instructor earnings waiting to be paid out. Pay them out before transferring the course.", "COURSE_TRANSFER_BLOCKED");
+    const moved = await tx.course.updateMany({ where: { id: courseId, mentorId: course.mentorId, organizationId: null }, data: { organizationId: orgId, visibility: "ORGANIZATION" } });
+    if (moved.count !== 1) throw new UnprocessableError("The course ownership changed. Refresh the page and try again.", "COURSE_TRANSFER_CONFLICT");
+    await tx.organizationAuditEvent.create({ data: { organizationId: orgId, actorId: actor.id, action: "course.moved-to-organization", summary: `Platform admin moved “${course.title}” into the organization.`, metadata: { courseId, instructorId: course.mentorId } } });
+    await recordAdminAction(tx, { actor, action: ADMIN_AUDIT_ACTIONS.ORGANIZATION_ADMIN_ASSIGN, targetType: "Course", targetId: courseId, summary: `Moved ${course.title} into ${organization.name}`, metadata: { organizationId: orgId, instructorId: course.mentorId } });
+  });
+  return { courseId, organizationId: orgId };
 }
 
 /** Deactivates every live credential and issues a fresh pair. */

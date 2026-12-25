@@ -139,6 +139,8 @@ export type AdminOrganizationDetail = {
   pendingRequests: Array<{ id: string; courseId: string; courseTitle: string; courseSlug: string }>;
   /** Every published course, so the admin can allocate new ones. Capped for very large catalogs. */
   publishedCourses: Array<{ id: string; slug: string; title: string; sourceLabel: string }>;
+  /** Instructor-owned courses eligible for a one-course transfer into this organization. */
+  transferableCourses: Array<{ id: string; slug: string; title: string; instructorId: string; instructorEmail: string }>;
   /** True when the catalog exceeded the cap, so the picker can say so. */
   publishedCoursesTruncated: boolean;
 };

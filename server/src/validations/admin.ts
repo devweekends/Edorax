@@ -89,6 +89,7 @@ export const organizationMemberRoleBody = z.object({
 });
 export const organizationTypeBody = z.object({ type: z.enum(["COMPANY", "EDUCATION"]) });
 export const organizationMemberParams = z.object({ orgId: id, userId: id });
+export const organizationCourseTransferParams = z.object({ orgId: id, courseId: id });
 
 const maxEnrollments = z.coerce.number().int().min(1).max(1_000_000);
 /** Dates arrive as the `<input type="date">` value; empty means no expiry. */
