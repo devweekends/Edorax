@@ -68,6 +68,8 @@ const schema = z.object({
    */
   GOOGLE_CLIENT_ID: optionalString,
   GOOGLE_CLIENT_SECRET: optionalString,
+  /** 32 random bytes, base64, used to encrypt organizations' SSO client secrets (openssl rand -base64 32). */
+  SSO_ENCRYPTION_KEY: optionalString,
   EMAIL_FROM: z.string().default("buildment <onboarding@resend.dev>"),
   ADMIN_NOTIFY_EMAIL: commaList,
 

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import * as auth from "../../controllers/auth.js";
+import * as sso from "../../controllers/sso.js";
 import * as accountSecurity from "../../controllers/account-security.js";
 import { authenticate, optionalAuth } from "../../middlewares/authenticate.js";
 import { userRateLimit } from "../../middlewares/rate-limit.js";
@@ -58,6 +59,9 @@ router.get("/magic-link/verify", validateQuery(magicLinkVerifyQuery), auth.verif
 router.get("/providers", auth.providers);
 router.get("/google", userRateLimit({ scope: "google", max: 20 }), auth.startGoogle);
 router.get("/google/callback", userRateLimit({ scope: "google-callback", max: 20 }), auth.finishGoogle);
+
+router.get("/sso", userRateLimit({ scope: "sso", max: 20 }), sso.start);
+router.get("/sso/callback", userRateLimit({ scope: "sso-callback", max: 20 }), sso.callback);
 
 router.get("/confirm-email", validateQuery(confirmEmailQuery), auth.confirmEmail);
 router.get("/dev-login", validateQuery(devLoginQuery), auth.devLogin);

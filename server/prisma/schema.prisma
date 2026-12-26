@@ -386,6 +386,8 @@ model User {
   classesTaught                 TeachingClass[]       @relation("ClassTeacher")
   classMemberships              TeachingClassMember[]
   organizationMemberships       OrganizationMember[]
+  ssoIdentities                 SsoIdentity[]
+  scimUsers                     ScimUser[]
   organizationsCreated          Organization[]        @relation("OrganizationCreator")
   organizationInvitesSent       OrganizationInvite[]  @relation("OrganizationInviteSender")
   instructorWithdrawals         InstructorWithdrawal[]
@@ -1017,8 +1019,77 @@ model Organization {
   createdBy       User?                   @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members         OrganizationMember[]
   invites         OrganizationInvite[]
+  ssoConnection   SsoConnection?
 
   @@index([createdById])
+}
+
+enum SsoProvider {
+  GOOGLE
+  ENTRA
+}
+
+/// One organization's OpenID Connect identity provider.
+model SsoConnection {
+  id               String           @id @default(cuid())
+  organizationId   String           @unique
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider         SsoProvider
+  clientId         String
+  secretCiphertext String
+  secretIv         String
+  secretAuthTag    String
+  tenantId         String?
+  domain           String
+  domainToken      String
+  domainVerifiedAt DateTime?
+  enabled          Boolean          @default(false)
+  defaultRole      OrganizationRole @default(LEARNER)
+  roleMappings     Json             @default("{}")
+  lastSuccessAt    DateTime?
+  lastError        String?
+  /// SHA-256 of the SCIM bearer token; the token itself is shown once.
+  scimTokenHash    String?          @unique
+  /// People on the domain must sign in with SSO. Admins keep their other sign-in methods.
+  required         Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  identities       SsoIdentity[]
+  scimUsers        ScimUser[]
+
+  @@index([domain])
+}
+
+/// One person the identity provider provisions through SCIM.
+model ScimUser {
+  id           String        @id @default(cuid())
+  connectionId String
+  connection   SsoConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userName     String
+  externalId   String?
+  active       Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([connectionId, userId])
+  @@unique([connectionId, userName])
+  @@index([userId])
+}
+
+model SsoIdentity {
+  id           String        @id @default(cuid())
+  connectionId String
+  connection   SsoConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject      String
+  createdAt    DateTime      @default(now())
+  lastLoginAt  DateTime      @default(now())
+
+  @@unique([connectionId, subject])
+  @@index([userId])
 }
 
 /// Platform-admin-controlled allow-list for organizations that receive a paid course at no charge.

@@ -71,8 +71,15 @@ export async function hasOrganizationMentoringRole(userId: string): Promise<bool
 export async function listMyOrganizations(user: SessionUser): Promise<MyOrganizationsView> {
   const domain = user.emailVerified ? user.email.toLowerCase().split("@")[1] : null;
   if (domain) {
-    const org = await prisma.organization.findUnique({ where: { emailDomain: domain }, select: { id: true } });
-    if (org) await prisma.organizationMember.upsert({ where: { organizationId_userId: { organizationId: org.id, userId: user.id } }, create: { organizationId: org.id, userId: user.id, role: "LEARNER" }, update: {} });
+    // Auto-join only when this organization has proved through DNS that it owns the domain.
+    const connection = await prisma.ssoConnection.findFirst({
+      where: { domain, domainVerifiedAt: { not: null }, organization: { emailDomain: domain } },
+      select: { id: true, organizationId: true },
+    });
+    // People the identity provider deactivated do not rejoin.
+    if (connection && !(await prisma.scimUser.count({ where: { connectionId: connection.id, userId: user.id, active: false } }))) {
+      await prisma.organizationMember.upsert({ where: { organizationId_userId: { organizationId: connection.organizationId, userId: user.id } }, create: { organizationId: connection.organizationId, userId: user.id, role: "LEARNER" }, update: {} });
+    }
   }
   const memberships = await prisma.organizationMember.findMany({
       where: { userId: user.id },

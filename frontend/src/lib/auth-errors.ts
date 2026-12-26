@@ -33,6 +33,22 @@ export function loginErrorMessage(code: string | undefined): string | null {
     case "google-invalid":
     case "google-failed":
       return "Google sign-in did not finish. Try again.";
+    case "sso-unavailable":
+      return "Single sign-on is not set up for that email domain.";
+    case "sso-denied":
+      return "Single sign-on was cancelled.";
+    case "sso-invalid":
+    case "sso-failed":
+      return "Single sign-on did not finish. Try again or ask your organization admin.";
+    case "sso-password-required":
+      return "This account cannot use single sign-on. Sign in with your password.";
+    case "sso-deactivated":
+      return "Your organization has deactivated this account for single sign-on. Contact your admin.";
+    case "SSO_REQUIRED":
+    case "magic-sso-required":
+    case "google-sso-required":
+      return "Your organization requires single sign-on. Use your company account to sign in.";
+    case "sso-suspended":
     case "google-suspended":
     case "ACCOUNT_SUSPENDED":
     case "magic-suspended":

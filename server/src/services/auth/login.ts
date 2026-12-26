@@ -12,6 +12,7 @@ import {
 import { ensureSeedTestUserVerified, shouldAutoVerifySeedTestUser } from "./seed-test-users.js";
 import { createSession, deleteSession, toSessionUser, assertNotSuspended } from "./session.js";
 import { assertMfaCode } from "./mfa.js";
+import { isSsoRequired, SSO_REQUIRED_MESSAGE } from "./sso-policy.js";
 
 /**
  * Unverified accounts are activated on the spot when email delivery is not
@@ -39,6 +40,7 @@ export async function loginWithPassword(input: { email: string; password: string
   assertNotSuspended(record);
   // MFA is checked before the verification gate, so an enabled account always proves possession.
   await assertMfaCode(record, input.code);
+  if (await isSsoRequired(record)) throw new ForbiddenError(SSO_REQUIRED_MESSAGE, "SSO_REQUIRED");
 
   const user = await resolveVerificationState(toSessionUser(record));
   if (user.role !== "ADMIN" && !isEmailVerified(user.emailVerified)) {

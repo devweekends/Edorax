@@ -8,6 +8,7 @@ import { appBaseUrl, sendEmail } from "../email/send.js";
 import { homeRouteForRole } from "./access-rules.js";
 import { startSession } from "./login.js";
 import { toSessionUser } from "./session.js";
+import { isSsoRequired } from "./sso-policy.js";
 
 // One-time sign-in links, replacing the Auth.js email provider. Tokens live in
 // the VerificationToken table under a distinct identifier prefix so they can
@@ -55,7 +56,7 @@ export async function requestMagicLink(input: { email: string; redirectTo?: stri
 
 export type MagicLinkResult =
   | { ok: true; session: { sessionToken: string; expires: Date }; redirectTo: string }
-  | { ok: false; reason: "invalid" | "expired" | "suspended" };
+  | { ok: false; reason: "invalid" | "expired" | "suspended" | "sso-required" };
 
 export async function consumeMagicLink(token: string, redirectTo?: string): Promise<MagicLinkResult> {
   const row = await prisma.verificationToken.findUnique({ where: { token } });
@@ -75,6 +76,7 @@ export async function consumeMagicLink(token: string, redirectTo?: string): Prom
   // Suspended accounts are refused with a reason (not a thrown error), so the
   // browser landing on this GET is redirected to the login page with clear copy.
   if (record.suspendedAt) return { ok: false, reason: "suspended" };
+  if (await isSsoRequired(record)) return { ok: false, reason: "sso-required" };
 
   const { user, session } = await startSession(toSessionUser(record));
   return { ok: true, session, redirectTo: safeRedirectTo(redirectTo) ?? homeRouteForRole(user.role) };

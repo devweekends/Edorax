@@ -27,6 +27,7 @@ import classRoutes from "./classes.js";
 import teachClassRoutes from "./teach-classes.js";
 import organizationRoutes from "./organizations.js";
 import voiceRoutes from "./voice.js";
+import scimRoutes from "./scim.js";
 import { enforceDesktopMinVersion } from "../../middlewares/desktop-version.js";
 
 // First-party API, versioned. JSON routes use the { success, data } envelope;
@@ -65,5 +66,6 @@ router.use("/desktop", desktopRoutes);
 router.use("/classes", classRoutes);
 router.use("/organizations", organizationRoutes);
 router.use("/voice", voiceRoutes);
+router.use("/scim/v2", scimRoutes);
 
 export default router;

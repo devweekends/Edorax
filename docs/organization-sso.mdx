@@ -1,0 +1,32 @@
+---
+title: Organization SSO and provisioning
+---
+
+## Setup
+
+1. Set `SSO_ENCRYPTION_KEY` on the API (`openssl rand -base64 32`).
+2. In the organization settings, save the provider, company domain, client ID and secret.
+3. Add the shown redirect URI (`APP_URL/api/v1/auth/sso/callback`) to the Google or Entra app.
+4. Add the DNS TXT record, verify the domain, then turn SSO on.
+5. For provisioning, create a SCIM token and give Entra the tenant URL and token. Map `userName` to the user's work email and turn group provisioning off.
+
+## Rules
+
+- Only emails on the verified domain can sign in or be provisioned.
+- Accounts with MFA and platform admins are never linked by SSO.
+- Deactivating a user through SCIM ends their sessions, removes the organization membership and blocks SSO sign-in.
+- Email domain auto-join also requires a verified domain.
+
+## Mandatory SSO
+
+- An admin can turn it on after SSO is enabled and at least one SSO sign-in has succeeded.
+- It blocks password, magic link and Google sign-in for the domain and ends existing sessions.
+- Platform admins, organization admins and accounts with MFA are exempt. Deactivated users with MFA are still blocked.
+- Turning SSO off also turns this off.
+
+## Not covered yet
+
+- SAML 2.0.
+- Accounts on other email domains (for example invited personal addresses) are not affected by mandatory SSO.
+- SCIM groups. Roles come from SSO role mappings (Entra only).
+- Deactivation does not revoke course enrollments or seats.

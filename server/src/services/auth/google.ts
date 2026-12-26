@@ -6,6 +6,7 @@ import { homeRouteForRole } from "./access-rules.js";
 import type { GoogleConfig, GoogleProfile } from "./google-oauth.js";
 import { startSession } from "./login.js";
 import { toSessionUser } from "./session.js";
+import { isSsoRequired } from "./sso-policy.js";
 
 // Sign in and sign up with Google. One button does both: a Google account that is already linked
 // signs in, a verified Google email that matches an Edorax account links to it, and anything else
@@ -19,7 +20,7 @@ export function googleConfig(): GoogleConfig | null {
 
 export type GoogleSignInResult =
   | { ok: true; session: { sessionToken: string; expires: Date }; redirectTo: string }
-  | { ok: false; reason: "unverified" | "disposable" | "suspended" | "mfa" };
+  | { ok: false; reason: "unverified" | "disposable" | "suspended" | "mfa" | "sso-required" };
 
 export async function signInWithGoogle(profile: GoogleProfile, redirectTo?: string): Promise<GoogleSignInResult> {
   if (!profile.emailVerified) return { ok: false, reason: "unverified" };
@@ -66,6 +67,7 @@ export async function signInWithGoogle(profile: GoogleProfile, redirectTo?: stri
 
   if (record.suspendedAt) return { ok: false, reason: "suspended" };
   if (record.totpEnabledAt) return { ok: false, reason: "mfa" };
+  if (await isSsoRequired(record)) return { ok: false, reason: "sso-required" };
 
   const { user, session } = await startSession(toSessionUser(record));
   return { ok: true, session, redirectTo: safeRedirectTo(redirectTo) ?? homeRouteForRole(user.role) };
