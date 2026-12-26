@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Gauge } from "lucide-react";
 import { CourseCreationDialog } from "./course-creation-dialog";
 
-export function CoursesHeader({ courseCount, pendingReviews, zipImportEnabled }: { courseCount: number; pendingReviews: number; zipImportEnabled: boolean }) {
+export function CoursesHeader({ courseCount, pendingReviews, aiBuilderEnabled }: { courseCount: number; pendingReviews: number; aiBuilderEnabled: boolean }) {
   return <header className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
     <div className="max-w-2xl">
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Mentor workspace</p>
@@ -13,6 +13,6 @@ export function CoursesHeader({ courseCount, pendingReviews, zipImportEnabled }:
         <Gauge className="size-4" aria-hidden /> Compare all courses: learners and scores
       </Link>
     </div>
-    <CourseCreationDialog zipImportEnabled={zipImportEnabled} />
+    <CourseCreationDialog aiBuilderEnabled={aiBuilderEnabled} />
   </header>;
 }
