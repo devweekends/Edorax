@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api-client";
-import { countLabel, organizationErrorText, organizationRoleLabel } from "@/lib/organizations";
+import { APPROVAL_SENT_MESSAGE, countLabel, isHeldForApproval, organizationErrorText, organizationRoleLabel } from "@/lib/organizations";
 import { LocalDate } from "@/components/classes/local-date";
 import type { OrganizationDetail, OrganizationMemberRow, OrganizationRole } from "@/shared/api/organizations";
 
@@ -17,6 +17,7 @@ export function OrganizationPeople({ detail, viewerId }: { detail: OrganizationD
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [selectedRoles, setSelectedRoles] = useState<Record<string, OrganizationRole>>({});
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<OrganizationRole | "ALL">("ALL");
@@ -30,6 +31,7 @@ export function OrganizationPeople({ detail, viewerId }: { detail: OrganizationD
   const run = async (work: () => Promise<void>, after?: () => void) => {
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       await work();
       setPending(null);
@@ -53,9 +55,14 @@ export function OrganizationPeople({ detail, viewerId }: { detail: OrganizationD
 
   const confirmed = (member: OrganizationMemberRow, item: Pending) => {
     const url = `${base}/${encodeURIComponent(member.userId)}`;
-    if (item.kind === "role") return run(() => apiFetch<unknown>(url, { method: "PATCH", json: { role: item.role } }).then(() => undefined));
+    const report = (data: unknown) => {
+      if (!isHeldForApproval(data)) return;
+      setNotice(APPROVAL_SENT_MESSAGE);
+      setSelectedRoles({});
+    };
+    if (item.kind === "role") return run(() => apiFetch<unknown>(url, { method: "PATCH", json: { role: item.role } }).then(report));
     if (item.kind === "leave") return run(() => apiFetch<void>(url, { method: "DELETE" }), () => router.push("/organizations"));
-    return run(() => apiFetch<void>(url, { method: "DELETE" }));
+    return run(() => apiFetch<unknown>(url, { method: "DELETE" }).then(report));
   };
 
   return (
@@ -68,6 +75,7 @@ export function OrganizationPeople({ detail, viewerId }: { detail: OrganizationD
         </div>
       </div>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {notice ? <p role="status" className="text-sm text-muted-foreground">{notice}</p> : null}
       <ul className="space-y-3">
         {visibleMembers.map((member) => {
           const self = member.userId === viewerId;

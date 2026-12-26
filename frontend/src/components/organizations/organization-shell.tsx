@@ -20,6 +20,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  Stamp,
   Ticket,
   UserCheck,
   Users,
@@ -49,6 +50,7 @@ const ICONS = {
   campaigns: BadgePercent,
   billing: CreditCard,
   reports: Activity,
+  approvals: Stamp,
   audit: ClipboardList,
   invites: Ticket,
   settings: Settings2,
@@ -58,7 +60,7 @@ const GROUPS: Array<{ title: string; keys: string[] }> = [
   { title: "Overview", keys: ["overview", "analytics", "monitoring"] },
   { title: "People & learning", keys: ["classes", "people", "enrollments", "instructors", "compliance"] },
   { title: "Catalog & sales", keys: ["courses", "campaigns", "billing", "reports"] },
-  { title: "Administration", keys: ["audit", "invites", "settings"] },
+  { title: "Administration", keys: ["approvals", "audit", "invites", "settings"] },
 ];
 
 type Props = {

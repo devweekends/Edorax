@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/api-client";
 import { errorText } from "@/lib/classes";
 import { ORGANIZATION_ERROR_CODES, type OrganizationRole, type OrganizationType } from "@/shared/api/organizations";
+import type { ApprovalPendingResult } from "@/shared/api/approvals";
 
 export const ROLE_LABEL: Record<OrganizationRole, string> = {
   ADMIN: "Admin",
@@ -25,6 +26,13 @@ const PLAIN_ERRORS: Record<string, string> = {
 export function organizationErrorText(error: unknown): string {
   if (error instanceof ApiError && PLAIN_ERRORS[error.code]) return PLAIN_ERRORS[error.code]!;
   return errorText(error);
+}
+
+export const APPROVAL_SENT_MESSAGE = "Sent for approval. Nothing changes until it is approved; follow it under Approvals.";
+
+/** True when the API held an action for approval (HTTP 202) instead of applying it. */
+export function isHeldForApproval(data: unknown): data is ApprovalPendingResult {
+  return typeof data === "object" && data !== null && "approvalRequest" in data;
 }
 
 export function organizationHref(organizationId: string): string {

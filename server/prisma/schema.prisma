@@ -1017,6 +1017,8 @@ model Organization {
   createdBy       User?                   @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members         OrganizationMember[]
   invites         OrganizationInvite[]
+  approvalWorkflows ApprovalWorkflow[]
+  approvalRequests  ApprovalRequest[]
 
   @@index([createdById])
 }
@@ -2437,6 +2439,87 @@ model TeachingClassDueDate {
   dueAt    DateTime
 
   @@unique([classId, moduleId])
+}
+
+// --- Multi-step approval workflows (see services/approvals) ---------------------------------
+
+enum ApprovalAction {
+  MEMBER_ROLE_CHANGE
+  MEMBER_REMOVE
+  ADMIN_INVITE
+  EMAIL_DOMAIN_CHANGE
+  /// Changing or disabling a workflow that is already on. Never has its own ApprovalWorkflow row.
+  WORKFLOW_CHANGE
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  EXECUTING
+  EXECUTED
+  REJECTED
+  EXPIRED
+  CANCELLED
+  FAILED
+}
+
+enum ApprovalVerdict {
+  APPROVE
+  REJECT
+}
+
+model ApprovalWorkflow {
+  id                String         @id @default(cuid())
+  organizationId    String
+  organization      Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  action            ApprovalAction
+  enabled           Boolean        @default(true)
+  requiredApprovals Int            @default(1)
+  approverIds       String[]
+  expiresInHours    Int            @default(72)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@unique([organizationId, action])
+}
+
+model ApprovalRequest {
+  id                String             @id @default(cuid())
+  organizationId    String
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  action            ApprovalAction
+  requestedById     String
+  payload           Json
+  summary           String
+  status            ApprovalStatus     @default(PENDING)
+  /// Snapshots, so editing a workflow never changes a request that is already open.
+  requiredApprovals Int
+  approverIds       String[]
+  /// Set while the request is open and cleared once it closes: blocks duplicate open requests.
+  openKey           String?
+  expiresAt         DateTime
+  resolvedAt        DateTime?
+  executedAt        DateTime?
+  failureReason     String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  decisions         ApprovalDecision[]
+
+  @@unique([organizationId, openKey])
+  @@index([organizationId, status, createdAt])
+  @@index([status, expiresAt])
+}
+
+model ApprovalDecision {
+  id         String          @id @default(cuid())
+  requestId  String
+  request    ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  approverId String
+  verdict    ApprovalVerdict
+  comment    String?
+  createdAt  DateTime        @default(now())
+
+  @@unique([requestId, approverId])
 }
 
 /// What a person may do in an organisation. ADMIN runs the organisation and sees every class in it;

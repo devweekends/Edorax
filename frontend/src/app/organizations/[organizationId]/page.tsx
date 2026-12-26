@@ -22,6 +22,7 @@ import { OrganizationReports } from "@/components/organizations/organization-rep
 import { OrganizationCampaigns } from "@/components/organizations/organization-campaigns";
 import { OrganizationEnrollments } from "@/components/organizations/organization-enrollments";
 import { OrganizationAuditLog } from "@/components/organizations/organization-audit-log";
+import { OrganizationApprovals } from "@/components/organizations/organization-approvals";
 import { OrganizationClasses } from "@/components/organizations/organization-classes";
 import { OrganizationMonitoring } from "@/components/organizations/organization-monitoring";
 
@@ -54,6 +55,7 @@ export default async function OrganizationPage({ params, searchParams }: { param
           ...(detail.type === "COMPANY" ? [{ key: "compliance", label: "Compliance", node: <CompanyCompliancePanel detail={detail} /> }] : []),
           ...(detail.type === "EDUCATION" ? [{ key: "campaigns", label: "Discounts", node: <OrganizationCampaigns detail={detail} /> }] : []),
           { key: "billing", label: "Billing", node: <OrganizationBilling detail={detail} courses={options} /> },
+          { key: "approvals", label: "Approvals", node: <OrganizationApprovals detail={detail} viewerId={user.id} /> },
           { key: "audit", label: "Audit log", node: <OrganizationAuditLog detail={detail} /> },
           { key: "invites", label: "Invites", node: <OrganizationInvites detail={detail} /> },
           { key: "settings", label: "Settings", node: <OrganizationSettings detail={detail} /> },

@@ -66,6 +66,8 @@ export const NOTIFICATION_TYPES = [
   "admin.granted",
   "organization.course_request",
   "organization.course_approved",
+  "approval.requested",
+  "approval.decided",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

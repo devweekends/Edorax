@@ -15,8 +15,16 @@ import { listOrganizationEnrollments } from "../services/organizations/enrollmen
 import * as shares from "../services/organizations/shares.js";
 import { saveWeeklyReportSchedule } from "../services/organizations/scheduled-reports.js";
 import { loadEducatorOrgDashboard } from "../services/organizations/educator-dashboard.js";
+import { holdForApproval, type GatedOperation } from "../services/approvals/engine.js";
 
 const param = (req: Request, name: string) => req.params[name] as string;
+
+/** Answers 202 and returns true when the action has to wait for approval. */
+async function heldForApproval(req: Request, res: Response, operation: GatedOperation): Promise<boolean> {
+  const approvalRequest = await holdForApproval(req.user!, param(req, "organizationId"), operation);
+  if (approvalRequest) ok(res, { approvalRequest }, { status: 202 });
+  return approvalRequest !== null;
+}
 
 // GET /api/v1/organizations
 export async function listMine(req: Request, res: Response) {
@@ -43,22 +51,28 @@ export async function updateBillingProfile(req: Request, res: Response) {
 }
 
 export async function setEmailDomain(req: Request, res: Response) {
+  if (await heldForApproval(req, res, { action: "EMAIL_DOMAIN_CHANGE", emailDomain: req.body.emailDomain })) return;
   ok(res, await organizations.setOrganizationEmailDomain(req.user!, param(req, "organizationId"), req.body.emailDomain));
 }
 
 // PATCH /api/v1/organizations/:organizationId/members/:userId
 export async function changeRole(req: Request, res: Response) {
+  if (await heldForApproval(req, res, { action: "MEMBER_ROLE_CHANGE", userId: param(req, "userId"), role: req.body.role })) return;
   ok(res, await organizations.changeMemberRole(req.user!, param(req, "organizationId"), param(req, "userId"), req.body.role));
 }
 
 // DELETE /api/v1/organizations/:organizationId/members/:userId (an admin removing someone, or a member leaving)
 export async function removeMember(req: Request, res: Response) {
+  // Leaving an organisation yourself never needs approval.
+  const leaving = param(req, "userId") === req.user!.id;
+  if (!leaving && (await heldForApproval(req, res, { action: "MEMBER_REMOVE", userId: param(req, "userId") }))) return;
   await organizations.removeMember(req.user!, param(req, "organizationId"), param(req, "userId"));
   noContent(res);
 }
 
 // POST /api/v1/organizations/:organizationId/invites
 export async function createInvite(req: Request, res: Response) {
+  if (req.body.role === "ADMIN" && (await heldForApproval(req, res, { action: "ADMIN_INVITE", email: req.body.email ?? null }))) return;
   created(res, await organizations.createInvite(req.user!, param(req, "organizationId"), req.body));
 }
 

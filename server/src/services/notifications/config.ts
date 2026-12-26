@@ -49,6 +49,10 @@ export const NOTIFICATION_CHANNELS: Record<NotificationType, ChannelConfig> = {
   "instructor.granted": { category: "account", inApp: true, email: true },
   "admin.granted": { category: "account", inApp: true, email: true },
 
+  // Organization approval workflows. "account" so approvers cannot silently miss them.
+  "approval.requested": { category: "account", inApp: true, email: true },
+  "approval.decided": { category: "account", inApp: true, email: true },
+
   // Platform admin queues
   "instructor.request": { category: "admin", inApp: true, email: true },
   "organization.course_request": { category: "admin", inApp: true, email: true },

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiFetch } from "@/lib/api-client";
-import { organizationErrorText } from "@/lib/organizations";
+import { APPROVAL_SENT_MESSAGE, isHeldForApproval, organizationErrorText } from "@/lib/organizations";
 import type { OrganizationDetail } from "@/shared/api/organizations";
 import type { IssuedCredential } from "@/shared/api/admin";
 import { CredentialReveal } from "@/components/admin/credential-reveal";
@@ -40,8 +40,8 @@ export function OrganizationSettings({ detail }: { detail: OrganizationDetail })
   const saveDomain = async (event: React.FormEvent) => {
     event.preventDefault(); setError(null); setMessage(null); setBusy(true);
     try {
-      await apiFetch<OrganizationDetail>(`/api/v1/organizations/${encodeURIComponent(detail.id)}/email-domain`, { method: "PATCH", json: { emailDomain: domain.trim() || null } });
-      setMessage("Email domain updated."); router.refresh();
+      const result = await apiFetch<unknown>(`/api/v1/organizations/${encodeURIComponent(detail.id)}/email-domain`, { method: "PATCH", json: { emailDomain: domain.trim() || null } });
+      setMessage(isHeldForApproval(result) ? APPROVAL_SENT_MESSAGE : "Email domain updated."); router.refresh();
     } catch (e) { setError(organizationErrorText(e)); }
     finally { setBusy(false); }
   };

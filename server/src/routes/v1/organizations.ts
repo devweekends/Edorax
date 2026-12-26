@@ -1,5 +1,7 @@
 import { Router } from "express";
 import * as organizations from "../../controllers/organizations.js";
+import * as approvals from "../../controllers/approvals.js";
+import { approvalDecisionBody, approvalRequestParams, approvalWorkflowParams, saveApprovalWorkflowBody } from "../../validations/approvals.js";
 import { authenticate } from "../../middlewares/authenticate.js";
 import { requireVerified } from "../../middlewares/require-verified.js";
 import { requireInstructorWithdrawals } from "../../middlewares/instructor-withdrawals.js";
@@ -87,6 +89,11 @@ router.post("/:organizationId/shares", validate({ params: organizationIdParams, 
 router.post("/:organizationId/shares/:shareId/accept", validateParams(organizationShareParams), organizations.acceptShareAction);
 router.post("/:organizationId/shares/:shareId/decline", validateParams(organizationShareParams), organizations.declineShareAction);
 router.post("/:organizationId/shares/:shareId/revoke", validateParams(organizationShareParams), organizations.revokeShareAction);
+router.get("/:organizationId/approval-workflows", validateParams(organizationIdParams), approvals.listWorkflows);
+router.put("/:organizationId/approval-workflows/:action", validate({ params: approvalWorkflowParams, body: saveApprovalWorkflowBody }), approvals.saveWorkflow);
+router.get("/:organizationId/approvals", validateParams(organizationIdParams), approvals.listRequests);
+router.post("/:organizationId/approvals/:requestId/decision", validate({ params: approvalRequestParams, body: approvalDecisionBody }), approvals.decide);
+router.post("/:organizationId/approvals/:requestId/cancel", validateParams(approvalRequestParams), approvals.cancel);
 router.delete("/:organizationId/invites/:inviteId", validateParams(organizationInviteParams), organizations.revokeInvite);
 
 export default router;

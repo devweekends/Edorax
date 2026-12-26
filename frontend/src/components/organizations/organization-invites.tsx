@@ -8,9 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiFetch } from "@/lib/api-client";
 import { copyToClipboard } from "@/lib/clipboard";
-import { organizationErrorText, organizationRoleLabel } from "@/lib/organizations";
+import { APPROVAL_SENT_MESSAGE, isHeldForApproval, organizationErrorText, organizationRoleLabel } from "@/lib/organizations";
 import { LocalDate } from "@/components/classes/local-date";
 import type { OrganizationDetail, OrganizationInviteRow, OrganizationRole } from "@/shared/api/organizations";
+import type { ApprovalPendingResult } from "@/shared/api/approvals";
 
 function CopyLinkButton({ url, label = "Copy link" }: { url: string; label?: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
@@ -35,6 +36,7 @@ export function OrganizationInvites({ detail }: { detail: OrganizationDetail }) 
   const [confirming, setConfirming] = useState<string | null>(null);
   const [created, setCreated] = useState<OrganizationInviteRow | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [csvEmails, setCsvEmails] = useState("");
   const [bulkCreated, setBulkCreated] = useState<OrganizationInviteRow[]>([]);
   const base = `/api/v1/organizations/${encodeURIComponent(detail.id)}/invites`;
@@ -42,10 +44,16 @@ export function OrganizationInvites({ detail }: { detail: OrganizationDetail }) 
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    setNotice(null);
     setBusy(true);
     try {
-      const row = await apiFetch<OrganizationInviteRow>(base, { method: "POST", json: { role, email: email.trim() || null } });
-      setCreated(row);
+      const row = await apiFetch<OrganizationInviteRow | ApprovalPendingResult>(base, { method: "POST", json: { role, email: email.trim() || null } });
+      if (isHeldForApproval(row)) {
+        setCreated(null);
+        setNotice(APPROVAL_SENT_MESSAGE);
+      } else {
+        setCreated(row);
+      }
       setEmail("");
       router.refresh();
     } catch (e) {
@@ -102,6 +110,7 @@ export function OrganizationInvites({ detail }: { detail: OrganizationDetail }) 
           <p className="text-sm text-muted-foreground">Leave empty for a link anyone can use once.</p>
         </div>
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+        {notice ? <p role="status" className="text-sm text-muted-foreground">{notice}</p> : null}
         <Button type="submit" loading={busy} disabled={busy}>
           Create invite link
         </Button>
