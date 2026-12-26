@@ -1,5 +1,5 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { SESSION_COOKIE_NAME } from "@/shared/api/auth";
 import { ApiError, apiHeaders, parseApiResponse, fetchApiResponse, type ApiRequestInit } from "@/lib/api-client";
@@ -20,12 +20,18 @@ export async function serverApiFetch<T>(path: string, init: ServerApiRequestInit
   const { json, token, revalidate, ...rest } = init;
   const sessionToken = token === undefined ? (await cookies()).get(SESSION_COOKIE_NAME)?.value : token;
 
+  // Pass the visitor's browser on, so the API can name the device behind each session.
+  const userAgent = token === undefined ? (await headers()).get("user-agent") : null;
+  const deviceToken = token === undefined ? (await cookies()).get("edorax_device")?.value : undefined;
+
   const response = await fetchApiResponse(`${API_URL}${path}`, {
     ...rest,
     ...(revalidate && token === null ? { next: { revalidate } } : { cache: "no-store" as const }),
     headers: {
       ...apiHeaders(init),
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+      ...(userAgent ? { "User-Agent": userAgent } : {}),
+      ...(deviceToken ? { "X-Device-Token": deviceToken } : {}),
     },
     body: json !== undefined ? JSON.stringify(json) : undefined,
   });

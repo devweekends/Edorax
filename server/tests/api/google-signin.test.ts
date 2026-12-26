@@ -6,7 +6,23 @@ const prisma = vi.hoisted(() => ({
   user: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
 }));
 vi.mock("../../src/db/prisma.js", () => ({ prisma }));
-vi.mock("../../src/config/env.js", () => ({ env: { APP_URL: "https://edorax.test", GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" } }));
+vi.mock("../../src/config/env.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../src/config/env.js")>();
+
+  return {
+    ...actual,
+    isTest: true,
+    isProduction: false,
+    env: {
+      ...actual.env,
+      APP_URL: "https://edorax.test",
+      GOOGLE_CLIENT_ID: "id",
+      GOOGLE_CLIENT_SECRET: "secret",
+      LOG_LEVEL: "silent",
+    },
+  };
+});
 vi.mock("../../src/services/auth/login.js", () => ({
   startSession: vi.fn(async (user: { id: string; role: string }) => ({ user, session: { sessionToken: `session-${user.id}`, expires: new Date(2030, 0, 1) } })),
 }));

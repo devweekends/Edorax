@@ -2,6 +2,7 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { AUTH_ERROR_CODES } from "../shared/api/auth.js";
 import { ForbiddenError, UnauthorizedError } from "../utils/errors.js";
 import { SECURE_SESSION_COOKIE, SESSION_COOKIE, findSessionState } from "../services/auth/session.js";
+import { DEVICE_COOKIE, DEVICE_HEADER } from "../services/auth/devices.js";
 
 function readSessionToken(req: Request): string | undefined {
   const header = req.headers.authorization;
@@ -17,7 +18,8 @@ function readSessionToken(req: Request): string | undefined {
 async function resolveSession(req: Request) {
   const token = readSessionToken(req);
   if (!token) return undefined;
-  const state = await findSessionState(token);
+  const deviceToken = (req.cookies as Record<string, string | undefined> | undefined)?.[DEVICE_COOKIE] ?? req.get(DEVICE_HEADER);
+  const state = await findSessionState(token, req.headers["user-agent"], deviceToken);
   if (!state) return undefined;
   return { ...state, token };
 }

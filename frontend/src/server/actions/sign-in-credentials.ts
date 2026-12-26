@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { AuthSession } from "@/shared/api/auth";
 import { loginSchema } from "@/shared/lib/auth-validation";
@@ -36,14 +37,20 @@ async function signInAndRedirect(credentials: { email: string; password: string;
   const requestedRedirect = safeRedirectTo(String(formData.get("redirectTo") ?? ""));
 
   let session: AuthSession;
+  // The API needs the trusted-device cookie to know whether to ask for an emailed code.
+  const deviceToken = (await cookies()).get("edorax_device")?.value;
   try {
     session = await serverApiFetch<AuthSession>("/api/v1/auth/login", {
       method: "POST",
       json: credentials,
       token: null,
+      headers: deviceToken ? { "X-Device-Token": deviceToken } : undefined,
     });
   } catch (error) {
     if (error instanceof ApiError) {
+      if (error.code === "DEVICE_CODE_REQUIRED" || error.code === "DEVICE_CODE_INVALID") {
+        return { fieldErrors: {}, formError: error.message, mfaRequired: true };
+      }
       // MFA: keep the code field visible so the second attempt can include it.
       if (error.code === "MFA_REQUIRED" || error.code === "MFA_INVALID") {
         return { fieldErrors: {}, formError: loginErrorMessage(error.code), mfaRequired: true };

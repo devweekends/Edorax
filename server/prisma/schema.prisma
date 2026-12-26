@@ -38,7 +38,29 @@ model Session {
   sessionToken String   @unique
   userId       String
   expires      DateTime
+  userAgent    String?
+  createdAt    DateTime @default(now())
+  lastActiveAt DateTime @default(now())
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  deviceId         String?
+  device           TrustedDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  loginAlertSentAt DateTime?
+
+  @@index([userId])
+}
+
+model TrustedDevice {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions   Session[]
+
+  @@unique([userId, tokenHash])
 }
 
 model VerificationToken {
@@ -270,6 +292,7 @@ enum CareerTier {
 }
 
 model User {
+  trustedDevices TrustedDevice[]
   id            String       @id @default(cuid())
   /// First-run answers (occupation, field, lookingFor, level) or { skipped: true }.
   firstRun      Json?

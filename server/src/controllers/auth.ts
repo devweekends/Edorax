@@ -7,6 +7,7 @@ import { clearSessionCookie, setSessionCookie } from "../utils/session-cookie.js
 import { confirmEmailVerificationToken, resendVerification } from "../services/auth/email-verification.js";
 import { createDevLoginSession } from "../services/auth/dev-login.js";
 import { loginWithPassword, logout as endSession, resolveVerificationState } from "../services/auth/login.js";
+import { DEVICE_COOKIE, DEVICE_HEADER } from "../services/auth/devices.js";
 import { completeAccountSetup as saveAccountSetup } from "../services/auth/account-setup.js";
 import { signup as createAccount } from "../services/auth/signup.js";
 import { consumeMagicLink, requestMagicLink as sendMagicLink } from "../services/auth/magic-link.js";
@@ -55,7 +56,9 @@ export async function signup(req: Request, res: Response) {
 
 // POST /api/v1/auth/login — sets the cookie for browsers and returns the token for API clients.
 export async function login(req: Request, res: Response) {
-  const result = await loginWithPassword(req.body as LoginBody);
+  const deviceToken =
+    (req.cookies as Record<string, string | undefined> | undefined)?.[DEVICE_COOKIE] ?? req.get(DEVICE_HEADER);
+  const result = await loginWithPassword(req.body as LoginBody, deviceToken);
   setSessionCookie(res, result.session.sessionToken, result.session.expires);
   ok(res, authSession(result));
 }

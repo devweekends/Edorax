@@ -12,6 +12,7 @@ import {
 import { ensureSeedTestUserVerified, shouldAutoVerifySeedTestUser } from "./seed-test-users.js";
 import { createSession, deleteSession, toSessionUser, assertNotSuspended } from "./session.js";
 import { assertMfaCode } from "./mfa.js";
+import { assertDeviceVerified } from "./devices.js";
 
 /**
  * Unverified accounts are activated on the spot when email delivery is not
@@ -31,7 +32,7 @@ export async function resolveVerificationState(user: SessionUser): Promise<Sessi
 }
 
 /** Password sign-in. Mints a session and attaches any pending organisation enrollments. */
-export async function loginWithPassword(input: { email: string; password: string; code?: string }) {
+export async function loginWithPassword(input: { email: string; password: string; code?: string }, deviceToken?: string) {
   const record = await prisma.user.findUnique({ where: { email: input.email } });
   if (!record || !verifyPassword(input.password, record.passwordHash)) {
     throw new UnauthorizedError("Invalid email or password.", AUTH_ERROR_CODES.INVALID_CREDENTIALS);
@@ -44,6 +45,7 @@ export async function loginWithPassword(input: { email: string; password: string
   if (user.role !== "ADMIN" && !isEmailVerified(user.emailVerified)) {
     throw new ForbiddenError("Verify your email before signing in.", AUTH_ERROR_CODES.EMAIL_UNVERIFIED);
   }
+  await assertDeviceVerified(record, deviceToken, input.code);
 
   return startSession(user);
 }

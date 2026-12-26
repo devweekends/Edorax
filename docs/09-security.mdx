@@ -45,6 +45,21 @@ status: draft v1
   course text is delimited and treated as untrusted, and replies that repeat the rubric or the system prompt
   are discarded. See [`13-ai-interview.mdx`](13-ai-interview.mdx).
 
+## Sessions, trusted devices and recovery
+
+- **Sessions** are listed per user with device and last activity. Tokens never reach the client. Users can
+  revoke one or all other sessions. Data: `Session.userAgent`, `createdAt`, `lastActiveAt`, `deviceId`,
+  `loginAlertSentAt`.
+- **Trusted devices** (`TrustedDevice`) store only the hash of a random `edorax_device` cookie. Trusting
+  requires the password or authenticator code. Removing a device signs out its linked sessions.
+- **New devices:** password sign-in asks for a 6-digit emailed code (10 minutes, single use) when the
+  account has a trusted device, has no authenticator, and email delivery is configured. Untrusted browser
+  sign-ins also send an alert email.
+- **Password reset** links are stored hashed, last 30 minutes and work once. A reset signs out every
+  session and removes trusted devices. MFA stays on.
+- **Known limits:** magic link sign-in does not ask for the authenticator code or the device code.
+  Google and SSO sign-in do not ask for the device code.
+
 ## Quiz integrity and Secure exams (desktop app)
 
 - **Signals, not verdicts.** Integrity notes (focus loss, blocked apps, faces, typing bursts) are flags

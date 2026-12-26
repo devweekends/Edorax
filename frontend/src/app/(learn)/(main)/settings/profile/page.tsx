@@ -17,6 +17,7 @@ import { ProfileSettingsTabs } from "@/components/auth/profile-settings-tabs";
 import { NotificationPreferencesForm } from "@/components/notifications/notification-preferences-form";
 import { ReviewDigestSettingsCard } from "@/components/notifications/review-digest-settings";
 import { MfaSettingsCard } from "@/components/admin/admin-mfa-card";
+import { SessionsCard, type AccountSession, type TrustedDeviceInfo } from "@/components/auth/sessions-card";
 import { PublicProfileSettingsForm } from "@/components/profile/public-profile-settings";
 import { showsGameElements } from "@/lib/gamification";
 
@@ -24,7 +25,7 @@ export const metadata: Metadata = { title: "Profile" };
 
 export default async function ProfileSettingsPage() {
   await requireVerifiedUser();
-  const [profile, aiStatus, gamification, notifications, reviewDigest, mfa, publicProfile] = await Promise.all([
+  const [profile, aiStatus, gamification, notifications, reviewDigest, mfa, publicProfile, sessions, devices] = await Promise.all([
     serverApiFetch<LearnerProfile>("/api/v1/learner/profile"),
     serverApiFetch<AiCredentialStatus>("/api/v1/learner/ai-credential"),
     serverApiFetch<GamificationSummary>("/api/v1/learner/gamification").catch(() => null),
@@ -32,6 +33,8 @@ export default async function ProfileSettingsPage() {
     serverApiFetch<ReviewDigestSettings>("/api/v1/learner/review-digest").catch(() => null),
     serverApiFetch<AdminMfaStatus>("/api/v1/auth/mfa"),
     serverApiFetch<PublicProfileSettings>("/api/v1/learner/public-profile").catch(() => null),
+    serverApiFetch<AccountSession[]>("/api/v1/auth/sessions"),
+    serverApiFetch<TrustedDeviceInfo[]>("/api/v1/auth/devices"),
   ]);
   const gameFeaturesOn = Boolean(gamification && (gamification.features.xp || gamification.features.streakFreezes));
 
@@ -124,6 +127,7 @@ export default async function ProfileSettingsPage() {
                     recoveryCodesRemaining={mfa.recoveryCodesRemaining}
                   />
                   <PasswordForm />
+                  <SessionsCard sessions={sessions} devices={devices} mfaEnabled={mfa.enabled} />
                 </div>
               ),
             },

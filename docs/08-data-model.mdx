@@ -380,6 +380,21 @@ via `@auth/prisma-adapter` — add those in M0 alongside `User` (see
 [`phases/m0-foundation.mdx`](phases/m0-foundation.mdx)); they're omitted above since they're
 boilerplate from the adapter's own docs, not domain-specific.
 
+## Sessions, trusted devices and account recovery
+
+`server/prisma/schema.prisma` is canonical. `Session` records `userAgent`, `createdAt`,
+`lastActiveAt` (updated at most every 5 minutes), `loginAlertSentAt` and an optional `deviceId`.
+`TrustedDevice` belongs to one user and stores only a SHA-256 hash of the browser's
+`edorax_device` cookie. Password reset tokens and emailed device codes are stored hashed in
+`VerificationToken` under the `password-reset:` and `device-code:` prefixes.
+
+- Trusting a device needs the current password, or an authenticator code when MFA is on.
+- Removing a trusted device signs out its sessions, except the one making the request.
+- Once an account has a trusted device and no MFA, a password sign-in from another browser needs
+  an emailed code (10 minutes, single use). Skipped when email delivery is not configured.
+- A password reset link lasts 30 minutes and works once. It removes all sessions and trusted devices.
+- Known gap: magic-link sign-in checks neither MFA nor the device code.
+
 ## Course ZIP update previews
 
 `CourseRelease` holds a complete, materialized module and chapter map for each variant. It
@@ -432,3 +447,10 @@ type ResponsePayload =
 **Never** send `Block.config` to the client. The sanitizer in `mdx/sanitize.ts` produces the client
 projection and must be covered by a test that fails if a `correct`, `rubric`, `sampleAnswer`, or
 `hiddenTests` key ever reaches the client payload — see [`09-security.mdx`](09-security.mdx).
+
+## Sessions and trusted devices
+
+`Session` also records `userAgent`, `createdAt`, `lastActiveAt`, `deviceId` and `loginAlertSentAt`.
+`TrustedDevice` (`userId`, `tokenHash`, `userAgent`, `createdAt`, `lastUsedAt`) is unique per user and
+token hash. Password reset and device sign-in codes are hashed rows in `VerificationToken`, under the
+`password-reset:` and `device-code:` identifier prefixes.

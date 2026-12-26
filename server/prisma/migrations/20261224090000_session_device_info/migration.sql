@@ -1,0 +1,7 @@
+-- AlterTable
+ALTER TABLE "Session" ADD COLUMN "userAgent" TEXT,
+ADD COLUMN "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ADD COLUMN "lastActiveAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- CreateIndex
+CREATE INDEX "Session_userId_idx" ON "Session"("userId");
