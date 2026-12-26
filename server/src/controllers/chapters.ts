@@ -14,8 +14,10 @@ import {
 import type { HighlightColor } from "../generated/prisma/index.js";
 import { loadQuizChapterState } from "../services/chapters/quiz-state.js";
 import { askAboutChapter, chapterQuestionStatus, streamAnswerAboutChapter } from "../services/ai/chapter-qa/service.js";
+import { saveAnswerFeedback } from "../services/ai/chapter-qa/answer-log.js";
 import { checkPracticeQuiz, generatePracticeQuiz } from "../services/ai/chapter-qa/practice-quiz.js";
 import type {
+  AnswerFeedbackBody,
   AskChapterBody,
   PracticeQuizCheckBody,
   PracticeQuizGenerateBody,
@@ -107,8 +109,8 @@ export async function askStatus(req: Request, res: Response) {
 
 // POST /api/v1/chapters/:chapterId/ask
 export async function ask(req: Request, res: Response) {
-  const { question, previous, stream } = req.body as AskChapterBody;
-  const input = { chapterId: req.params.chapterId as string, user: req.user, question, previous };
+  const { question, previous, previousId, stream } = req.body as AskChapterBody;
+  const input = { chapterId: req.params.chapterId as string, user: req.user, question, previous, previousId };
   if (!stream) {
     ok(res, await askAboutChapter(input));
     return;
@@ -122,9 +124,17 @@ export async function ask(req: Request, res: Response) {
   res.setHeader("X-Accel-Buffering", "no");
   res.setHeader("X-Questions-Remaining", String(streamed.remaining.remaining));
   res.setHeader("X-Questions-Daily-Limit", String(streamed.remaining.dailyLimit));
+  res.setHeader("X-Question-Id", streamed.questionId);
   res.flushHeaders();
   await streamed.run((chunk) => res.write(chunk));
   res.end();
+}
+
+// PUT /api/v1/chapters/:chapterId/ask/:questionId/feedback: optional rating of one of the learner's own answers.
+export async function answerFeedback(req: Request, res: Response) {
+  const { chapterId, questionId } = req.params as { chapterId: string; questionId: string };
+  await saveAnswerFeedback({ userId: req.user!.id, chapterId, questionId, feedback: req.body as AnswerFeedbackBody });
+  noContent(res);
 }
 
 // POST /api/v1/chapters/:chapterId/practice-quiz

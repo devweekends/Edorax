@@ -2,12 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const release = vi.fn(async () => undefined);
 const record = vi.fn(async () => undefined);
+const reserve = vi.fn(async (_input: unknown) => "row1");
+const recordAnswerSpy = vi.fn(async (_id: string, _input: unknown) => undefined);
+const resolveParent = vi.fn(async (_input: unknown) => null as string | null);
 
 vi.mock("../../../src/config/env.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../src/config/env.js")>();
   return {
     ...actual,
-    env: { ...actual.env, LEARNER_QA_MODEL: "claude-haiku-5-5", LEARNER_QA_DAILY_LIMIT: 20, ANTHROPIC_API_KEY: "test" },
+    env: { ...actual.env, LEARNER_QA_MODEL: "claude-haiku-5-5", LEARNER_QA_DAILY_LIMIT: 20, LEARNER_QA_RETENTION_DAYS: 90, ANTHROPIC_API_KEY: "test" },
     learnerQaAvailable: true,
   };
 });
@@ -35,11 +38,16 @@ vi.mock("../../../src/services/progress/gate.js", () => ({
   assertChapterUnlocked: vi.fn(async () => undefined),
 }));
 vi.mock("../../../src/services/ai/chapter-qa/usage.js", () => ({
-  reserveQuestion: vi.fn(async () => "row1"),
+  reserveQuestion: reserve,
   recordTokens: record,
   releaseQuestion: release,
   remainingToday: vi.fn(async () => ({ remaining: 19, dailyLimit: 20 })),
 }));
+// describeQuestion stays real (it is pure); the two functions that touch the database are stubbed.
+vi.mock("../../../src/services/ai/chapter-qa/answer-log.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../src/services/ai/chapter-qa/answer-log.js")>();
+  return { ...actual, recordAnswer: recordAnswerSpy, resolveFollowUpParent: resolveParent };
+});
 
 const { STREAM_ERROR_MARK, chapterQuestionStatus, streamAnswerAboutChapter } = await import("../../../src/services/ai/chapter-qa/service.js");
 
@@ -76,6 +84,10 @@ async function collect(client: never, previous?: { question: string; answer: str
 beforeEach(() => {
   release.mockClear();
   record.mockClear();
+  reserve.mockClear();
+  recordAnswerSpy.mockClear();
+  resolveParent.mockClear();
+  resolveParent.mockResolvedValue(null);
 });
 
 describe("streamed chapter answers", () => {
@@ -127,11 +139,64 @@ describe("streamed chapter answers", () => {
     const { text } = await collect(client);
     expect(text).toMatch(/only help with this chapter/);
     expect(release).not.toHaveBeenCalled();
+    // The decline is stored as a decline, so it is not read as a poor answer.
+    expect(recordAnswerSpy).toHaveBeenCalledWith("row1", expect.objectContaining({ declined: true, answer: text }));
+  });
+});
+
+describe("answer quality tracking", () => {
+  it("returns the stored exchange id so the learner can rate the answer", async () => {
+    const { client } = fakeClient(["Hi"], {});
+    const { streamed } = await collect(client);
+    expect(streamed.questionId).toBe("row1");
+  });
+
+  it("stores the question, its labels and follow-up flag together with the usage row", async () => {
+    const { client } = fakeClient(["Ok"], {});
+    await collect(client, { question: "Earlier?", answer: "Earlier answer." });
+    const input = reserve.mock.calls[0]![0] as { userId: string; chapterId: string; details: Record<string, unknown> };
+    expect(input.userId).toBe("u1");
+    expect(input.details).toMatchObject({ question: "What is this?", category: "CONCEPT", isFollowUp: true, followUpOfId: null });
+    expect(typeof input.details.questionHash).toBe("string");
+  });
+
+  it("links a follow-up to the earlier exchange only when the lookup confirms it is the learner's own", async () => {
+    resolveParent.mockResolvedValueOnce("earlier-row");
+    const { client } = fakeClient(["Ok"], {});
+    const streamed = await streamAnswerAboutChapter(
+      { chapterId: "ch1", user, question: "What is this?", previous: { question: "Earlier?", answer: "A." }, previousId: "earlier-row" },
+      { client }
+    );
+    await streamed.run(() => undefined);
+    expect(resolveParent).toHaveBeenCalledWith({ userId: "u1", chapterId: "ch1", previousId: "earlier-row" });
+    expect((reserve.mock.calls[0]![0] as { details: { followUpOfId: string } }).details.followUpOfId).toBe("earlier-row");
+  });
+
+  it("records the full answer, the model and a latency after a successful stream", async () => {
+    const { client } = fakeClient(["Hello", " there"], {});
+    await collect(client);
+    expect(recordAnswerSpy).toHaveBeenCalledOnce();
+    const [id, details] = recordAnswerSpy.mock.calls[0]!;
+    expect(id).toBe("row1");
+    expect(details).toMatchObject({ question: "What is this?", answer: "Hello there", model: "claude-haiku-5-5", declined: false });
+    expect((details as { latencyMs: number }).latencyMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("does not record an answer when the provider fails before any text", async () => {
+    const { client } = fakeClient([], new Error("connection reset"));
+    await collect(client);
+    expect(recordAnswerSpy).not.toHaveBeenCalled();
   });
 });
 
 describe("chapter question status", () => {
   it("returns the course's starters", async () => {
-    expect(await chapterQuestionStatus("ch1", user)).toEqual({ available: true, remaining: 19, dailyLimit: 20, starters: ["What is this?"] });
+    expect(await chapterQuestionStatus("ch1", user)).toEqual({
+      available: true,
+      remaining: 19,
+      dailyLimit: 20,
+      starters: ["What is this?"],
+      retentionDays: 90,
+    });
   });
 });

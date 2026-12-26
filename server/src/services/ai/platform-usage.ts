@@ -8,7 +8,7 @@ import { startOfUtcDay } from "./chapter-qa/usage.js";
 // refused the call before doing any work; a call that got an answer (even one we could not
 // use) stays counted, so nobody can get free calls by making the answer fail.
 
-export type PlatformFeature = "short-answer" | "help-reply" | "voice-ai" | "voice-tts" | "voice-stt" | "voice-live";
+export type PlatformFeature = "short-answer" | "help-reply" | "voice-ai" | "voice-tts" | "voice-stt" | "voice-live" | "qa-eval";
 
 export type PlatformLimits = {
   perUserDaily: number;

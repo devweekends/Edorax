@@ -6,6 +6,8 @@ import { requireVerified } from "../../middlewares/require-verified.js";
 import { userRateLimit } from "../../middlewares/rate-limit.js";
 import { validate, validateParams } from "../../middlewares/validate.js";
 import {
+  answerFeedbackBody,
+  answerFeedbackParams,
   askChapterBody,
   chapterParams,
   checklistItemBody,
@@ -76,6 +78,14 @@ router.post(
   validate({ params: chapterParams, body: askChapterBody }),
   userRateLimit({ scope: "chapter-ask", max: 10, message: "You are asking quickly. Wait a minute and try again." }),
   chapters.ask
+);
+// Optional feedback on one answer. Only the learner who asked can rate it; nothing prompts them to.
+router.put(
+  "/:chapterId/ask/:questionId/feedback",
+  ...learner,
+  validate({ params: answerFeedbackParams, body: answerFeedbackBody }),
+  userRateLimit({ scope: "chapter-ask-feedback", max: 30, message: "Too many feedback submissions. Wait a moment and try again." }),
+  chapters.answerFeedback
 );
 router.post(
   "/:chapterId/practice-quiz",

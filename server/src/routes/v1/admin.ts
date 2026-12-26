@@ -10,6 +10,7 @@ import { getEnrollmentDetail, listEnrollments, updateEnrollment } from "../../se
 import { Router } from "express";
 import { userRateLimit } from "../../middlewares/rate-limit.js";
 import * as admin from "../../controllers/admin.js";
+import aiQualityRoutes from "./admin-ai-quality.js";
 import { authenticate } from "../../middlewares/authenticate.js";
 import { requireAdmin } from "../../middlewares/require-admin.js";
 import { validate, validateBody, validateParams, validateQuery } from "../../middlewares/validate.js";
@@ -72,6 +73,9 @@ import {
 const router = Router();
 
 router.use(authenticate, requireAdmin);
+
+// AI answer quality: usage, feedback, evaluation and the audited question and answer inspector.
+router.use("/ai-quality", aiQualityRoutes);
 
 const profileLimiter = userRateLimit({ scope: "admin-profile", max: 10, windowMs: 15 * 60_000 });
 router.patch("/profile", profileLimiter, validateBody(adminProfileBody), admin.updateProfile);

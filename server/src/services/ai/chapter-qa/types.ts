@@ -8,10 +8,14 @@ export type ChapterQuestionStatus = {
   dailyLimit: number;
   /** The course's own starter questions (course.yaml assistant.starters); empty when it sets none. */
   starters: string[];
+  /** Days the question and answer text is kept for administrators before it is removed. Shown to learners. */
+  retentionDays: number;
 };
 
 export type ChapterQuestionAnswer = {
   answer: string;
+  /** Id of the stored exchange, used to send optional feedback on this answer. */
+  questionId: string;
   remaining: number;
   dailyLimit: number;
 };

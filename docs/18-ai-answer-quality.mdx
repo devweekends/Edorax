@@ -1,0 +1,153 @@
+---
+title: AI answer quality
+status: question and answer storage, optional learner feedback, heuristic and AI evaluation, human review, retention and the admin dashboard implemented 2026-12-16; run the checks under "Open items" before relying on the numbers
+---
+
+# AI answer quality
+
+**Reads:** [`08-data-model.mdx`](08-data-model.mdx) (the tables this extends),
+[`09-security.mdx`](09-security.mdx) (admin access, audit log),
+[`13-ai-interview.mdx`](13-ai-interview.mdx) (the other place learner text is kept).
+
+This explains how Edorax measures whether the "Ask about this chapter" assistant is helping learners,
+and how it avoids claiming more than it knows. The administrator dashboard is at `/admin/ai-quality`.
+
+## What existed before
+
+`LearnerQuestion` held one row per billed question: learner, course, chapter, token counts and the
+time. It existed to enforce the daily and per-minute limits. It deliberately stored **neither the
+question nor the answer**, and there was no way for a learner to rate an answer. So the platform could
+count questions but could not say what was asked or whether the answer was any good.
+
+Other AI surfaces keep their own records and are not part of this work: AI interviews
+(`AiInterviewSession`), voice sessions (`VoiceSession`), short-answer grading and suggested mentor
+help replies (counts only, in `PlatformAiCall`). Mentor help threads are human conversations.
+
+## What is stored now
+
+No second conversation table was added. `LearnerQuestion` gained columns, all nullable or defaulted,
+so old rows stay valid and the limits are unaffected:
+
+| Column | Purpose |
+| --- | --- |
+| `question`, `answer` | The text, kept for `LEARNER_QA_RETENTION_DAYS` (default 90) |
+| `category`, `signals` | Rule-based topic and learner wording signals (no model call) |
+| `questionHash` | sha256 of the normalised question, to find repeats without comparing text |
+| `model`, `latencyMs`, `answerChars` | Which model answered, how long it took, how long the answer was |
+| `declined`, `isFollowUp`, `followUpOfId` | Off-topic refusals and follow-up links (accepted only for the learner's own earlier question) |
+| `feedbackRating`, `feedbackReasons`, `feedbackComment`, `feedbackAt` | Optional learner feedback |
+| `contentPurgedAt` | Set when retention removed the text |
+
+`AiAnswerEvaluation` holds judgements, one row per exchange and evaluator kind (see below).
+
+The question and its labels are written in the same transaction as the usage row, so a question
+released after a failed provider call takes its text with it. The answer, latency and heuristic
+evaluation are saved after the learner has their answer; a failure there is logged and never reaches
+the learner.
+
+## Learner feedback
+
+After an answer finishes, the learner sees "Was this helpful?" with two buttons. It is optional:
+nothing blocks the next question. Tapping a rating sends it at once. For "Not helpful" the learner can
+then pick reasons (incorrect, incomplete, irrelevant, hard to understand) and add a short note, or skip
+that. Choosing again replaces the earlier rating. Only the learner who asked can rate an answer:
+`PUT /api/v1/chapters/:chapterId/ask/:questionId/feedback`.
+
+A learner who gives no feedback is **not** counted as satisfied or dissatisfied. Every percentage on the
+dashboard is "of answers that were rated", shown next to the feedback rate so a low response rate is
+visible.
+
+## Three kinds of evaluation, kept apart
+
+1. **Heuristic checks (`RULE`)** run on every answer as it is stored. They compare the question's
+   distinctive words with the answer, look for a cut-off ending, an unclosed code block or a very short
+   answer, and measure sentence length. They find problems. "No structural problem found" is shown as a
+   4 and explained as exactly that, not as "verified complete".
+2. **AI evaluator (`AI`)** runs only when an administrator asks, on one stored answer. A separate model
+   (`AI_QA_EVAL_MODEL`, default `claude-sonnet-5-5`) scores relevance, completeness and clarity from 1 to
+   5 and says how well the answer agrees with the chapter text (`groundedness`: supported, partial,
+   unsupported, or not covered). It sees the chapter source as reference. It is capped by
+   `AI_QA_EVAL_DAILY_LIMIT` per administrator and `AI_QA_EVAL_GLOBAL_DAILY_LIMIT` overall through
+   `PlatformAiCall`, and it never runs on its own, so it cannot create unplanned cost.
+3. **Human review (`HUMAN`)** is an administrator's own scores and problem flags. It is the **only**
+   source of an accuracy score.
+
+Accuracy is enforced in the database: a CHECK constraint refuses `accuracy` on any row whose evaluator
+is not `HUMAN`, and the AI evaluator's output parser has no accuracy field. The dashboard shows accuracy
+as "not assessed" for the first two kinds. "Agrees with the chapter" means the answer is consistent with
+the course text. It does not mean the answer is factually correct, and the interface says so.
+
+Every evaluation carries a one-sentence reason per score, so a score can be questioned.
+
+## The administrator dashboard
+
+`/admin/ai-quality` shows, for a UTC date range (default last 30 days), optionally for one course:
+
+- Questions, recorded answers, active learners, questions per learner, follow-ups, declines.
+- Median, average and slowest-5% response time, with how many answers were measured.
+- Rated helpful and not helpful percentages, the feedback rate, and the reasons reported.
+- Usage per day (coloured by rating), satisfaction per day, busiest hours and weekdays.
+- Question categories, the most frequently asked questions, and the questions with the most negative
+  feedback.
+- Learning signals: follow-up rate, requests for a simpler explanation, "that's wrong" messages,
+  repeated questions, and chapters generating the most questions (listed only with at least 5).
+- A summary of the three evaluation kinds.
+
+Nothing is estimated. A measurement that was not recorded is shown as "No data", and a banner states how
+many questions in the range have text, how many predate tracking and how many were purged.
+
+`/admin/ai-quality/interactions` lists questions (first 160 characters only, no answers) with filters for
+category, feedback, and "needs review" (not yet human-reviewed, and rated not helpful, said to be wrong,
+or flagged by a check). Opening one shows the full question and answer, the learner's feedback and all
+evaluations, and lets the administrator run the AI evaluator or save a review.
+
+### Limits of the analysis
+
+- Categories and signals are keyword rules. They group questions; they will misfile some.
+- "Frequently asked" groups identical wording after normalising case and punctuation. Two phrasings of
+  the same question count separately. Semantic grouping would need embeddings and is not done.
+- Repeated-question detection needs stored text, so it only covers the retention window.
+- Heuristic relevance is word overlap. It is a screening signal, not a measure of understanding.
+
+## Privacy and access
+
+- Only platform administrators reach any of this: the routes sit under `/api/v1/admin`, behind
+  `authenticate` and `requireAdmin`. Learners, mentors and organisation admins cannot.
+- Learners appear as a pseudonym (`L-` plus 8 hex characters from a hash of their id). No name or email
+  is returned by any of these endpoints.
+- Lists show only a question excerpt. Reading the full text of an exchange writes `ai-qa.view` to the
+  audit log **before** the text is returned; if the audit write fails the text is not returned. Running an
+  AI evaluation and saving a review are audited too.
+- Learners are told, under the question box, that questions and answers are kept for N days so the
+  course team can improve the assistant.
+- Text is removed after `LEARNER_QA_RETENTION_DAYS` by a daily job (`learner-qa-retention`, also
+  `POST /api/v1/jobs/learner-qa-retention`). It clears the question, answer, question hash, any feedback
+  comment and the written reasons on evaluations. It keeps the row, category, rating, reasons and scores,
+  so trends survive. It only touches rows that still hold text.
+- Deleting a learner's account deletes their exchanges and evaluations (cascade).
+- Aggregates run in SQL over indexed columns (`createdAt`, `courseId`, `chapterId`, `feedbackRating`,
+  `questionHash`) and return at most 10 to 25 rows per table. Inspection is paged.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LEARNER_QA_RETENTION_DAYS` | 90 | Days question and answer text is kept (7 to 730) |
+| `AI_QA_EVAL_MODEL` | `claude-sonnet-5-5` | Model used by the AI evaluator when `ANTHROPIC_API_KEY` is set |
+| `AI_QA_EVAL_DAILY_LIMIT` | 100 | AI evaluations one administrator may run per UTC day |
+| `AI_QA_EVAL_GLOBAL_DAILY_LIMIT` | 300 | AI evaluations across the platform per UTC day |
+
+The AI evaluator uses `ANTHROPIC_API_KEY` first (an Anthropic key, `sk-ant-...`), then
+`OPENROUTER_API_KEY`, then `GEMINI_API_KEY`. Chapter questions work with any one of the three.
+Suggested mentor replies are a separate feature and need `ANTHROPIC_API_KEY` specifically.
+
+## Open items
+
+- Run `prisma migrate dev`, `pnpm sync-shared`, the type checks and the server and frontend test suites
+  before shipping. The migration `20261214120000_ai_answer_quality`, the raw SQL aggregates and the new
+  test suites were written without a shell to execute them.
+- Questions asked before this release have usage counts only. History cannot be reconstructed.
+- No ground truth for accuracy exists yet. A set of human-reviewed answers is the foundation for ever
+  reporting accuracy as a number; until then the dashboard reports none.
+- Possible later work: semantic grouping of questions, scheduled sampling for AI evaluation, an
+  instructor-facing view of their own course's questions (this release is platform-admin only).

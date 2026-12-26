@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FEEDBACK_COMMENT_MAX, FEEDBACK_RATINGS, FEEDBACK_REASONS } from "../shared/api/ai-quality.js";
 import { id, params } from "./common.js";
 
 export const chapterParams = params("chapterId");
@@ -42,8 +43,24 @@ export const askChapterBody = z.object({
   stream: z.boolean().optional(),
   /** A follow-up carries the one turn before it; the service cuts both halves to size. */
   previous: z.object({ question: z.string().trim().min(1).max(500), answer: z.string().trim().min(1).max(6000) }).optional(),
+  /** Id of the earlier exchange the follow-up continues; ignored unless it is the learner's own. */
+  previousId: id.optional(),
 });
 export type AskChapterBody = z.infer<typeof askChapterBody>;
+
+export const answerFeedbackParams = z.object({ chapterId: id, questionId: id });
+/** Optional feedback on one answer. Reasons only make sense for a "not helpful" rating. */
+export const answerFeedbackBody = z
+  .object({
+    rating: z.enum(FEEDBACK_RATINGS),
+    reasons: z.array(z.enum(FEEDBACK_REASONS)).max(FEEDBACK_REASONS.length).optional(),
+    comment: z.string().trim().max(FEEDBACK_COMMENT_MAX).optional(),
+  })
+  .refine((value) => value.rating === "NOT_HELPFUL" || !value.reasons?.length, {
+    message: "Reasons can only be given with a not helpful rating.",
+    path: ["reasons"],
+  });
+export type AnswerFeedbackBody = z.infer<typeof answerFeedbackBody>;
 
 export const practiceQuizGenerateBody = z.object({
   count: z.number().int().min(1).max(5).optional(),

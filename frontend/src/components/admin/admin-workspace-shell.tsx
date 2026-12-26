@@ -16,6 +16,7 @@ import {
   Receipt,
   MonitorDown,
   SlidersHorizontal,
+  Sparkles,
   ThumbsUp,
   Trophy,
   Users,
@@ -65,6 +66,7 @@ export function AdminWorkspaceShell({
       items: [
         { label: "Dashboard", href: "/admin", icon: LayoutDashboard, active: pathname === "/admin" },
         { label: "Trends", href: "/admin/trends", icon: LineChart, active: pathname === "/admin/trends" },
+        { label: "AI answer quality", href: "/admin/ai-quality", icon: Sparkles, active: pathname.startsWith("/admin/ai-quality") },
       ],
     },
     {
