@@ -88,26 +88,34 @@ export function useStudySession(chapterId: string) {
     pauseReasonRef.current = pauseReason;
   }, [pauseReason]);
 
-  const apply = useCallback((data: SessionPayload | null, keepPending = false) => {
-    if (!data) return;
-    if (data.status) {
-      statusRef.current = data.status;
-      setStatus(data.status);
-    }
-    if (typeof data.activeSeconds === "number") setSyncedSession(data.activeSeconds);
-    if (typeof data.chapterTimeSpentSeconds === "number") {
-      setSyncedChapter(data.chapterTimeSpentSeconds);
-    }
-    if (!keepPending) {
-      pendingRef.current = 0;
-      setPendingSeconds(0);
-    }
-  }, []);
+  const apply = useCallback(
+    (data: SessionPayload | null, keepPending = false) => {
+      if (!data) return;
+      if (data.status) {
+        statusRef.current = data.status;
+        setStatus(data.status);
+      }
+      if (typeof data.activeSeconds === "number")
+        setSyncedSession(data.activeSeconds);
+      if (typeof data.chapterTimeSpentSeconds === "number") {
+        setSyncedChapter(data.chapterTimeSpentSeconds);
+      }
+      if (!keepPending) {
+        pendingRef.current = 0;
+        setPendingSeconds(0);
+      }
+    },
+    [],
+  );
 
   const flushDelta = useCallback(() => {
     const sent = pendingRef.current;
     pendingRef.current = 0;
     setPendingSeconds(0);
+    // Keep in-flight seconds on screen so the clock does not jump back while
+    // the request is pending. The server response then replaces these totals.
+    setSyncedSession((total) => total + sent);
+    setSyncedChapter((total) => total + sent);
     return sent;
   }, []);
 
@@ -196,6 +204,9 @@ export function useStudySession(chapterId: string) {
           setSyncedChapter(data.chapterTimeSpentSeconds);
         }
       } catch {
+        // Move the unsent seconds back to pending without counting them twice.
+        setSyncedSession((total) => Math.max(0, total - sent));
+        setSyncedChapter((total) => Math.max(0, total - sent));
         pendingRef.current += sent;
         setPendingSeconds(pendingRef.current);
       }
@@ -210,9 +221,7 @@ export function useStudySession(chapterId: string) {
       if (statusRef.current !== "running") return;
       pauseReasonRef.current = "hidden";
       setPauseReason("hidden");
-      const sent = pendingRef.current;
-      pendingRef.current = 0;
-      setPendingSeconds(0);
+      const sent = flushDelta();
       setStatus("paused");
       statusRef.current = "paused";
       void postSession(chapterRef.current, "pause", sent, true).catch(() => {});
@@ -226,7 +235,7 @@ export function useStudySession(chapterId: string) {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", onHide);
     };
-  }, []);
+  }, [flushDelta]);
 
   const run = useCallback(
     async (
@@ -280,13 +289,18 @@ export function useStudySession(chapterId: string) {
     const onActivity = () => {
       if (document.visibilityState !== "visible") return;
       lastActivityAt.current = Date.now();
-      if (shouldAutoResumeStudyTimer(statusRef.current, pauseReasonRef.current)) {
+      if (
+        shouldAutoResumeStudyTimer(statusRef.current, pauseReasonRef.current)
+      ) {
         void run("resume");
       }
     };
 
     for (const event of STUDY_ACTIVITY_EVENTS) {
-      document.addEventListener(event, onActivity, { capture: true, passive: true });
+      document.addEventListener(event, onActivity, {
+        capture: true,
+        passive: true,
+      });
     }
     window.addEventListener("focus", onActivity);
     const onVisibilityChange = () => {
