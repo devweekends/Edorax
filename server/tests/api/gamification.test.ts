@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../../src/app.js";
@@ -133,12 +135,34 @@ describe("XP", () => {
     expect(user.xpTotal).toBe(sum._sum.amount);
   });
 
-  it("never pays mentors, dropped enrollments, or anyone while XP is switched off", async () => {
+  it("pays enrolled mentors, but never unenrolled users, dropped enrollments, or anyone while XP is switched off", async () => {
     const award = (userId: string, enrollmentId: string | null, key: string) =>
       prisma.$transaction((tx) =>
         awardXp(tx, { userId, enrollmentId, courseId: fx.course.id, source: "chapter_completed", sourceKey: key })
       );
-    expect(await award(fx.mentor.id, null, "test:mentor")).toBe(0);
+    expect(await award(fx.mentor.id, null, "test:mentor-unenrolled")).toBe(0);
+
+    const enrolledMentor = await prisma.user.create({
+      data: {
+        email: `mentor-enrolled-${fx.tag}-${extraUserIds.length}@test.local`,
+        name: "Enrolled Mentor",
+        role: "MENTOR",
+        emailVerified: new Date(),
+      },
+    });
+    extraUserIds.push(enrolledMentor.id);
+    const mentorEnrollment = await prisma.enrollment.create({
+      data: {
+        courseId: fx.course.id,
+        userId: enrolledMentor.id,
+        lifecycle: "ACTIVE",
+        status: "IN_PROGRESS",
+        source: "DIRECT",
+        startedAt: new Date(),
+      },
+    });
+    expect(await award(enrolledMentor.id, mentorEnrollment.id, "test:mentor-enrolled")).toBe(20);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: enrolledMentor.id } })).xpTotal).toBe(20);
 
     const dropped = await extraLearner("Dropped Learner");
     await prisma.enrollment.update({ where: { id: dropped.enrollment.id }, data: { status: "DROPPED" } });
@@ -146,7 +170,9 @@ describe("XP", () => {
 
     env.GAMIFICATION_XP = false;
     expect(await award(fx.learner.id, fx.enrollment.id, "test:off")).toBe(0);
-    expect(await prisma.xpEntry.count({ where: { sourceKey: { startsWith: "test:" } } })).toBe(0);
+    expect(await prisma.xpEntry.count({ where: { sourceKey: "test:mentor-unenrolled" } })).toBe(0);
+    expect(await prisma.xpEntry.count({ where: { sourceKey: "test:dropped" } })).toBe(0);
+    expect(await prisma.xpEntry.count({ where: { sourceKey: "test:off" } })).toBe(0);
   });
 
   it("caps chapters that are easy to farm at five a day", async () => {
@@ -311,8 +337,8 @@ describe("leaderboards", () => {
     const ready = (await board()).body.data;
     expect(ready).toMatchObject({ status: "ready", groupSize: 2, you: { rank: 1, xp: 155 }, lastWeek: null });
     expect(ready.entries).toEqual([
-      { rank: 1, name: "Test L.", xp: 155, isYou: true },
-      { rank: 2, name: "Ada L.", xp: 100, isYou: false },
+      { rank: 1, name: "Test L.", xp: 155, isYou: true, tier: "BRONZE", avatarUrl: null },
+      { rank: 2, name: "Ada L.", xp: 100, isYou: false, tier: "BRONZE", avatarUrl: null },
     ]);
     expect(JSON.stringify(ready)).not.toContain("Shy");
     expect(JSON.stringify(ready)).not.toContain("@");
@@ -450,9 +476,9 @@ describe("leaderboards", () => {
     expect(view.lastWeek).toEqual({
       weekStart: dateToDayKey(lastWeek),
       winners: [
-        { rank: 1, name: "Gold W.", xp: 90, isYou: false },
-        { rank: 2, name: "Test L.", xp: 60, isYou: true },
-        { rank: 3, name: "Bronze W.", xp: 30, isYou: false },
+        { rank: 1, name: "Gold W.", xp: 90, isYou: false, tier: "BRONZE", avatarUrl: null },
+        { rank: 2, name: "Test L.", xp: 60, isYou: true, tier: "BRONZE", avatarUrl: null },
+        { rank: 3, name: "Bronze W.", xp: 30, isYou: false, tier: "BRONZE", avatarUrl: null },
       ],
     });
     expect(await prisma.leaderboardPlacement.count({ where: { courseId: fx.course.id, weekKey: lastWeek } })).toBe(3);
@@ -494,5 +520,164 @@ describe("leaderboards", () => {
   it("404s for a course the learner is not enrolled in", async () => {
     const res = await request(app).get("/api/v1/learner/leaderboard?courseId=missing-course").set(auth());
     expect(res.status).toBe(404);
+  });
+});
+
+describe("mentor XP backfill migration", () => {
+  it("backfills historical XP, cached totals, and current-week leaderboard membership idempotently", async () => {
+    const sqlPath = resolve(process.cwd(), "prisma/migrations/20261219093500_backfill_mentor_admin_xp/migration.sql");
+    const statements = readFileSync(sqlPath, "utf8")
+      .split(/;\s*(?:\r?\n|$)/)
+      .map((statement) => statement.trim())
+      .filter((statement) => statement.length > 0 && statement.split(/\r?\n/).some((line) => line.trim() && !line.trim().startsWith("--")));
+
+    const now = new Date();
+    const weekStart = dateToDayKey(currentLeaderboardWeek(now));
+    const backfillMentor = await prisma.user.create({
+      data: {
+        email: `backfill-mentor-${fx.tag}@test.local`,
+        name: "Backfill Mentor",
+        role: "MENTOR",
+        emailVerified: now,
+        leaderboardOptIn: true,
+        gamificationHidden: false,
+      },
+    });
+    extraUserIds.push(backfillMentor.id);
+
+    const enrollment = await prisma.enrollment.create({
+      data: {
+        courseId: fx.course.id,
+        userId: backfillMentor.id,
+        lifecycle: "ACTIVE",
+        status: "COMPLETED",
+        source: "DIRECT",
+        startedAt: now,
+        completedAt: now,
+      },
+    });
+
+    const openChapter = await prisma.chapter.create({
+      data: { courseId: fx.course.id, slug: `bf-open-${fx.tag}`, title: "BF Open", order: 90, source: "# Open", publishedAt: now },
+    });
+    const openBlock = await prisma.block.create({
+      data: { id: `bf-open-blk-${fx.tag}`, chapterId: openChapter.id, type: "OPEN_QUESTION", order: 1, config: { prompt: "Explain" } },
+    });
+    const lightChapters = await prisma.chapter.createManyAndReturn({
+      data: Array.from({ length: 6 }, (_, i) => ({
+        courseId: fx.course.id,
+        slug: `bf-light-${fx.tag}-${i}`,
+        title: `BF Light ${i}`,
+        order: 91 + i,
+        source: "# Light",
+        publishedAt: now,
+      })),
+    });
+
+    try {
+      await prisma.chapterProgress.createMany({
+        data: [
+          { enrollmentId: enrollment.id, chapterId: fx.chapterA.id, status: "COMPLETED", completedAt: now },
+          { enrollmentId: enrollment.id, chapterId: fx.chapterB.id, status: "COMPLETED", completedAt: now },
+          { enrollmentId: enrollment.id, chapterId: openChapter.id, status: "COMPLETED", completedAt: now },
+          ...lightChapters.map((chapter, i) => ({
+            enrollmentId: enrollment.id,
+            chapterId: chapter.id,
+            status: "COMPLETED" as const,
+            completedAt: new Date(now.getTime() + i * 1000),
+          })),
+        ],
+      });
+
+      for (const block of fx.quizChapterBlocks) {
+        await prisma.response.create({
+          data: {
+            blockId: block.id,
+            userId: backfillMentor.id,
+            enrollmentId: enrollment.id,
+            attempt: 1,
+            status: "AUTO_GRADED",
+            payload: { selected: ["a"] },
+            score: 1,
+            maxScore: 1,
+            isCorrect: true,
+            submittedAt: now,
+          },
+        });
+      }
+
+      const openResponse = await prisma.response.create({
+        data: {
+          blockId: openBlock.id,
+          userId: backfillMentor.id,
+          enrollmentId: enrollment.id,
+          attempt: 1,
+          status: "REVIEWED",
+          payload: { text: "Answer" },
+          submittedAt: now,
+        },
+      });
+      await prisma.review.create({
+        data: { responseId: openResponse.id, reviewerId: fx.mentor.id, feedback: "Good", verdict: "APPROVED", createdAt: now },
+      });
+
+      await prisma.engagementEvent.create({
+        data: {
+          userId: backfillMentor.id,
+          type: "weekly_goal_met",
+          platform: "web",
+          dedupeKey: `weekly_goal_met:${weekStart}`,
+          createdAt: now,
+        },
+      });
+
+      const runMigration = async () => {
+        for (const statement of statements) {
+          await prisma.$executeRawUnsafe(statement);
+        }
+      };
+
+      // First run backfills; second run must be a no-op.
+      await runMigration();
+      const firstRows = await xpRows(backfillMentor.id);
+      await runMigration();
+      const secondRows = await xpRows(backfillMentor.id);
+
+      // 3 full chapters (60) + 5 capped light chapters (50) + quiz passed (15) + quiz perfect (5)
+      // + course completed (100) + approved answer (15) + weekly goal (25) = 270 XP
+      expect(firstRows).toHaveLength(13);
+      expect(secondRows).toHaveLength(13);
+      const total = firstRows.reduce((sum, row) => sum + row.amount, 0);
+      expect(total).toBe(270);
+      expect(firstRows.filter((row) => row.source === "light_chapter_completed")).toHaveLength(5);
+
+      const userAfter = await prisma.user.findUniqueOrThrow({ where: { id: backfillMentor.id } });
+      const enrollmentAfter = await prisma.enrollment.findUniqueOrThrow({ where: { id: enrollment.id } });
+      expect(userAfter.xpTotal).toBe(270);
+      expect(enrollmentAfter.xpTotal).toBe(245); // excludes the 25 XP weekly goal (enrollmentId = null)
+
+      const membership = await prisma.leaderboardMember.findUnique({
+        where: {
+          userId_courseId_weekKey: {
+            userId: backfillMentor.id,
+            courseId: fx.course.id,
+            weekKey: currentLeaderboardWeek(now),
+          },
+        },
+      });
+      expect(membership).not.toBeNull();
+    } finally {
+      await prisma.leaderboardMember.deleteMany({ where: { userId: backfillMentor.id } });
+      await prisma.xpEntry.deleteMany({ where: { userId: backfillMentor.id } });
+      await prisma.engagementEvent.deleteMany({ where: { userId: backfillMentor.id } });
+      await prisma.response.deleteMany({ where: { userId: backfillMentor.id } });
+      await prisma.chapterProgress.deleteMany({ where: { enrollmentId: enrollment.id } });
+      await prisma.enrollment.delete({ where: { id: enrollment.id } });
+      await prisma.block.deleteMany({ where: { id: openBlock.id } });
+      await prisma.chapter.deleteMany({ where: { id: { in: [openChapter.id, ...lightChapters.map((c) => c.id)] } } });
+      await prisma.user.delete({ where: { id: backfillMentor.id } });
+      const idx = extraUserIds.indexOf(backfillMentor.id);
+      if (idx !== -1) extraUserIds.splice(idx, 1);
+    }
   });
 });

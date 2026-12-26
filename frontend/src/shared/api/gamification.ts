@@ -89,6 +89,9 @@ export type LeaderboardEntry = {
   name: string;
   xp: number;
   isYou: boolean;
+  /** The learner's current league tier, when available. */
+  tier?: LeagueTier;
+  avatarUrl?: string | null;
 };
 
 export type LeaderboardView =

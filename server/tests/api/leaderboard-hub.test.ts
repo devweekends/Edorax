@@ -196,18 +196,62 @@ describe("leaderboard hub", () => {
     expect(view.you.score).toBe(0);
   });
 
-  it("serves the course board through the hub and rejects bad scope combinations", async () => {
+  it("keeps streak bestScore >= current streak when bridged by a freeze and grace day", async () => {
+    const today = dateToDayKey(new Date());
+    await prisma.user.update({ where: { id: fx.learner.id }, data: { leaderboardOptIn: true } });
+    const activeOffsets = [0, -1, -2, -5, -6, -7]; // freeze covers -4, grace covers -3 -> 6 active days
+    await prisma.dailyActivity.createMany({
+      data: activeOffsets.map((offset) => ({
+        enrollmentId: fx.enrollment.id,
+        date: dayKeyToDate(shiftDayKey(today, offset)),
+        activeSeconds: 600,
+      })),
+    });
+    await prisma.streakFreezeDay.create({
+      data: { userId: fx.learner.id, date: dayKeyToDate(shiftDayKey(today, -4)) },
+    });
+
+    try {
+      const view = (await hub("category=streak&scope=global")).body.data;
+      expect(view.you.score).toBe(6);
+      expect(view.you.bestScore).toBeGreaterThanOrEqual(view.you.score);
+      expect(view.you.bestScore).toBe(6);
+    } finally {
+      await prisma.streakFreezeDay.deleteMany({ where: { userId: fx.learner.id } });
+      await prisma.dailyActivity.deleteMany({ where: { enrollmentId: fx.enrollment.id } });
+    }
+  });
+
+  it("serves the course board through the hub with avatarUrl and tier and rejects bad scope combinations", async () => {
     await prisma.user.update({ where: { id: fx.learner.id }, data: { leaderboardOptIn: true } });
     const ada = await optedInLearner("Ada Lovelace");
     await award(ada.user.id, ada.enrollment.id, 100, "ada");
 
     const view = (await hub(`category=weekly_xp&scope=course&courseId=${fx.course.id}`)).body.data;
     expect(view).toMatchObject({ status: "ready", category: "weekly_xp", scope: "course", courseId: fx.course.id, courseTitle: fx.course.title, league: null, metricLabel: "XP" });
-    expect(view.entries.map((entry: { name: string }) => entry.name)).toContain("Ada L.");
+    const adaEntry = view.entries.find((entry: { name: string }) => entry.name === "Ada L.");
+    expect(adaEntry).toMatchObject({ name: "Ada L.", tier: "BRONZE", avatarUrl: null });
 
     expect((await hub("category=weekly_xp&scope=course")).status).toBe(400);
     expect((await hub("category=speed&scope=course&courseId=whatever")).status).toBe(400);
     expect((await hub("category=nope&scope=global")).status).toBe(400);
+  });
+
+  it("reports no demotionZone on Bronze even with >= 10 learners, and keeps lastWeek winners' settled tier", async () => {
+    await prisma.user.update({ where: { id: fx.learner.id }, data: { leaderboardOptIn: true, leagueTier: "BRONZE" } });
+    const peers: Awaited<ReturnType<typeof optedInLearner>>[] = [];
+    for (let i = 0; i < 10; i += 1) peers.push(await optedInLearner(`Bronze Peer ${i}`, { leagueTier: "BRONZE" }));
+    const lastWeekKey = dayKeyToDate(shiftDayKey(dateToDayKey(currentLeaderboardWeek()), -7));
+    const promotedWinner = await optedInLearner("Promoted Champ", { leagueTier: "SILVER" });
+    await prisma.leaguePlacement.create({
+      data: { userId: promotedWinner.user.id, weekKey: lastWeekKey, tier: "BRONZE", rank: 1, xp: 300, outcome: "PROMOTED" },
+    });
+
+    const view = (await hub("category=weekly_xp&scope=global")).body.data;
+    expect(view.status).toBe("ready");
+    expect(view.groupSize).toBe(11);
+    expect(view.league.demotionZone).toBe(view.groupSize + 1);
+    expect(view.lastWeek.winners[0]).toMatchObject({ rank: 1, name: "Promoted C.", score: 300, tier: "BRONZE" });
   });
 
   it("is disabled when leaderboards are switched off", async () => {
