@@ -61,7 +61,7 @@ export async function loadBlockState(
           id: true,
           archivedAt: true,
           order: true,
-          course: { select: { id: true, familySlug: true, variantFamily: true, pricingType: true, ...AI_GRADING_COURSE_SELECT } },
+          course: { select: { id: true, organizationId: true, familySlug: true, variantFamily: true, pricingType: true, ...AI_GRADING_COURSE_SELECT } },
         },
       },
     },
@@ -73,10 +73,21 @@ export async function loadBlockState(
   const previewing = preview && user ? await canPreviewCourse(user, course.id) : false;
   let enrollment = user ? await findEnrollmentForBlockState(course.id, user.id) : null;
   if (course.pricingType === "PAID" && !previewing) {
-    const isCourseInstructor = user && (user.role === "MENTOR" || user.role === "ADMIN") &&
-      (user.role === "ADMIN" || course.mentorId === user.id || Boolean(await prisma.courseInstructor.findUnique({
-        where: { courseId_userId: { courseId: course.id, userId: user.id } }, select: { id: true },
-      })));
+    const organizationRole = user && course.organizationId
+      ? await prisma.organizationMember.findUnique({
+          where: { organizationId_userId: { organizationId: course.organizationId, userId: user.id } },
+          select: { role: true },
+        })
+      : null;
+    const isOrganizationInstructor = organizationRole?.role === "ADMIN" || organizationRole?.role === "MENTOR";
+    const isCourseInstructor = user && (
+      user.role === "ADMIN" ||
+      (course.organizationId
+        ? isOrganizationInstructor
+        : user.role === "MENTOR" && (course.mentorId === user.id || Boolean(await prisma.courseInstructor.findUnique({
+            where: { courseId_userId: { courseId: course.id, userId: user.id } }, select: { id: true },
+          }))))
+    );
     // The first chapter is open to everyone, so its blocks are too. This comes before the access
     // check, because that check enrolls a person who holds a grant, and reading must not enroll anyone.
     const openToVisitor = !enrollment && !isCourseInstructor && (await isOpenFirstChapter(course.id, block.chapter.id));

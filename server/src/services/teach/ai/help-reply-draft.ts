@@ -6,7 +6,7 @@ import type { SessionUser } from "../../../types/auth.js";
 import { AiError, createChatCompletion, forPlatformKey } from "../../ai/openrouter.js";
 import { costMicroUsd } from "../../capstone/grade.js";
 import { providerDidNotBill, recordPlatformTokens, releasePlatformCall, reservePlatformCall } from "../../ai/platform-usage.js";
-import { requireCourseById } from "../access.js";
+import { requireCourseLearnerScope } from "../access.js";
 
 // A suggested mentor reply to a learner's question, written by Claude from the chapter
 // the question was asked on. The mentor reads it, edits it and sends it: nothing is sent
@@ -90,7 +90,7 @@ export async function draftHelpReply(user: SessionUser, threadId: string, deps: 
     },
   });
   if (!thread) throw new NotFoundError("Question not found");
-  await requireCourseById(user, thread.courseId, "SUBMISSION_EVALUATOR");
+  await requireCourseLearnerScope(user, thread.courseId, thread.menteeId);
   if (!aiReviewAutoDraftAvailable) {
     throw new UnprocessableError("AI replies are not set up on this server.", "AI_DRAFT_UNAVAILABLE");
   }

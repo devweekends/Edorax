@@ -23,11 +23,12 @@ export default async function LearnLayout({ children }: { children: React.ReactN
     serverApiFetch<LearnerWorkspace>("/api/v1/learner/workspace"),
     serverApiFetch<GamificationSummary>("/api/v1/learner/gamification").catch(() => null),
     serverApiFetch<LearnerHabit>("/api/v1/learner/habit").catch(() => null),
-    // The "My classes" link only shows for learners who are in a class.
+    // Keep personal learning separate from organization cohorts: only surface standalone classes here.
     serverApiFetch<MyClassesView>("/api/v1/classes").catch(() => null),
-    // The "Organisations" link only shows for people who belong to an organisation.
     serverApiFetch<MyOrganizationsView>("/api/v1/organizations").catch(() => null),
   ]);
+
+  const standaloneClassCount = (myClasses?.classes ?? []).filter((cls) => !cls.organization).length;
 
   const stats = {
     streak: habit?.streakCount ?? 0,
@@ -37,7 +38,6 @@ export default async function LearnLayout({ children }: { children: React.ReactN
     credits: gamification?.credits?.balance ?? null,
     hidden: gamification?.hidden ?? false,
   };
-
   return (
     <div className="flex min-h-full flex-1 flex-col bg-background">
       <AppActivityTracker />
@@ -51,8 +51,8 @@ export default async function LearnLayout({ children }: { children: React.ReactN
         assignedCourses={workspace.assignedCourses}
         pendingReviews={workspace.pendingReviews}
         openHelpRequests={workspace.openHelpRequests}
-        classCount={myClasses?.classes.length ?? 0}
-        organizationCount={myOrganizations?.organizations.length ?? 0}
+        classCount={standaloneClassCount}
+        organizations={myOrganizations?.organizations ?? []}
         signOutAction={signOutAction}
         stats={stats}
       >

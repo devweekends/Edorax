@@ -52,7 +52,7 @@ export function NewClassForm({ options, startOpen, organizationId, groupLabel = 
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="space-y-5 rounded-lg border border-border bg-card p-5">
+    <form onSubmit={(event) => void submit(event)} className="w-full basis-full space-y-5 rounded-lg border border-border bg-card p-5">
       <h2 className="text-lg font-semibold">New {groupLabel}</h2>
       <div className="space-y-2">
         <Label htmlFor="class-name">{groupLabel === "team" ? "Team name" : "Class name"}</Label>

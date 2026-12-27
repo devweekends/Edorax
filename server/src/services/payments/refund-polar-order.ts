@@ -19,7 +19,7 @@ export type PolarRefundOutcome =
 
 type RefundableEnrollment = {
   id: string;
-  payment: { status: string; provider: string | null; instructorPayoutStatus: string; instructorShareCents: number } | null;
+  payment: { id: string; status: string; provider: string | null; instructorPayoutStatus: string; instructorShareCents: number; payoutWithdrawalId: string | null } | null;
 };
 
 function metadataString(metadata: Record<string, unknown> | null | undefined, key: string): string | null {
@@ -34,24 +34,58 @@ function metadataString(metadata: Record<string, unknown> | null | undefined, ke
  * refund and Polar's webhook can both call it and only the first one changes anything.
  * Returns whether this call made the change.
  */
-export async function endAccessForRefund(tx: Prisma.TransactionClient, enrollment: RefundableEnrollment): Promise<boolean> {
-  const payoutAlreadyPaid = enrollment.payment?.instructorPayoutStatus === "PAID";
+export async function endAccessForRefund(tx: Prisma.TransactionClient, enrollment: Pick<RefundableEnrollment, "id">): Promise<boolean> {
+  await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "enrollmentId" = ${enrollment.id} FOR UPDATE`;
+  const payment = await tx.payment.findUnique({
+    where: { enrollmentId: enrollment.id },
+    select: {
+      id: true,
+      status: true,
+      instructorPayoutStatus: true,
+      instructorShareCents: true,
+      payoutWithdrawalId: true,
+    },
+  });
+  if (!payment || payment.status !== "SUCCEEDED") return false;
+
+  const payoutAlreadyPaid = payment.instructorPayoutStatus === "PAID";
+  const payoutWithdrawalId = payment.payoutWithdrawalId;
   const refunded = await tx.payment.updateMany({
     where: { enrollmentId: enrollment.id, status: "SUCCEEDED" },
     data: {
       status: "REFUNDED",
       // A payout already paid stays recorded as paid; it needs a manual adjustment (logged below).
       ...(payoutAlreadyPaid ? {} : { instructorPayoutStatus: "NOT_DUE" as const }),
+      ...(payoutWithdrawalId && !payoutAlreadyPaid ? { payoutWithdrawalId: null } : {}),
     },
   });
   if (!refunded.count) return false;
+  if (payoutWithdrawalId) {
+    const withdrawal = await tx.instructorWithdrawal.findUnique({ where: { id: payoutWithdrawalId } });
+    if (withdrawal?.status === "REQUESTED" && withdrawal.paymentIds.includes(payment.id)) {
+      const refundedPaymentIds = [...new Set([...(withdrawal.refundedPaymentIds ?? []), payment.id])];
+      const amountCents = Math.max(0, withdrawal.amountCents - payment.instructorShareCents);
+      await tx.instructorWithdrawal.updateMany({
+        where: { id: withdrawal.id, status: "REQUESTED" },
+        data: refundedPaymentIds.length < withdrawal.paymentIds.length
+          ? { refundedPaymentIds, amountCents }
+          : {
+              refundedPaymentIds,
+              amountCents: 0,
+              status: "REJECTED",
+              resolvedAt: new Date(),
+              note: `${withdrawal.note} [No eligible earnings remain after refund reconciliation.]`.slice(0, 240),
+            },
+      });
+    }
+  }
   await tx.enrollment.update({
     where: { id: enrollment.id },
     data: { lifecycle: "CANCELLED", status: "DROPPED" },
   });
   if (payoutAlreadyPaid)
     logger.warn(
-      { enrollmentId: enrollment.id, instructorShareCents: enrollment.payment?.instructorShareCents },
+      { enrollmentId: enrollment.id, instructorShareCents: payment.instructorShareCents },
       "refund after the instructor share was paid out: needs a manual adjustment",
     );
   return true;

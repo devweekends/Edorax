@@ -86,46 +86,105 @@ export async function declineShare(user: SessionUser, organizationId: string, sh
   return { id: shareId };
 }
 
+const CHECKOUT_REUSE_MS = 60 * 60 * 1000;
+const CHECKOUT_CLAIM_MS = 10 * 60 * 1000;
+
 /** Free shares become seats at once; paid shares return a checkout URL and become seats when payment completes. */
 export async function acceptShare(user: SessionUser, organizationId: string, shareId: string): Promise<{ url: string | null }> {
   await requireOrganizationAdmin(user, organizationId);
-  const share = await prisma.organizationCourseShare.findFirst({ where: { id: shareId, toOrganizationId: organizationId, status: "PENDING" }, include: { course: { select: { id: true, title: true, status: true } } } });
-  if (!share) throw new NotFoundError("No pending share to accept.");
-  if (share.course.status !== "PUBLISHED") throw new UnprocessableError("This course is no longer published.");
+  // Short transaction only: claim the share/purchase. Polar calls happen after it commits,
+  // so no database lock is held while waiting on an external service.
+  const claim = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "OrganizationCourseShare" WHERE "id" = ${shareId} FOR UPDATE`;
+    const share = await tx.organizationCourseShare.findFirst({
+      where: { id: shareId, toOrganizationId: organizationId },
+      include: { course: { select: { id: true, title: true, status: true } } },
+    });
+    if (!share || share.status === "REVOKED" || share.status === "DECLINED") throw new NotFoundError("No pending share to accept.");
+    const existingPurchase = await tx.organizationCreditPurchase.findUnique({
+      where: { organizationShareId: share.id },
+    });
+    if (share.status === "ACCEPTED") {
+      // Already paid or free: nothing left to check out.
+      return { kind: "done" as const, url: null, acceptedNow: false };
+    }
+    if (share.course.status !== "PUBLISHED") throw new UnprocessableError("This course is no longer published.");
 
-  if (share.pricingType === "FREE" || share.priceCents <= 0) {
-    await prisma.$transaction(async (tx) => {
+    if (share.pricingType === "FREE" || share.priceCents <= 0) {
       const claimed = await tx.organizationCourseShare.updateMany({ where: { id: share.id, status: "PENDING" }, data: { status: "ACCEPTED", respondedAt: new Date() } });
       if (!claimed.count) throw new ConflictError("This share was already answered.");
       await tx.organizationSeatPool.upsert({
         where: { organizationId_courseId: { organizationId, courseId: share.courseId } },
         create: { organizationId, courseId: share.courseId, seats: share.seats }, update: { seats: { increment: share.seats } },
       });
+      return { kind: "done" as const, url: null, acceptedNow: true };
+    }
+
+    const amountCents = share.priceCents * share.seats;
+    const purchase = existingPurchase ?? await tx.organizationCreditPurchase.create({
+      data: {
+        organizationId,
+        kind: "SEATS",
+        seatCourseId: share.courseId,
+        seatQuantity: share.seats,
+        organizationShareId: share.id,
+        amountCents,
+        currency: share.currency,
+      },
     });
-    await recordOrganizationEvent({ organizationId, actorId: user.id, action: "share.accepted", summary: `Accepted ${share.seats} free seats in ${share.course.title}.`, metadata: { shareId } });
-    return { url: null };
+    const checkoutAge = purchase.checkoutCreatedAt ? Date.now() - purchase.checkoutCreatedAt.getTime() : Infinity;
+    if (purchase.status === "PAID") return { kind: "done" as const, url: null, acceptedNow: false };
+    if (purchase.checkoutUrl && purchase.status === "PENDING" && checkoutAge < CHECKOUT_REUSE_MS) {
+      return { kind: "done" as const, url: purchase.checkoutUrl, acceptedNow: false };
+    }
+    if (purchase.status === "CHECKOUT_CREATING" && checkoutAge < CHECKOUT_CLAIM_MS) {
+      throw new ConflictError("A checkout for this share is already being prepared. Please try again in a moment.");
+    }
+    if (purchase.status !== "PENDING" && purchase.status !== "CHECKOUT_CREATING") {
+      throw new ConflictError("This share purchase is no longer awaiting checkout.");
+    }
+    // Claim checkout creation so two admins cannot create two checkouts at once.
+    await tx.organizationCreditPurchase.update({
+      where: { id: purchase.id },
+      data: { status: "CHECKOUT_CREATING", checkoutCreatedAt: new Date() },
+    });
+    return { kind: "checkout" as const, share, purchaseId: purchase.id, amountCents };
+  });
+
+  if (claim.kind === "done") {
+    if (claim.acceptedNow) {
+      const share = await prisma.organizationCourseShare.findUnique({ where: { id: shareId }, include: { course: { select: { title: true } } } });
+      if (share) await recordOrganizationEvent({ organizationId, actorId: user.id, action: "share.accepted", summary: `Accepted ${share.seats} free seats in ${share.course.title}.`, metadata: { shareId } });
+    }
+    return { url: claim.url };
   }
 
-  const amountCents = share.priceCents * share.seats;
-  const purchase = await prisma.organizationCreditPurchase.create({ data: { organizationId, kind: "SEATS", seatCourseId: share.courseId, seatQuantity: share.seats, amountCents, currency: share.currency } });
-  const product = await getPolarClient().products.create({
-    name: `${share.course.title} shared seats`, description: `${share.seats} seats for ${share.course.title}`, visibility: "private", recurring_interval: null,
-    prices: [{ amount_type: "fixed", price_amount: amountCents, price_currency: share.currency.toLowerCase() as "usd" }],
-    metadata: { organizationCreditPurchaseId: purchase.id, courseId: share.courseId, seatQuantity: share.seats, organizationShareId: share.id },
-  });
-  const organization = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { name: true, billingEmail: true } });
-  const checkout = await getPolarClient().checkouts.create({
-    products: [product.id], external_customer_id: organizationId, customer_email: organization.billingEmail ?? undefined, customer_name: organization.name,
-    success_url: `${env.APP_URL}/organizations/${encodeURIComponent(organizationId)}?tab=courses&share=paid`,
-    return_url: `${env.APP_URL}/organizations/${encodeURIComponent(organizationId)}?tab=courses`,
-    metadata: { organizationCreditPurchaseId: purchase.id, organizationId, organizationShareId: share.id },
-  });
-  if (!checkout.url) throw new ConflictError("The card checkout did not return a URL.");
-  await prisma.organizationCreditPurchase.update({ where: { id: purchase.id }, data: { checkoutId: checkout.id } });
-  return { url: checkout.url };
-}
-
-/** Called when a paid share's purchase completes: marks the share accepted. */
-export async function markShareAccepted(shareId: string) {
-  await prisma.organizationCourseShare.updateMany({ where: { id: shareId, status: "PENDING" }, data: { status: "ACCEPTED", respondedAt: new Date() } });
+  const { share } = claim;
+  try {
+    const product = await getPolarClient().products.create({
+      name: `${share.course.title} shared seats`, description: `${share.seats} seats for ${share.course.title}`, visibility: "private", recurring_interval: null,
+      prices: [{ amount_type: "fixed", price_amount: claim.amountCents, price_currency: share.currency.toLowerCase() as "usd" }],
+      metadata: { organizationCreditPurchaseId: claim.purchaseId, courseId: share.courseId, seatQuantity: share.seats, organizationShareId: share.id },
+    });
+    const organization = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { name: true, billingEmail: true } });
+    const checkout = await getPolarClient().checkouts.create({
+      products: [product.id], external_customer_id: organizationId, customer_email: organization.billingEmail ?? undefined, customer_name: organization.name,
+      success_url: `${env.APP_URL}/organizations/${encodeURIComponent(organizationId)}?tab=courses&share=paid`,
+      return_url: `${env.APP_URL}/organizations/${encodeURIComponent(organizationId)}?tab=courses`,
+      metadata: { organizationCreditPurchaseId: claim.purchaseId, organizationId, organizationShareId: share.id },
+    });
+    if (!checkout.url) throw new ConflictError("The card checkout did not return a URL.");
+    await prisma.organizationCreditPurchase.update({
+      where: { id: claim.purchaseId },
+      data: { status: "PENDING", checkoutId: checkout.id, checkoutUrl: checkout.url, checkoutCreatedAt: new Date() },
+    });
+    return { url: checkout.url };
+  } catch (error) {
+    // Release the claim so the next try can create a checkout.
+    await prisma.organizationCreditPurchase.updateMany({
+      where: { id: claim.purchaseId, status: "CHECKOUT_CREATING" },
+      data: { status: "PENDING" },
+    }).catch(() => undefined);
+    throw error;
+  }
 }

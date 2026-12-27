@@ -60,6 +60,7 @@ export type DashboardEnrollmentInput = {
     title: string;
     coverUrl: string | null;
     mentorId?: string;
+    organizationId?: string | null;
     sequential: boolean;
     lockScope?: LockScope;
     modules: Array<{
@@ -295,7 +296,7 @@ export function buildMenteeDashboardViewModel(args: {
       enrollmentStatus: enrollment.status,
       canArchive: canLearnerArchiveEnrollment(
         args.learnerId ?? "",
-        { mentorId: enrollment.course.mentorId ?? "" },
+        { mentorId: enrollment.course.mentorId ?? "", organizationId: enrollment.course.organizationId ?? null },
         {
           status: enrollment.status,
           lifecycle: enrollment.lifecycle,

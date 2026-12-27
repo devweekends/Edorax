@@ -16,6 +16,28 @@ function formatShortDate(iso: string | null): string {
   return `Due ${date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
 }
 
+const CLASS_SHADES = [
+  "bg-[#2434E0]",
+  "bg-[#1E293B]",
+  "bg-[#312E81]",
+  "bg-[#0F766E]",
+] as const;
+
+function classShade(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  }
+  return CLASS_SHADES[Math.abs(hash) % CLASS_SHADES.length]!;
+}
+
+function classInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
+}
+
 export function EducatorOverviewDashboard({ detail }: { detail: OrganizationDetail }) {
   const [state, setState] = useState<{
     orgId: string | null;
@@ -103,103 +125,119 @@ export function EducatorOverviewDashboard({ detail }: { detail: OrganizationDeta
           secondaryHref: `${baseHref}?tab=instructors`,
         };
 
+  const activePct = kpis.totalLearners > 0 ? Math.round((kpis.activeLearners7d / kpis.totalLearners) * 100) : 0;
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       <section
         aria-label="Academy status overview"
-        className="grid items-center gap-6 overflow-hidden rounded-2xl border border-border bg-card p-6 lg:grid-cols-12 lg:p-7"
+        className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between"
       >
-        <div className="space-y-4 lg:col-span-7">
+        <div className="min-w-0 space-y-1">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">
             {hero.eyebrow}
           </p>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
             {hero.title}
           </h2>
-          <p className="max-w-xl text-sm leading-6 text-muted-foreground">
+          <p className="max-w-2xl text-sm text-muted-foreground">
             {hero.body}
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              href={hero.primaryHref}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              {hero.primaryLabel}
-              <ArrowRight className="size-4" aria-hidden />
-            </Link>
-            <Link
-              href={hero.secondaryHref}
-              className="inline-flex h-10 items-center rounded-lg border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/50"
-            >
-              {hero.secondaryLabel}
-            </Link>
-          </div>
         </div>
 
-        <div className="lg:col-span-5">
-          <div className="overflow-hidden rounded-xl border border-border bg-[#F6F7FB]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/org/educator-academy-hero.jpg"
-              alt="Instructor teaching a technical cohort with laptops and course diagrams"
-              className="aspect-[16/10] w-full object-cover"
-            />
-          </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          <Link
+            href={hero.primaryHref}
+            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            {hero.primaryLabel}
+            <ArrowRight className="size-4" aria-hidden />
+          </Link>
+          <Link
+            href={hero.secondaryHref}
+            className="inline-flex h-9 items-center rounded-lg border border-border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/50"
+          >
+            {hero.secondaryLabel}
+          </Link>
         </div>
       </section>
 
-      <section aria-label="Key takeaways" className="grid gap-4 md:grid-cols-3">
+      <section aria-label="Key takeaways" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Link
           href={`${baseHref}?tab=classes`}
-          className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary/40"
+          className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/40"
         >
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Active cohorts</p>
-            <p className="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-foreground">
-              {countLabel(kpis.activeCohorts, "class", "classes")}
+            <p className="text-xs font-medium text-muted-foreground">Active classes</p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-foreground">
+              {kpis.activeCohorts}
             </p>
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">
-              {countLabel(kpis.totalLearners, "learner", "learners")} enrolled · {kpis.activeLearners7d} active this week
+            <p className="mt-1 text-xs text-muted-foreground">
+              {countLabel(kpis.totalLearners, "student", "students")} enrolled
             </p>
           </div>
-          <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:underline">
+          <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:underline">
             Manage classes <ArrowRight className="size-3.5" aria-hidden />
           </span>
         </Link>
 
         <Link
-          href={`${baseHref}?tab=instructors`}
-          className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary/40"
+          href={`${baseHref}?tab=analytics`}
+          className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/40"
         >
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Instructor queue</p>
-            <p className="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-foreground">
-              {waitingTotal > 0 ? `${waitingTotal} waiting` : "All caught up"}
+            <p className="text-xs font-medium text-muted-foreground">Weekly active</p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-foreground">
+              {activePct}%
             </p>
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">
-              {countLabel(kpis.pendingReviews, "pending review", "pending reviews")} · {countLabel(kpis.openHelpThreads, "open question", "open questions")} across {countLabel(instructors.length, "instructor", "instructors")}
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+              <div className="h-full rounded-full bg-[#2434E0]" style={{ width: `${activePct}%` }} />
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {kpis.activeLearners7d} of {kpis.totalLearners} active in 7d
             </p>
           </div>
-          <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:underline">
-            View instructors <ArrowRight className="size-3.5" aria-hidden />
+          <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:underline">
+            View analytics <ArrowRight className="size-3.5" aria-hidden />
           </span>
         </Link>
 
         <Link
           href={`${baseHref}?tab=courses`}
-          className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary/40"
+          className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/40"
         >
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Student outcomes</p>
-            <p className="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-foreground">
+            <p className="text-xs font-medium text-muted-foreground">Completion rate</p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-foreground">
               {kpis.completionRatePercent}%
             </p>
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">
-              {countLabel(kpis.certificatesTotal, "certificate", "certificates")} issued ({kpis.certificates30d} in 30d) · {countLabel(courses.length, "course", "courses")}
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+              <div className="h-full rounded-full bg-[#2434E0]" style={{ width: `${kpis.completionRatePercent}%` }} />
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {countLabel(kpis.certificatesTotal, "certificate", "certificates")} · {countLabel(courses.length, "course", "courses")}
             </p>
           </div>
-          <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:underline">
+          <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:underline">
             View courses <ArrowRight className="size-3.5" aria-hidden />
+          </span>
+        </Link>
+
+        <Link
+          href={`${baseHref}?tab=instructors`}
+          className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/40"
+        >
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Instructor queue</p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-foreground">
+              {waitingTotal > 0 ? `${waitingTotal} waiting` : "All caught up"}
+            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {countLabel(kpis.pendingReviews, "review", "reviews")} · {countLabel(kpis.openHelpThreads, "question", "questions")}
+            </p>
+          </div>
+          <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:underline">
+            View instructors <ArrowRight className="size-3.5" aria-hidden />
           </span>
         </Link>
       </section>
@@ -209,37 +247,45 @@ export function EducatorOverviewDashboard({ detail }: { detail: OrganizationDeta
           <div>
             <h3 className="text-base font-semibold tracking-tight text-foreground">Active classes</h3>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              Open a class to view its gradebook, due dates, and learner roster.
+              Open a class to view its gradebook, due dates, and student roster.
             </p>
           </div>
           <Link href={`${baseHref}?tab=classes`} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-            {cohorts.length > 2 ? `See all ${cohorts.length} classes` : "Manage classes"}
+            {cohorts.length > 3 ? `See all ${cohorts.length} classes` : "Manage classes"}
             <ArrowRight className="size-3.5" aria-hidden />
           </Link>
         </div>
 
         {cohorts.length > 0 ? (
-          <ul className="grid gap-4 md:grid-cols-2">
-            {cohorts.slice(0, 2).map((cohort) => (
+          <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {cohorts.slice(0, 3).map((cohort) => (
               <li key={cohort.id}>
                 <Link
                   href={organizationClassHref(detail.id, cohort.id)}
-                  className="block rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary/40"
+                  className="block rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/40"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-base font-semibold text-foreground">{cohort.name}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {cohort.teacherName} · {countLabel(cohort.memberCount, "learner", "learners")} · {countLabel(cohort.courseCount, "course", "courses")}
-                      </p>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <div
+                        aria-hidden
+                        className={`grid size-10 shrink-0 place-items-center rounded-lg text-xs font-semibold text-white ${classShade(cohort.name)}`}
+                      >
+                        {classInitials(cohort.name)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-foreground">{cohort.name}</p>
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {cohort.teacherName} · {countLabel(cohort.memberCount, "student", "students")}
+                        </p>
+                      </div>
                     </div>
-                    <span className="shrink-0 text-base font-semibold tabular-nums text-foreground">
+                    <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
                       {cohort.avgProgressPercent}%
                     </span>
                   </div>
                   <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
                     <div
-                      className="h-full rounded-full bg-primary"
+                      className="h-full rounded-full bg-[#2434E0]"
                       style={{ width: `${Math.min(100, Math.max(0, cohort.avgProgressPercent))}%` }}
                     />
                   </div>

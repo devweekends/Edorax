@@ -21,7 +21,7 @@ const modules = [
 
 describe("sequential locks and the course instructor", () => {
   beforeEach(() => {
-    courseRow.mockResolvedValue({ sequential: true, mentorId: "owner", familySlug: null, modules });
+    courseRow.mockResolvedValue({ sequential: true, mentorId: "owner", organizationId: null, familySlug: null, modules });
     progressRows.mockResolvedValue([]);
   });
 

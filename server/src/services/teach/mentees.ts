@@ -3,7 +3,7 @@ import { prisma } from "../../db/prisma.js";
 import { NotFoundError } from "../../utils/errors.js";
 import type { SessionUser } from "../../types/auth.js";
 import { inviteAcceptUrl } from "../email/send.js";
-import { mentoredCoursesWhere, requireCourseBySlug } from "./access.js";
+import { mentoredCoursesWhere, requireCourseLearnerScopeBySlug } from "./access.js";
 import { loadMenteeEvaluation } from "./evaluation/load-mentee-evaluation.js";
 import { average } from "./helpers.js";
 import { buildMenteeList } from "./mentee-list.js";
@@ -14,7 +14,7 @@ import { ROSTER_COURSE_SELECT, chapterCounter, loadRosterRows, toRosterCourse } 
 // of people (mentee-list.ts); without one they answer as they always did.
 
 export async function loadCourseMentees(user: SessionUser, courseSlug: string, list?: MenteeListPage["query"]): Promise<CourseMenteesView> {
-  const owned = await requireCourseBySlug(user, courseSlug);
+  const owned = await requireCourseLearnerScopeBySlug(user, courseSlug);
   const now = Date.now();
 
   const course = await prisma.course.findUniqueOrThrow({
@@ -30,16 +30,35 @@ export async function loadCourseMentees(user: SessionUser, courseSlug: string, l
     },
   });
   const rosterCourse = toRosterCourse(course);
-  const [mentees, countChapters] = await Promise.all([
+  const [allMentees, countChapters] = await Promise.all([
     loadRosterRows([rosterCourse], { now }),
     chapterCounter([rosterCourse], []),
   ]);
-  const linkInvite = course.invites.find((invite) => invite.email === null) ?? null;
+  // An organization mentor sees only their own class learners, and no invite tokens.
+  // Organization admins and personal course owners see the full roster.
+  let mentees = allMentees;
+  let hideInvites = false;
+  if (owned.organizationId) {
+    const member = await prisma.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId: owned.organizationId, userId: user.id } },
+      select: { role: true },
+    });
+    if (member?.role === "MENTOR") {
+      hideInvites = true;
+      const classes = await prisma.teachingClass.findMany({
+        where: { organizationId: owned.organizationId, teacherId: user.id, archivedAt: null, courses: { some: { courseId: owned.id } } },
+        select: { members: { select: { userId: true } } },
+      });
+      const ownLearners = new Set(classes.flatMap((cls) => cls.members.map((row) => row.userId)));
+      mentees = allMentees.filter((mentee) => ownLearners.has(mentee.userId));
+    }
+  }
+  const linkInvite = hideInvites ? null : course.invites.find((invite) => invite.email === null) ?? null;
 
   const view: CourseMenteesView = {
     course: { id: course.id, slug: course.slug, title: course.title, status: course.status, chapterCount: countChapters(rosterCourse, null, null) },
     linkInvite: linkInvite ? { id: linkInvite.id, token: linkInvite.token, url: inviteAcceptUrl(linkInvite.token) } : null,
-    pendingEmailInvites: course.invites.flatMap((invite) =>
+    pendingEmailInvites: hideInvites ? [] : course.invites.flatMap((invite) =>
       invite.email ? [{ id: invite.id, email: invite.email, createdAt: invite.createdAt.toISOString() }] : []
     ),
     mentees,
@@ -112,7 +131,8 @@ export async function loadAllMentees(
 
 /** One learner's full evaluation page; 404 unless the enrollment belongs to this course. */
 export async function loadMenteeEvaluationForCourse(user: SessionUser, courseSlug: string, enrollmentId: string): Promise<MenteeEvaluation> {
-  const course = await requireCourseBySlug(user, courseSlug);
+  const enrollment = await prisma.enrollment.findUnique({ where: { id: enrollmentId }, select: { userId: true } });
+  const course = await requireCourseLearnerScopeBySlug(user, courseSlug, enrollment?.userId ?? undefined);
   const evaluation = await loadMenteeEvaluation({ course: { id: course.id, slug: course.slug, title: course.title }, enrollmentId });
   if (!evaluation) throw new NotFoundError("Enrollment not found");
   return evaluation;

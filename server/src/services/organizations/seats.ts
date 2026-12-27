@@ -5,14 +5,17 @@ import { requireOrganizationAdmin } from "./members.js";
 import { recordOrganizationEvent } from "./audit.js";
 import type { Prisma } from "../../generated/prisma/index.js";
 
-async function occupiedSeats(organizationId: string, courseId: string, db: Pick<Prisma.TransactionClient, "organizationSeatAssignment" | "teachingClassMember"> = prisma) {
+async function occupiedSeats(organizationId: string, courseId: string, db: Pick<Prisma.TransactionClient, "organizationSeatAssignment" | "teachingClassMember"> = prisma, excludeUserId?: string) {
   const [direct, classAssignments] = await Promise.all([
     db.organizationSeatAssignment.findMany({ where: { organizationId, courseId, userId: { not: null } }, select: { userId: true } }),
     db.organizationSeatAssignment.findMany({ where: { organizationId, courseId, classId: { not: null } }, select: { classId: true } }),
   ]);
   const classIds = classAssignments.map((row) => row.classId!).filter(Boolean);
   const classUsers = classIds.length ? await db.teachingClassMember.findMany({ where: { classId: { in: classIds } }, select: { userId: true } }) : [];
-  return new Set([...direct.map((row) => row.userId!), ...classUsers.map((row) => row.userId)]).size;
+  const occupied = new Set([...direct.map((row) => row.userId!), ...classUsers.map((row) => row.userId)]);
+  // A learner joining now is already on the class roster; they claim a seat, they do not take two.
+  if (excludeUserId) occupied.delete(excludeUserId);
+  return occupied.size;
 }
 
 /**
@@ -68,19 +71,24 @@ export async function assignClassSeat(user: SessionUser, organizationId: string,
 }
 
 /** Materialize an individual seat for a learner joining a class with a seat template. */
-export async function reserveClassMemberSeats(userId: string, classId: string) {
-  const templates = await prisma.organizationSeatAssignment.findMany({ where: { classId }, select: { organizationId: true, courseId: true, assignedById: true } });
-  for (const template of templates) {
-    // Same lock as the manual assignment, so two joins cannot take the last seat together.
-    await prisma.$transaction(async (tx) => {
+export async function reserveClassMemberSeats(userId: string, classId: string, transaction?: Prisma.TransactionClient) {
+  const reserve = async (tx: Prisma.TransactionClient) => {
+    const templates = (await tx.organizationSeatAssignment.findMany({ where: { classId }, select: { organizationId: true, courseId: true, assignedById: true } }))
+      .sort((a, b) => a.organizationId.localeCompare(b.organizationId) || a.courseId.localeCompare(b.courseId));
+    const pending: typeof templates = [];
+    for (const template of templates) {
+      // Same lock as the manual assignment, so two joins cannot take the last seat together.
       const seats = await lockSeatPool(tx, template.organizationId, template.courseId);
-      if (seats === null) return;
+      if (seats === null) return false;
       const already = await tx.organizationSeatAssignment.findFirst({ where: { organizationId: template.organizationId, courseId: template.courseId, userId }, select: { id: true } });
-      if (already) return;
-      if (await occupiedSeats(template.organizationId, template.courseId, tx) >= seats) return;
-      await tx.organizationSeatAssignment.create({ data: { ...template, userId } });
-    });
-  }
+      if (already) continue;
+      if (await occupiedSeats(template.organizationId, template.courseId, tx, userId) >= seats) return false;
+      pending.push(template);
+    }
+    for (const template of pending) await tx.organizationSeatAssignment.create({ data: { ...template, userId } });
+    return true;
+  };
+  return transaction ? reserve(transaction) : prisma.$transaction(reserve);
 }
 
 export async function organizationSeatInventory(user: SessionUser, organizationId: string) {

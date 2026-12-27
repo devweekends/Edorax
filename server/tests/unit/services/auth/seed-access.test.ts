@@ -13,7 +13,7 @@ describe("shouldBypassProgressGating", () => {
 
 describe("shouldBypassProgressGatingForCourse", () => {
   const owner = { id: "u-owner", email: "owner@example.com" };
-  const course = { mentorId: "u-owner" };
+  const course = { mentorId: "u-owner", organizationId: null };
 
   it("lets the instructor of the course skip sequential locks", () => {
     expect(shouldBypassProgressGatingForCourse(owner, course)).toBe(true);

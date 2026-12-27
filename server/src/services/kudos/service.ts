@@ -11,6 +11,7 @@ import { CONFIRMED_ENROLLMENT_WHERE } from "../enrollment/lifecycle.js";
 import { appBaseUrl } from "../email/send.js";
 import { escapeHtml, formatMessagePreview } from "../email/format.js";
 import { openMessageThread } from "../help/messages.js";
+import { hasOrganizationLearnerAccess } from "../teach/access.js";
 import { appendMessage } from "../help/threads.js";
 import { publish } from "../realtime/hub.js";
 import { dispatchNotification, notify } from "../notifications/service.js";
@@ -45,7 +46,7 @@ export async function giveKudos(user: SessionUser, input: { enrollmentIds: strin
 
   const enrollments = await prisma.enrollment.findMany({
     where: { AND: [{ id: { in: ids } }, CONFIRMED_ENROLLMENT_WHERE] },
-    select: { id: true, userId: true, courseId: true, user: { select: { name: true } }, course: { select: { title: true, slug: true, mentorId: true } } },
+    select: { id: true, userId: true, courseId: true, user: { select: { name: true } }, course: { select: { title: true, slug: true, mentorId: true, organizationId: true } } },
   });
   const byId = new Map(enrollments.map((row) => [row.id, row]));
   const since = new Date(Date.now() - MANUAL_GAP_MS);
@@ -66,7 +67,7 @@ export async function giveKudos(user: SessionUser, input: { enrollmentIds: strin
       result.skipped.push({ enrollmentId: id, reason: "not_found" });
       continue;
     }
-    if (!isMentorOfCourse(user.id, user.role, enrollment.course)) {
+    if (!isMentorOfCourse(user.id, user.role, enrollment.course) && !(await hasOrganizationLearnerAccess(user.id, enrollment.courseId, enrollment.userId))) {
       result.skipped.push({ enrollmentId: id, reason: "not_your_course" });
       continue;
     }

@@ -14,7 +14,10 @@ export async function listTeacherClasses(req: Request, res: Response) {
 
 // GET /api/v1/teach/classes/course-options
 export async function listCourseOptions(req: Request, res: Response) {
-  ok(res, await classes.listClassCourseOptions(req.user!));
+  const organizationId = typeof req.query.organizationId === "string" && req.query.organizationId.trim()
+    ? req.query.organizationId.trim()
+    : undefined;
+  ok(res, await classes.listClassCourseOptions(req.user!, organizationId));
 }
 
 // POST /api/v1/teach/classes

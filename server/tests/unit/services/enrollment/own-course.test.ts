@@ -14,9 +14,10 @@ function fakeDb(existing: Record<string, unknown> | null) {
 
 describe("isCourseInstructor", () => {
   it("matches only the course's own instructor", () => {
-    expect(isCourseInstructor("m1", { mentorId: "m1" })).toBe(true);
-    expect(isCourseInstructor("m2", { mentorId: "m1" })).toBe(false);
-    expect(isCourseInstructor(undefined, { mentorId: "m1" })).toBe(false);
+    expect(isCourseInstructor("m1", { mentorId: "m1", organizationId: null })).toBe(true);
+    expect(isCourseInstructor("m2", { mentorId: "m1", organizationId: null })).toBe(false);
+    expect(isCourseInstructor(undefined, { mentorId: "m1", organizationId: null })).toBe(false);
+    expect(isCourseInstructor("m1", { mentorId: "m1", organizationId: "org-1" })).toBe(false);
   });
 });
 

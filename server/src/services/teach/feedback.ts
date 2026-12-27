@@ -3,7 +3,7 @@ import type { FeedbackItem, FeedbackView, ThreadFeedbackView } from "../../share
 import { prisma } from "../../db/prisma.js";
 import { NotFoundError } from "../../utils/errors.js";
 import type { SessionUser } from "../../types/auth.js";
-import { mentoredCoursesWhere, requireCourseById } from "./access.js";
+import { mentoredCoursesWhere, requireCourseLearnerScope } from "./access.js";
 
 // Feedback for the team: things learners raised that point at a problem with a course
 // or with the platform. Two sources feed it: lesson reports learners file themselves,
@@ -14,10 +14,10 @@ const FEEDBACK_LIMIT = 300;
 async function requireMentoredThread(user: SessionUser, threadId: string) {
   const thread = await prisma.helpThread.findUnique({
     where: { id: threadId },
-    select: { id: true, courseId: true, feedbackScope: true, feedbackNote: true },
+    select: { id: true, courseId: true, menteeId: true, feedbackScope: true, feedbackNote: true },
   });
   if (!thread) throw new NotFoundError("Question not found");
-  await requireCourseById(user, thread.courseId, "SUBMISSION_EVALUATOR");
+  await requireCourseLearnerScope(user, thread.courseId, thread.menteeId);
   return thread;
 }
 

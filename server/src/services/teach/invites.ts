@@ -14,7 +14,7 @@ import { couponUnlocksContent, issueCouponForEnrollment, redeemCouponUsage } fro
 import { calculateFinancialBreakdown } from "../financials/calculator.js";
 import { resolveCouponOrganizationForCourse } from "../coupons/resolve-org.js";
 import { inviteAcceptUrl, sendEmail } from "../email/send.js";
-import { requireCourseById, type OwnedCourse } from "./access.js";
+import { requireCourseLearnerScope, type OwnedCourse } from "./access.js";
 
 // Mentor side of assignment and invites (docs/phases/m7-assignment-and-polish.mdx).
 // Acceptance lives in services/invites — brand-new accounts accept before they
@@ -55,7 +55,7 @@ async function sendInviteEmail(input: { to: string; token: string; courseTitle: 
  * away; the rest get an email-bound invite whose acceptance creates one.
  */
 export async function assignByEmails(user: SessionUser, courseId: string, emailsRaw: string): Promise<AssignByEmailsResult> {
-  const course = await requireCourseById(user, courseId);
+  const course = await requireCourseLearnerScope(user, courseId);
 
   const emails = Array.from(
     new Set(emailsRaw.split(/[\n,;\s]+/).map(normalizeEmail).filter((email): email is string => email !== null))
@@ -169,7 +169,7 @@ export async function assignByEmails(user: SessionUser, courseId: string, emails
 
 /** Course-scoped open invite link — any signed-in account can self-enrol. Reuses a live one. */
 export async function createInviteLink(user: SessionUser, courseId: string): Promise<InviteLinkResult> {
-  const course = await requireCourseById(user, courseId);
+  const course = await requireCourseLearnerScope(user, courseId);
   requirePublished(course, "sharing an invite link");
 
   const existing = await prisma.invite.findFirst({
@@ -186,7 +186,7 @@ export async function createInviteLink(user: SessionUser, courseId: string): Pro
 
 /** Revoking an accepted invite is a no-op; the enrollment it created stays. */
 export async function revokeInvite(user: SessionUser, courseId: string, inviteId: string): Promise<void> {
-  await requireCourseById(user, courseId);
+  await requireCourseLearnerScope(user, courseId);
   await prisma.invite.updateMany({
     where: { id: inviteId, courseId, acceptedAt: null },
     data: { revokedAt: new Date() },

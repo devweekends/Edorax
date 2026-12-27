@@ -149,9 +149,19 @@ export async function setOrganizationType(req: Request, res: Response) {
   ok(res, await organizations.setOrganizationType(req.user!, param(req, "orgId"), req.body.type));
 }
 
+
 export async function updateOrganizationMemberRole(req: Request, res: Response) {
-  await organizations.updateOrganizationMemberRole(req.user!, param(req, "orgId"), param(req, "userId"), req.body.role);
+  const { role } = req.body;
+  await organizations.updateOrganizationMemberRole(req.user!, param(req, "orgId"), param(req, "userId"), role);
   noContent(res);
+}
+
+export async function transferOrganizationCourse(req: Request, res: Response) {
+  ok(res, await organizations.transferCourseToOrganization(req.user!, param(req, "orgId"), param(req, "courseId")));
+}
+
+export async function transferOrganizationCourses(req: Request, res: Response) {
+  ok(res, await organizations.transferCoursesToOrganization(req.user!, param(req, "orgId"), req.body.courseIds));
 }
 
 export async function removeOrganizationMember(req: Request, res: Response) {

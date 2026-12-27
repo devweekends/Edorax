@@ -57,6 +57,8 @@ export type MentorSidebarCourse = {
   title: string;
   coverUrl?: string | null;
   status: CourseStatus;
+  /** Organization id when the course belongs to an organization; null for personal courses. */
+  organizationId?: string | null;
   /** True when the course belongs to an organization; its admins manage pricing, discounts and earnings. */
   organizationOwned?: boolean;
   chapterCount: number;
@@ -68,7 +70,10 @@ export type MentorSidebarCourse = {
 };
 
 export type TeachWorkspace = {
+  /** Personal courses owned or mentored by the instructor (`organizationId === null`). */
   courses: MentorSidebarCourse[];
+  /** Organization courses the caller can author as an organization admin or mentor. */
+  organizationCourses?: MentorSidebarCourse[];
   instructorAccess: InstructorAccessView;
 };
 

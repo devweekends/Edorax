@@ -135,8 +135,17 @@ To force an update: publish the new release, then in the admin dashboard raise t
 | `pnpm content:import` / `content:validate` / `content:validate:source` / `content:audit` | content pipeline with a private checkout through `BUILDMENT_CONTENT_ROOT` |
 | `pnpm labs:check` / `labs:publish` | validate / publish shell labs from `BUILDMENT_CONTENT_ROOT` |
 | `pnpm db:seed:showcase` / `db:seed:integration` / `stats:backfill` | demo data and maintenance |
-| `pnpm db:pull-production` | replace the local database with a copy of production (reads Heroku only; needs the Heroku CLI and Docker) |
+| `pnpm db:pull-production` | replace the local database with a live copy of production (reads Heroku only; needs the Heroku CLI and Docker) |
+| `pnpm db:save-production-backup` | save a compressed production snapshot without touching the local database |
+| `pnpm db:restore-production-backup` | replace the local database from the saved snapshot; no production connection needed |
 | `pnpm sync-shared` / `sync-shared:check` | copy `src/shared` into the web app / verify the copy is current |
+
+Production snapshots default to `~/.edorax/db-backups/production.sql.gz`; set
+`LOCAL_DB_BACKUP_PATH` to use another file. These files contain production data, so keep them
+private and do not commit or share them. Both restore paths accept only a local database target
+(`LOCAL_DATABASE_URL`, or `DATABASE_URL` from `server/.env`) and save the current local database
+to a temporary dump before replacing it. The save and restore backup commands need Docker but only
+the save command requires Heroku access or `PRODUCTION_DATABASE_URL`.
 
 ## Docker
 

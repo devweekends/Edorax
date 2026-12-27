@@ -66,6 +66,18 @@ export async function updateOrganizationMemberRoleAction(_prev: AdminActionState
   });
 }
 
+export async function transferOrganizationCourseAction(_prev: AdminActionState, formData: FormData): Promise<AdminActionState> {
+  const organizationId = String(formData.get("organizationId") ?? "");
+  const courseIds = formData.getAll("courseIds").map(String).filter(Boolean);
+  if (!organizationId || courseIds.length === 0) return { ok: false, message: "Choose at least one instructor course to transfer." };
+  return runAdminAction(async () => {
+    const result = await adminCall<{ transferredCount: number }>(`/api/v1/admin/organizations/${encodeURIComponent(organizationId)}/courses/transfer`, { method: "POST", json: { courseIds } });
+    revalidatePath(`/admin/organizations/${organizationId}`);
+    revalidatePath("/admin/courses");
+    return `${result.transferredCount} course${result.transferredCount === 1 ? "" : "s"} transferred to the organization.`;
+  });
+}
+
 export async function removeOrganizationMemberAction(_prev: AdminActionState, formData: FormData): Promise<AdminActionState> {
   const organizationId = String(formData.get("organizationId") ?? "");
   const userId = String(formData.get("userId") ?? "");

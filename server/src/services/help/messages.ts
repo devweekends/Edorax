@@ -10,6 +10,7 @@ import { notifyMenteeHelpReply } from "../notifications/events.js";
 import { dispatchNotification } from "../notifications/service.js";
 import { publish } from "../realtime/hub.js";
 import { assertAttachable } from "./attachments.js";
+import { hasOrganizationLearnerAccess } from "../teach/access.js";
 import { appendMessage } from "./threads.js";
 
 // Instructor-started conversations. "Message this learner" opens (or reuses) one MESSAGE thread per
@@ -70,7 +71,7 @@ export async function sendLearnerMessages(
       userId: true,
       courseId: true,
       user: { select: { name: true, email: true } },
-      course: { select: { title: true, mentorId: true } },
+      course: { select: { title: true, mentorId: true, organizationId: true } },
     },
   });
   const byId = new Map(enrollments.map((row) => [row.id, row]));
@@ -83,7 +84,7 @@ export async function sendLearnerMessages(
       continue;
     }
     // The course owner (or an admin) is the other side of every learner conversation.
-    if (!isMentorOfCourse(user.id, user.role, enrollment.course)) {
+    if (!isMentorOfCourse(user.id, user.role, enrollment.course) && !(await hasOrganizationLearnerAccess(user.id, enrollment.courseId, enrollment.userId))) {
       result.skipped.push({ enrollmentId: id, reason: "not_your_course" });
       continue;
     }

@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   enrollment: { findUnique: vi.fn(), update: vi.fn() },
-  payment: { updateMany: vi.fn() },
+  payment: { findUnique: vi.fn(), updateMany: vi.fn() },
+  instructorWithdrawal: { findUnique: vi.fn(), updateMany: vi.fn() },
+  $queryRaw: vi.fn(),
   $transaction: vi.fn(),
 }));
 const refundsCreate = vi.hoisted(() => vi.fn());
@@ -48,6 +50,15 @@ describe("refundCoursePayment", () => {
     vi.clearAllMocks();
     db.$transaction.mockImplementation(async (fn: (tx: typeof db) => Promise<unknown>) => fn(db));
     db.payment.updateMany.mockResolvedValue({ count: 1 });
+    db.$queryRaw.mockResolvedValue([]);
+    db.payment.findUnique.mockResolvedValue({
+      id: "pay_1",
+      status: "SUCCEEDED",
+      instructorPayoutStatus: "PENDING",
+      instructorShareCents: 700,
+      payoutWithdrawalId: null,
+    });
+    db.instructorWithdrawal.findUnique.mockResolvedValue(null);
     refundsCreate.mockResolvedValue({ id: "ref_1" });
     refundsList.mockResolvedValue({ items: [] });
     getRefundPolicyMock.mockResolvedValue(DEFAULT_REFUND_POLICY);

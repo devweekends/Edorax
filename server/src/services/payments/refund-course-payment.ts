@@ -136,7 +136,7 @@ export async function refundCoursePayment(
   // because refundCents >= Standard amount for FULL/STANDARD, and handles CUSTOM gracefully.
   await prisma.$transaction(async (tx) => {
     if (revokeAccess) {
-      await endAccessForRefund(tx, { id: enrollmentId, payment: { ...payment, provider: "polar" } });
+      await endAccessForRefund(tx, { id: enrollmentId });
     }
     await recordAdminAction(tx, {
       actor,

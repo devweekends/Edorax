@@ -30,6 +30,7 @@ import {
   canReplyToHelpThread,
   canResolveHelpThread,
 } from "./access.js";
+import { hasOrganizationLearnerAccess } from "../teach/access.js";
 import { assertAttachable } from "./attachments.js";
 import { mapHelpMessages } from "./serialize.js";
 
@@ -122,16 +123,21 @@ async function loadAccessibleThread(threadId: string, user: SessionUser) {
   const thread = await prisma.helpThread.findUnique({
     where: { id: threadId },
     include: {
-      course: { select: { id: true, slug: true, title: true, mentorId: true } },
+      course: { select: { id: true, slug: true, title: true, mentorId: true, organizationId: true } },
       chapter: { select: { id: true, slug: true, title: true } },
       mentee: { select: { id: true, name: true, email: true } },
     },
   });
   if (!thread) throw new NotFoundError("Thread not found");
-  if (!canAccessHelpThread(user, thread, thread.course)) {
+  const directAccess = canAccessHelpThread(user, thread, thread.course);
+  const orgAccess =
+    !directAccess && thread.menteeId !== user.id
+      ? await hasOrganizationLearnerAccess(user.id, thread.courseId, thread.menteeId)
+      : false;
+  if (!directAccess && !orgAccess) {
     throw new ForbiddenError("You cannot access this conversation.");
   }
-  return thread;
+  return { ...thread, orgMentorAccess: orgAccess };
 }
 
 /** Opening a thread as its mentee marks the mentor's replies as read. */
@@ -342,13 +348,14 @@ export async function reply(
 ) {
   const attachable = await assertAttachable(user, attachmentIds);
   const thread = await loadAccessibleThread(threadId, user);
-  if (
-    !canReplyToHelpThread(
+  const canReply =
+    canReplyToHelpThread(
       user,
       { menteeId: thread.menteeId, status: thread.status },
       thread.course,
-    )
-  ) {
+    ) ||
+    (thread.orgMentorAccess && thread.status === "OPEN");
+  if (!canReply) {
     throw new ConflictError(
       "This conversation is closed.",
       HELP_ERROR_CODES.THREAD_CLOSED,
@@ -455,7 +462,7 @@ export async function markThreadSeen(user: SessionUser, threadId: string) {
 
 export async function resolve(user: SessionUser, threadId: string) {
   const thread = await loadAccessibleThread(threadId, user);
-  if (!canResolveHelpThread(user, thread.course)) {
+  if (!canResolveHelpThread(user, thread.course) && !thread.orgMentorAccess) {
     throw new ForbiddenError("Only the course mentor can resolve this thread.");
   }
   if (thread.status === "RESOLVED")
@@ -478,7 +485,7 @@ export async function resolve(user: SessionUser, threadId: string) {
 /** Undo a resolve: the thread goes back to open so the mentor can keep replying. */
 export async function reopen(user: SessionUser, threadId: string) {
   const thread = await loadAccessibleThread(threadId, user);
-  if (!canResolveHelpThread(user, thread.course)) {
+  if (!canResolveHelpThread(user, thread.course) && !thread.orgMentorAccess) {
     throw new ForbiddenError("Only the course mentor can reopen this thread.");
   }
   if (thread.status === "OPEN") return { threadId: thread.id, alreadyOpen: true };

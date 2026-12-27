@@ -39,11 +39,11 @@ export function CourseHeader({
   return (
     <header className="space-y-5 border-b pb-6">
       <Link
-        href={course.organizationId ? `/organizations/${encodeURIComponent(course.organizationId)}` : "/courses"}
+        href={course.organizationId ? `/organizations/${encodeURIComponent(course.organizationId)}?tab=courses` : "/courses"}
         className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="size-4" />
-        {course.organizationId ? "Back to organization" : "All courses"}
+        {course.organizationId ? "Back to organization courses" : "All courses"}
       </Link>
 
       <div className="min-w-0 space-y-3">

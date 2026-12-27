@@ -80,6 +80,7 @@ export async function loadMenteeDashboard(args: {
           title: true,
           coverUrl: true,
           mentorId: true,
+          organizationId: true,
           familySlug: true,
           sequential: true,
           lockScope: true,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canAccessHelpThread, canReplyToHelpThread, canResolveHelpThread } from "../../../../src/services/help/access.js";
 
-const course = { mentorId: "mentor_1" };
+const course = { mentorId: "mentor_1", organizationId: null };
 
 describe("canAccessHelpThread", () => {
   it("allows the mentee who owns the thread", () => {

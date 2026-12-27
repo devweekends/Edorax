@@ -3,6 +3,7 @@ import type { SessionUser } from "../../types/auth.js";
 import { prisma } from "../../db/prisma.js";
 import { ForbiddenError } from "../../utils/errors.js";
 import { requireMembership } from "./members.js";
+import { getOrganizationPolicy } from "./policies.js";
 
 export type { OrganizationReportFilters, OrganizationReportRow, OrganizationReportStatus };
 
@@ -63,14 +64,18 @@ function matchesReportStatus(
 export async function organizationReport(
   user: SessionUser,
   organizationId: string,
-  filters: OrganizationReportFilters = {},
+  filters: OrganizationReportFilters & { exportCsv?: boolean } = {},
 ): Promise<OrganizationReportRow[]> {
   const member = await requireMembership(user, organizationId);
   if (member.role !== "ADMIN" && member.role !== "MENTOR") {
     throw new ForbiddenError("Only an organisation admin or mentor can view reports.", "ORGANIZATION_REPORT_FORBIDDEN");
   }
+  const policy = await getOrganizationPolicy(organizationId);
+  if (!policy.effective.reportsEnabled) throw new ForbiddenError("Organization reports are disabled by policy.", "ORGANIZATION_REPORTS_DISABLED");
+  if (filters.exportCsv && !policy.effective.csvExportsEnabled) throw new ForbiddenError("CSV exports are disabled by organization policy.", "ORGANIZATION_CSV_EXPORT_DISABLED");
+  const { exportCsv: _exportCsv, ...reportFilters } = filters;
   return organizationReportData(organizationId, {
-    ...filters,
+    ...reportFilters,
     teacherId: member.role === "MENTOR" ? user.id : undefined,
   });
 }
@@ -247,7 +252,7 @@ export async function organizationReportCsv(
   organizationId: string,
   filters: OrganizationReportFilters = {},
 ) {
-  const rows = await organizationReport(user, organizationId, filters);
+  const rows = await organizationReport(user, organizationId, { ...filters, exportCsv: true });
   const fields: Array<keyof OrganizationReportRow> = [
     "memberName",
     "email",

@@ -54,6 +54,7 @@ export async function loadChapterReader(courseSlug: string, chapterSlug: string,
       lockScope: true,
       familySlug: true,
       mentorId: true,
+      organizationId: true,
       variantFamily: true,
       activeReleaseId: true,
       modules: {

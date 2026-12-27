@@ -35,6 +35,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { WorkspaceAccountMenu } from "@/components/workspace/workspace-account-menu";
+import { RoleSwitcher, WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
 import { Logo } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -51,6 +52,7 @@ import { NotificationBell } from "@/components/notifications/notification-bell";
 import { CourseSwitcherDialog, courseCoverSrc } from "@/components/teach/course-switcher-dialog";
 import { helpUiCopy } from "@/shared/lib/help-ui-copy";
 import type { InstructorAccessView } from "@/shared/lib/instructor-access";
+import type { MyOrganization } from "@/shared/api/organizations";
 
 export type MentorSidebarCourse = {
   id: string;
@@ -58,6 +60,7 @@ export type MentorSidebarCourse = {
   title: string;
   coverUrl?: string | null;
   status: string;
+  organizationId?: string | null;
   organizationOwned?: boolean;
   chapterCount: number;
   learnerCount: number;
@@ -114,26 +117,48 @@ function targetCourseHref(pathname: string, fromSlug: string | null, toSlug: str
 
 export function MentorWorkspaceSidebar({
   courses,
+  organizationCourses = [],
   user,
   instructorAccess,
+  organizations = [],
   signOutAction,
 }: {
   courses: MentorSidebarCourse[];
+  organizationCourses?: MentorSidebarCourse[];
   user: { name?: string | null; email?: string | null; role?: string };
   instructorAccess: InstructorAccessView;
+  organizations?: MyOrganization[];
   signOutAction: () => Promise<void>;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const [switcherOpen, setSwitcherOpen] = useState(false);
 
-  const routeCourseSlug = courseSlugFromPath(pathname, courses);
+  const allKnownCourses = useMemo(
+    () => [...courses, ...organizationCourses],
+    [courses, organizationCourses]
+  );
+  const routeCourseSlug = courseSlugFromPath(pathname, allKnownCourses);
   const activeCourse = useMemo(
-    () => (routeCourseSlug ? courses.find((course) => course.slug === routeCourseSlug) ?? null : null),
-    [courses, routeCourseSlug]
+    () => (routeCourseSlug ? allKnownCourses.find((course) => course.slug === routeCourseSlug) ?? null : null),
+    [allKnownCourses, routeCourseSlug]
+  );
+  const activeOrgId = activeCourse?.organizationId ?? null;
+  const activeOrganization = useMemo(
+    () => (activeOrgId ? organizations.find((org) => org.id === activeOrgId) ?? null : null),
+    [activeOrgId, organizations]
+  );
+  const switcherCourses = useMemo(
+    () => (activeOrgId ? organizationCourses.filter((course) => course.organizationId === activeOrgId) : courses),
+    [activeOrgId, courses, organizationCourses]
   );
   const inCourseMode = Boolean(activeCourse);
   const courseBase = activeCourse ? `/courses/${activeCourse.slug}` : null;
+  const backHref = activeOrgId ? `/organizations/${encodeURIComponent(activeOrgId)}?tab=courses` : "/workspace";
+  const backLabel = activeOrgId
+    ? `Back to ${activeOrganization?.name ?? "organization"}`
+    : "Back to workspace";
+  const homeHref = activeOrgId ? `/organizations/${encodeURIComponent(activeOrgId)}` : "/workspace";
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -154,8 +179,8 @@ export function MentorWorkspaceSidebar({
   );
 
   const handleViewAllCourses = useCallback(() => {
-    router.push("/courses");
-  }, [router]);
+    router.push(activeOrgId ? `/organizations/${encodeURIComponent(activeOrgId)}?tab=courses` : "/courses");
+  }, [activeOrgId, router]);
 
   const ownsCourses = courses.length === 0 || courses.some((course) => !course.organizationOwned);
 
@@ -323,14 +348,18 @@ export function MentorWorkspaceSidebar({
           },
           {
             label: "Answers to check",
-            href: `/review?courseId=${encodeURIComponent(activeCourse.id)}`,
+            href: activeOrgId
+              ? `/organizations/${encodeURIComponent(activeOrgId)}?tab=reviews`
+              : `/review?courseId=${encodeURIComponent(activeCourse.id)}`,
             icon: MessageSquareText,
             active: false,
             count: activeCourse.pendingReviews,
           },
           {
             label: helpUiCopy.mentorNav,
-            href: `/help?courseId=${encodeURIComponent(activeCourse.id)}`,
+            href: activeOrgId
+              ? `/organizations/${encodeURIComponent(activeOrgId)}?tab=questions`
+              : `/help?courseId=${encodeURIComponent(activeCourse.id)}`,
             icon: CircleHelp,
             active: false,
             count: activeCourse.openHelpRequests,
@@ -385,7 +414,9 @@ export function MentorWorkspaceSidebar({
             )}
           </button>
           <NotificationBell />
-          <WorkspaceAccountMenu current="teach" user={user} instructorAccess={instructorAccess} signOutAction={signOutAction} compact />
+          <WorkspaceSwitcher organizations={organizations} activeOrganizationId={activeOrgId} compact />
+          <RoleSwitcher current="teach" userRole={user.role} instructorAccess={instructorAccess} organization={activeOrganization} compact />
+          <WorkspaceAccountMenu current="teach" user={user} signOutAction={signOutAction} compact />
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -402,9 +433,9 @@ export function MentorWorkspaceSidebar({
               {inCourseMode ? (
                 <>
                   <DropdownMenuGroup>
-                    <DropdownMenuItem className="min-h-11 py-2 text-[15px]" onClick={() => router.push("/workspace")}>
+                    <DropdownMenuItem className="min-h-11 py-2 text-[15px]" onClick={() => router.push(backHref)}>
                       <ArrowLeft />
-                      <span>Back to workspace</span>
+                      <span className="truncate">{backLabel}</span>
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
@@ -440,10 +471,14 @@ export function MentorWorkspaceSidebar({
       {/* Desktop two-mode sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 border-r bg-card lg:flex lg:flex-col">
         <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4">
-          <Link href="/workspace" className="inline-flex outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Link href={homeHref} className="inline-flex outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Logo size="sm" />
           </Link>
           <NotificationBell />
+        </div>
+
+        <div className="shrink-0 border-b p-3">
+          <WorkspaceSwitcher organizations={organizations} activeOrganizationId={activeOrgId} />
         </div>
 
         {/* Mode-aware top context block */}
@@ -451,11 +486,11 @@ export function MentorWorkspaceSidebar({
           {inCourseMode && activeCourse ? (
             <div className="space-y-2.5">
               <Link
-                href="/workspace"
-                className="inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                href={backHref}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
-                <ArrowLeft className="size-3.5" aria-hidden />
-                Back to workspace
+                <ArrowLeft className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{backLabel}</span>
               </Link>
               <button
                 type="button"
@@ -547,18 +582,20 @@ export function MentorWorkspaceSidebar({
           )}
         </nav>
 
-        <div className="shrink-0 border-t p-2">
-          <WorkspaceAccountMenu current="teach" user={user} instructorAccess={instructorAccess} signOutAction={signOutAction} />
+        <div className="shrink-0 space-y-1 border-t p-2">
+          <RoleSwitcher current="teach" userRole={user.role} instructorAccess={instructorAccess} organization={activeOrganization} />
+          <WorkspaceAccountMenu current="teach" user={user} signOutAction={signOutAction} />
         </div>
       </aside>
 
       <CourseSwitcherDialog
         open={switcherOpen}
         onClose={() => setSwitcherOpen(false)}
-        courses={courses}
+        courses={switcherCourses}
         activeCourseSlug={routeCourseSlug}
         onSelectCourse={handleSelectCourse}
         onViewAllCourses={handleViewAllCourses}
+        allCoursesLabel={activeOrgId ? `Manage organization courses (${switcherCourses.length})` : undefined}
       />
     </>
   );

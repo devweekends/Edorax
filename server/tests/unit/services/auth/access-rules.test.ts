@@ -19,15 +19,19 @@ describe("canAccessRole", () => {
 
 describe("isMentorOfCourse", () => {
   it("allows the course's own mentor", () => {
-    expect(isMentorOfCourse("user_1", "MENTOR", { mentorId: "user_1" })).toBe(true);
+    expect(isMentorOfCourse("user_1", "MENTOR", { mentorId: "user_1", organizationId: null })).toBe(true);
   });
 
   it("rejects a different mentor", () => {
-    expect(isMentorOfCourse("user_2", "MENTOR", { mentorId: "user_1" })).toBe(false);
+    expect(isMentorOfCourse("user_2", "MENTOR", { mentorId: "user_1", organizationId: null })).toBe(false);
+  });
+
+  it("does not grant an org course's previous instructor ownership access", () => {
+    expect(isMentorOfCourse("user_1", "MENTOR", { mentorId: "user_1", organizationId: "org-1" })).toBe(false);
   });
 
   it("always allows an admin, regardless of ownership", () => {
-    expect(isMentorOfCourse("user_2", "ADMIN", { mentorId: "user_1" })).toBe(true);
+    expect(isMentorOfCourse("user_2", "ADMIN", { mentorId: "user_1", organizationId: null })).toBe(true);
   });
 });
 
@@ -81,6 +85,6 @@ describe("role boundaries", () => {
     expect(canAccessTeachSurface({ role: "ADMIN" })).toBe(true);
   });
   it("denies revoked mentors ownership privileges", () => {
-    expect(isMentorOfCourse("owner", "MENTEE", { mentorId: "owner" })).toBe(false);
+    expect(isMentorOfCourse("owner", "MENTEE", { mentorId: "owner", organizationId: null })).toBe(false);
   });
 });

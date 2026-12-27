@@ -23,6 +23,8 @@ import { appBaseUrl } from "../email/send.js";
 import { selfEnroll } from "../enrollment/self-enroll.js";
 import { buildLearnerModuleCompletionResolver } from "../learner/org-training.js";
 import { reserveClassMemberSeats } from "../organizations/seats.js";
+import { getOrganizationPolicy } from "../organizations/policies.js";
+import { hasOrganizationRemoval, lockOrganizationMemberships } from "../organizations/membership-state.js";
 
 // A class is a teacher's named group of learners. Learners join with a code, which
 // gives the teacher sight of their progress in the class's courses and nothing else.
@@ -117,17 +119,36 @@ function toSummary(row: SummaryRow): ClassSummary {
 
 export async function listTeacherClasses(user: SessionUser): Promise<TeachClassesView> {
   const rows = await prisma.teachingClass.findMany({
-    where: { teacherId: user.id },
+    where: { teacherId: user.id, organizationId: null },
     orderBy: [{ archivedAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }],
     select: summarySelect,
   });
   return { classes: rows.map(toSummary) };
 }
 
-/** Courses a teacher can build a class from: everything published in the catalog. */
-export async function listClassCourseOptions(user: SessionUser): Promise<ClassCourseOptionsView> {
-  const orgIds = (await prisma.organizationMember.findMany({ where: { userId: user.id, role: { in: ["ADMIN", "MENTOR"] } }, select: { organizationId: true } })).map((row) => row.organizationId);
-  const courses = await prisma.course.findMany({ where: { status: "PUBLISHED", OR: [{ visibility: "PUBLIC" }, { visibility: "ORGANIZATION", organizationId: { in: orgIds } }] }, orderBy: { title: "asc" }, select: courseRefSelect });
+/** Courses a teacher can build a class from: public catalog courses, plus an organization's private courses when scoped to that org. */
+export async function listClassCourseOptions(user: SessionUser, organizationId?: string): Promise<ClassCourseOptionsView> {
+  let allowedOrgId: string | null = null;
+  if (organizationId) {
+    const member = await prisma.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId, userId: user.id } },
+      select: { role: true },
+    });
+    if (member && (member.role === "ADMIN" || member.role === "MENTOR")) {
+      allowedOrgId = organizationId;
+    }
+  }
+  const courses = await prisma.course.findMany({
+    where: {
+      status: "PUBLISHED",
+      OR: [
+        { visibility: "PUBLIC" },
+        ...(allowedOrgId ? [{ visibility: "ORGANIZATION" as const, organizationId: allowedOrgId }] : []),
+      ],
+    },
+    orderBy: { title: "asc" },
+    select: courseRefSelect,
+  });
   return { courses };
 }
 
@@ -139,6 +160,10 @@ export async function createClass(
   if (input.organizationId) {
     const membership = await requireMembership(user, input.organizationId);
     if (membership.role === "LEARNER") throw new ForbiddenError("Only organization teachers, mentors, and admins can create classes.", "ORGANIZATION_TEACHING_ROLE_REQUIRED");
+    const policy = await getOrganizationPolicy(input.organizationId);
+    if (!policy.effective.instructorsCanCreateClasses && membership.role !== "ADMIN") {
+      throw new ForbiddenError("Organization policy allows only admins to create classes.", "ORGANIZATION_CLASS_CREATION_DISABLED");
+    }
   } else if (!canAccessTeachSurface(user)) {
     throw new ForbiddenError("Pick the organisation this class belongs to.", ORGANIZATION_ERROR_CODES.ORGANIZATION_REQUIRED);
   }
@@ -316,7 +341,7 @@ export async function loadTeacherClass(user: SessionUser, classId: string): Prom
 
 const joinSelect = {
   id: true, name: true, teacherId: true, startsAt: true, endsAt: true, archivedAt: true,
-  teacher: { select: { name: true } },
+  teacher: { select: { name: true, image: true } },
   organization: { select: { id: true, name: true, type: true } },
   courses: { orderBy: { order: "asc" }, select: { course: { select: { ...courseRefSelect, status: true } } } },
 } satisfies Prisma.TeachingClassSelect;
@@ -359,12 +384,44 @@ export async function joinClass(user: SessionUser, code: string): Promise<JoinCl
   if (state === "ended") throw new ConflictError("This class has ended.", CLASS_ERROR_CODES.CLASS_ENDED);
   if (row.teacherId === user.id) throw new ConflictError("You teach this class, so you cannot join it as a learner.", CLASS_ERROR_CODES.OWN_CLASS);
 
-  await prisma.teachingClassMember.upsert({
-    where: { classId_userId: { classId: row.id, userId: user.id } },
-    create: { classId: row.id, userId: user.id },
-    update: {},
+  const policy = row.organization?.id ? await getOrganizationPolicy(row.organization.id) : null;
+  if (policy && !policy.effective.learnersCanJoinClasses) {
+    throw new ForbiddenError("Organization policy does not allow learners to join classes with a code.", "ORGANIZATION_CLASS_JOIN_DISABLED");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    if (row.organization?.id) {
+      await lockOrganizationMemberships(tx, row.organization.id);
+      if (await hasOrganizationRemoval(row.organization.id, user.id, tx)) {
+        throw new ForbiddenError("Ask an organization admin for an invite to rejoin before joining this class.", "ORGANIZATION_REENTRY_REQUIRES_INVITE");
+      }
+    }
+    if (row.organization?.id && policy && policy.effective.joinMode !== "DOMAIN_AUTO_JOIN") {
+      const member = await tx.organizationMember.findUnique({
+        where: { organizationId_userId: { organizationId: row.organization.id, userId: user.id } },
+        select: { id: true },
+      });
+      if (!member) {
+        throw new ForbiddenError(
+          policy.effective.joinMode === "INVITE_ONLY"
+            ? "This organization is invite only. Ask an admin for an invite first."
+            : "Ask an organization admin to approve your join request first.",
+          "ORGANIZATION_MEMBERSHIP_REQUIRED",
+        );
+      }
+    }
+    const existing = await tx.teachingClassMember.findUnique({ where: { classId_userId: { classId: row.id, userId: user.id } }, select: { id: true } });
+    await tx.teachingClassMember.upsert({
+      where: { classId_userId: { classId: row.id, userId: user.id } },
+      create: { classId: row.id, userId: user.id },
+      update: {},
+    });
+    const seatReserved = await reserveClassMemberSeats(user.id, row.id, tx);
+    // Throw inside the transaction: a rejected join must never commit, even briefly.
+    if (!seatReserved && policy?.effective.fullSeatBehavior === "REJECT" && !existing) {
+      throw new ConflictError("This class has no organization-funded seat available. Ask the organization admin for access.", "ORGANIZATION_SEATS_EXHAUSTED");
+    }
   });
-  await reserveClassMemberSeats(user.id, row.id);
 
   const courses = publishedCourses(row);
   for (const course of courses) {
@@ -409,6 +466,7 @@ export async function listMyClasses(user: SessionUser): Promise<MyClassesView> {
               course: {
                 select: {
                   ...courseRefSelect,
+                  coverUrl: true,
                   status: true,
                   activeReleaseId: true,
                   familySlug: true,
@@ -467,6 +525,7 @@ export async function listMyClasses(user: SessionUser): Promise<MyClassesView> {
       id: row.id,
       name: row.name,
       teacherName: row.teacher.name,
+      teacherImage: row.teacher.image ?? null,
       organization: row.organization ? { id: row.organization.id, name: row.organization.name, type: row.organization.type } : null,
       startsAt: iso(row.startsAt),
       endsAt: iso(row.endsAt),
@@ -479,6 +538,7 @@ export async function listMyClasses(user: SessionUser): Promise<MyClassesView> {
           organizationId: course.organizationId,
           slug: course.slug,
           title: course.title,
+          coverUrl: course.coverUrl ?? null,
           pricingType: course.pricingType,
           priceCents: course.priceCents,
           currency: course.currency,

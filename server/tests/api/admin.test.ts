@@ -98,6 +98,77 @@ describe("organizations", () => {
     expect(unknown.body.code).toBe("ORGANIZATION_MENTOR_NOT_FOUND");
   });
 
+  it("keeps an instructor's courses personal unless an admin explicitly moves them", async () => {
+    await prisma.organizationMember.create({
+      data: { organizationId: createdOrgId, userId: fx.mentor.id, role: "LEARNER" },
+    });
+
+    const roleUpdate = await request(app)
+      .patch(`/api/v1/admin/organizations/${createdOrgId}/members/${fx.mentor.id}/role`)
+      .set(admin())
+      .send({ role: "MENTOR" });
+    expect(roleUpdate.status).toBe(204);
+    expect((await prisma.course.findUniqueOrThrow({ where: { id: fx.course.id } })).organizationId).toBeNull();
+
+    try {
+      const move = await request(app)
+        .patch(`/api/v1/admin/organizations/${createdOrgId}/members/${fx.mentor.id}/role`)
+        .set(admin())
+        .send({ role: "MENTOR", moveCoursesToOrganization: true });
+      expect(move.status).toBe(204);
+      expect(await prisma.course.findUniqueOrThrow({ where: { id: fx.course.id }, select: { organizationId: true, visibility: true } }))
+        .toEqual({ organizationId: createdOrgId, visibility: "ORGANIZATION" });
+    } finally {
+      await prisma.course.update({ where: { id: fx.course.id }, data: { organizationId: null, visibility: "PUBLIC" } });
+    }
+  });
+
+  it("revokes a removed organization mentor's course access while another org mentor can teach it", async () => {
+    const replacement = await prisma.user.create({
+      data: { email: `replacement-${fx.tag}@test.local`, name: "Replacement Mentor", role: "MENTOR", emailVerified: new Date() },
+    });
+    createdUserIds.push(replacement.id);
+    const replacementToken = (await createSession(replacement.id)).sessionToken;
+    const formerMembership = await prisma.organizationMember.findFirst({ where: { organizationId: createdOrgId, userId: fx.mentor.id }, select: { id: true } });
+    if (formerMembership) await prisma.organizationMember.update({ where: { id: formerMembership.id }, data: { role: "MENTOR" } });
+    else await prisma.organizationMember.create({ data: { organizationId: createdOrgId, userId: fx.mentor.id, role: "MENTOR" } });
+    await prisma.organizationMember.create({
+      data: { organizationId: createdOrgId, userId: replacement.id, role: "MENTOR" },
+    });
+    await prisma.course.update({
+      where: { id: fx.course.id },
+      data: { organizationId: createdOrgId, visibility: "ORGANIZATION" },
+    });
+    const cleanupClass = await prisma.teachingClass.create({
+      data: { name: "Removal cleanup", joinCode: `RM${fx.tag}`.toUpperCase(), teacherId: replacement.id, organizationId: createdOrgId },
+    });
+    await prisma.teachingClassMember.create({ data: { classId: cleanupClass.id, userId: fx.mentor.id } });
+    await prisma.organizationSeatAssignment.create({
+      data: { organizationId: createdOrgId, courseId: fx.course.id, userId: fx.mentor.id, assignedById: replacement.id },
+    });
+
+    try {
+      expect((await request(app).get(`/api/v1/teach/courses/${fx.course.slug}/builder`).set(await mentor())).status).toBe(200);
+      const removed = await request(app)
+        .delete(`/api/v1/admin/organizations/${createdOrgId}/members/${fx.mentor.id}`)
+        .set(admin());
+      expect(removed.status).toBe(204);
+      expect((await prisma.course.findUniqueOrThrow({ where: { id: fx.course.id } })).organizationId).toBe(createdOrgId);
+      expect(await prisma.teachingClassMember.findUnique({ where: { classId_userId: { classId: cleanupClass.id, userId: fx.mentor.id } } })).toBeNull();
+      expect(await prisma.organizationSeatAssignment.findFirst({ where: { organizationId: createdOrgId, userId: fx.mentor.id, classId: null } })).toBeNull();
+      expect(await prisma.organizationMemberRemoval.findUnique({ where: { organizationId_userId: { organizationId: createdOrgId, userId: fx.mentor.id } } })).not.toBeNull();
+      expect((await request(app).get(`/api/v1/teach/courses/${fx.course.slug}/builder`).set(await mentor())).status).toBe(403);
+      expect((await request(app).get(`/api/v1/teach/courses/${fx.course.slug}/builder`).set({ Authorization: `Bearer ${replacementToken}` })).status).toBe(200);
+    } finally {
+      await prisma.teachingClass.deleteMany({ where: { id: cleanupClass.id } });
+      await prisma.course.update({ where: { id: fx.course.id }, data: { organizationId: null, visibility: "PUBLIC" } });
+      const membership = await prisma.organizationMember.findFirst({ where: { organizationId: createdOrgId, userId: fx.mentor.id }, select: { id: true } });
+      if (membership) await prisma.organizationMember.update({ where: { id: membership.id }, data: { role: "MENTOR" } });
+      else await prisma.organizationMember.create({ data: { organizationId: createdOrgId, userId: fx.mentor.id, role: "MENTOR" } });
+      await prisma.organizationMemberRemoval.deleteMany({ where: { organizationId: createdOrgId, userId: fx.mentor.id } });
+    }
+  });
+
   it("rotates credentials, deactivating the previous pair", async () => {
     const res = await request(app).post(`/api/v1/admin/organizations/${createdOrgId}/credentials/rotate`).set(admin());
     expect(res.status).toBe(201);

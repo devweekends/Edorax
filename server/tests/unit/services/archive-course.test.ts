@@ -49,7 +49,7 @@ describe("canLearnerArchiveEnrollment", () => {
     expect(
       canLearnerArchiveEnrollment(
         "user-1",
-        { mentorId: "mentor-1" },
+        { mentorId: "mentor-1", organizationId: null },
         { status: "IN_PROGRESS", lifecycle: "ACTIVE", organizationId: null, source: "SELF" }
       )
     ).toBe(true);
@@ -57,7 +57,7 @@ describe("canLearnerArchiveEnrollment", () => {
     expect(
       canLearnerArchiveEnrollment(
         "user-1",
-        { mentorId: "mentor-1" },
+        { mentorId: "mentor-1", organizationId: null },
         { status: "COMPLETED", lifecycle: "COMPLETED", organizationId: null, source: "DIRECT" }
       )
     ).toBe(true);
@@ -65,7 +65,7 @@ describe("canLearnerArchiveEnrollment", () => {
     expect(
       canLearnerArchiveEnrollment(
         "mentor-1",
-        { mentorId: "mentor-1" },
+        { mentorId: "mentor-1", organizationId: null },
         { status: "IN_PROGRESS", lifecycle: "ACTIVE", organizationId: null, source: "SELF" }
       )
     ).toBe(false);
@@ -73,7 +73,7 @@ describe("canLearnerArchiveEnrollment", () => {
     expect(
       canLearnerArchiveEnrollment(
         "user-1",
-        { mentorId: "mentor-1" },
+        { mentorId: "mentor-1", organizationId: null },
         { status: "IN_PROGRESS", lifecycle: "ACTIVE", organizationId: "org-1", source: "ORGANIZATION" }
       )
     ).toBe(false);
@@ -81,7 +81,7 @@ describe("canLearnerArchiveEnrollment", () => {
     expect(
       canLearnerArchiveEnrollment(
         "user-1",
-        { mentorId: "mentor-1" },
+        { mentorId: "mentor-1", organizationId: null },
         { status: "IN_PROGRESS", lifecycle: "ACTIVE", organizationId: null, source: "PATHMENT" }
       )
     ).toBe(false);
@@ -89,7 +89,7 @@ describe("canLearnerArchiveEnrollment", () => {
     expect(
       canLearnerArchiveEnrollment(
         "user-1",
-        { mentorId: "mentor-1" },
+        { mentorId: "mentor-1", organizationId: null },
         { status: "DROPPED", lifecycle: "CANCELLED", organizationId: null, source: "SELF" }
       )
     ).toBe(false);
@@ -97,7 +97,7 @@ describe("canLearnerArchiveEnrollment", () => {
     expect(
       canLearnerArchiveEnrollment(
         "user-1",
-        { mentorId: "mentor-1" },
+        { mentorId: "mentor-1", organizationId: null },
         { status: "ASSIGNED", lifecycle: "PAYMENT_REQUIRED", organizationId: null, source: "SELF" }
       )
     ).toBe(false);
@@ -106,7 +106,7 @@ describe("canLearnerArchiveEnrollment", () => {
 
 describe("archiveCourse and unarchiveCourse", () => {
   it("sets archivedAt and closes open study sessions without modifying status or lifecycle", async () => {
-    courseFindUnique.mockResolvedValueOnce({ id: "c1", slug: "retries", mentorId: "mentor-1" });
+    courseFindUnique.mockResolvedValueOnce({ id: "c1", slug: "retries", mentorId: "mentor-1", organizationId: null });
     enrollmentFindUnique.mockResolvedValueOnce({
       id: "e1",
       status: "IN_PROGRESS",
@@ -137,7 +137,7 @@ describe("archiveCourse and unarchiveCourse", () => {
 
   it("is idempotent when archiving an already-archived course", async () => {
     const existing = new Date("2026-12-10T10:00:00.000Z");
-    courseFindUnique.mockResolvedValueOnce({ id: "c1", slug: "retries", mentorId: "mentor-1" });
+    courseFindUnique.mockResolvedValueOnce({ id: "c1", slug: "retries", mentorId: "mentor-1", organizationId: null });
     enrollmentFindUnique.mockResolvedValueOnce({
       id: "e1",
       status: "IN_PROGRESS",
@@ -153,10 +153,10 @@ describe("archiveCourse and unarchiveCourse", () => {
   });
 
   it("rejects instructor, organization, and non-enrolled callers on archive", async () => {
-    courseFindUnique.mockResolvedValueOnce({ id: "c1", slug: "retries", mentorId: "user-1" });
+    courseFindUnique.mockResolvedValueOnce({ id: "c1", slug: "retries", mentorId: "user-1", organizationId: null });
     await expect(archiveCourse("retries", learner)).rejects.toMatchObject({ code: "OWN_COURSE" });
 
-    courseFindUnique.mockResolvedValueOnce({ id: "c1", slug: "retries", mentorId: "mentor-1" });
+    courseFindUnique.mockResolvedValueOnce({ id: "c1", slug: "retries", mentorId: "mentor-1", organizationId: null });
     enrollmentFindUnique.mockResolvedValueOnce({
       id: "e1",
       status: "IN_PROGRESS",
@@ -167,7 +167,7 @@ describe("archiveCourse and unarchiveCourse", () => {
     });
     await expect(archiveCourse("retries", learner)).rejects.toMatchObject({ code: "ORGANIZATION_ENROLLMENT" });
 
-    courseFindUnique.mockResolvedValueOnce({ id: "c1", slug: "retries", mentorId: "mentor-1" });
+    courseFindUnique.mockResolvedValueOnce({ id: "c1", slug: "retries", mentorId: "mentor-1", organizationId: null });
     enrollmentFindUnique.mockResolvedValueOnce(null);
     await expect(archiveCourse("retries", learner)).rejects.toMatchObject({ code: "NOT_ENROLLED" });
   });

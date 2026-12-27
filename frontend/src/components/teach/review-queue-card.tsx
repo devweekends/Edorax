@@ -36,7 +36,7 @@ function Clamped({ text }: { text: string }) {
   );
 }
 
-export function ReviewQueueCard({ item, ageLabel, autoDraft }: { item: ReviewQueueItem; ageLabel: string | null; autoDraft: boolean }) {
+export function ReviewQueueCard({ item, ageLabel, autoDraft, onChanged }: { item: ReviewQueueItem; ageLabel: string | null; autoDraft: boolean; onChanged?: () => void }) {
   const router = useRouter();
   const draft = item.aiDraft;
   const isCapstone = item.blockType === "CAPSTONE_CHECK";
@@ -59,6 +59,7 @@ export function ReviewQueueCard({ item, ageLabel, autoDraft }: { item: ReviewQue
       else {
         setGone(true);
         router.refresh();
+        onChanged?.();
       }
     });
   }
@@ -72,6 +73,7 @@ export function ReviewQueueCard({ item, ageLabel, autoDraft }: { item: ReviewQue
         setFeedback(result.draft.feedback);
         setScore(String(result.draft.suggestedScore));
         router.refresh();
+        onChanged?.();
       }
     });
   }
@@ -84,6 +86,7 @@ export function ReviewQueueCard({ item, ageLabel, autoDraft }: { item: ReviewQue
       else {
         setGone(true);
         router.refresh();
+        onChanged?.();
       }
     });
   }

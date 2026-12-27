@@ -74,6 +74,7 @@ export async function createPathmentEnrollment(
   if (!course || course.status !== "PUBLISHED") {
     throw new PathmentEnrollmentError(404, "Course not found or not published");
   }
+  const price = pathmentPriceForOrganization(course, input.organizationId);
 
   const allocation = await db.organizationCourse.findUnique({
     where: {
@@ -122,10 +123,10 @@ export async function createPathmentEnrollment(
           if (row.lifecycle === "PAYMENT_REQUIRED" || row.lifecycle === "PENDING_ACCOUNT") {
             const organizationListed = course.organizationFreeAccesses.length > 0;
             const settlement = settleAssignment({
-              pricingType: course.pricingType,
+              pricingType: price.pricingType,
               channel: "pathment",
               organizationListed,
-              originalAmountCents: course.priceCents,
+              originalAmountCents: price.priceCents,
               instructorPayoutPercent: course.instructorPayoutPercent,
             });
             if (settlement.priority.fundingSource === "organization_free" || settlement.priority.fundingSource === "free") {
@@ -147,10 +148,10 @@ export async function createPathmentEnrollment(
                 userId: linkedUser.id, learnerEmail: email, assignedById: input.mentorId?.trim() || null,
               });
               const priced = settleAssignment({
-                pricingType: course.pricingType,
+                pricingType: price.pricingType,
                 channel: "pathment",
                 organizationListed: false,
-                originalAmountCents: course.priceCents,
+                originalAmountCents: price.priceCents,
                 instructorPayoutPercent: course.instructorPayoutPercent,
                 organizationContributionPercent: coupon?.percentOff,
               });
@@ -242,10 +243,10 @@ export async function createPathmentEnrollment(
 
     const organizationListed = course.organizationFreeAccesses.length > 0;
     const preview = settleAssignment({
-      pricingType: course.pricingType,
+      pricingType: price.pricingType,
       channel: "pathment",
       organizationListed,
-      originalAmountCents: course.priceCents,
+      originalAmountCents: price.priceCents,
       instructorPayoutPercent: course.instructorPayoutPercent,
     });
     const lifecycle: EnrollmentLifecycle = linkedUser
@@ -285,10 +286,10 @@ export async function createPathmentEnrollment(
       assignedById: input.mentorId?.trim() || null,
     });
     const priced = settleAssignment({
-      pricingType: course.pricingType,
+      pricingType: price.pricingType,
       channel: "pathment",
       organizationListed: false,
-      originalAmountCents: course.priceCents,
+      originalAmountCents: price.priceCents,
       instructorPayoutPercent: course.instructorPayoutPercent,
       organizationContributionPercent: coupon?.percentOff,
     });
@@ -343,12 +344,35 @@ function isDroppedEnrollment(row: { lifecycle: EnrollmentLifecycle; status: stri
 type PricingType = Parameters<typeof settleAssignment>[0]["pricingType"];
 type LoadedCourse = {
   id: string;
+  organizationId: string | null;
+  visibility: "PUBLIC" | "ORGANIZATION";
   currency: string;
   priceCents: number;
   pricingType: PricingType;
+  internalPricingType: PricingType | null;
+  internalPriceCents: number | null;
   instructorPayoutPercent: number;
   organizationFreeAccesses: { organizationId: string }[];
 };
+
+/**
+ * API assignments represent organization members. For an organization-owned course,
+ * charge the configured member price when it is also public; internal-only courses
+ * already use their regular price for members. External mentor courses keep their
+ * regular price and existing organization grant/coupon behavior.
+ */
+function pathmentPriceForOrganization(
+  course: Pick<LoadedCourse, "organizationId" | "visibility" | "pricingType" | "priceCents" | "internalPricingType" | "internalPriceCents">,
+  organizationId: string,
+): { pricingType: PricingType; priceCents: number } {
+  if (course.organizationId !== organizationId || course.visibility !== "PUBLIC" || !course.internalPricingType) {
+    return { pricingType: course.pricingType, priceCents: course.priceCents };
+  }
+  return {
+    pricingType: course.internalPricingType,
+    priceCents: course.internalPricingType === "PAID" ? course.internalPriceCents ?? course.priceCents : 0,
+  };
+}
 
 /**
  * Re-activates an organization enrollment that was dropped (cancelled, seat and credits released).
@@ -363,6 +387,7 @@ async function reactivateDroppedPathmentEnrollment(
   email: string,
   linkedUserId: string | null
 ) {
+  const price = pathmentPriceForOrganization(course, input.organizationId);
   return db.$transaction(async (tx) => {
     const allocation = await tx.organizationCourse.findUnique({
       where: { organizationId_courseId: { organizationId: input.organizationId, courseId: input.courseId } },
@@ -378,10 +403,10 @@ async function reactivateDroppedPathmentEnrollment(
 
     const organizationListed = course.organizationFreeAccesses.length > 0;
     const preview = settleAssignment({
-      pricingType: course.pricingType,
+      pricingType: price.pricingType,
       channel: "pathment",
       organizationListed,
-      originalAmountCents: course.priceCents,
+      originalAmountCents: price.priceCents,
       instructorPayoutPercent: course.instructorPayoutPercent,
     });
     const lifecycle: EnrollmentLifecycle = linkedUserId
@@ -423,10 +448,10 @@ async function reactivateDroppedPathmentEnrollment(
       assignedById: input.mentorId?.trim() || null,
     });
     const priced = settleAssignment({
-      pricingType: course.pricingType,
+      pricingType: price.pricingType,
       channel: "pathment",
       organizationListed: false,
-      originalAmountCents: course.priceCents,
+      originalAmountCents: price.priceCents,
       instructorPayoutPercent: course.instructorPayoutPercent,
       organizationContributionPercent: coupon?.percentOff,
     });

@@ -80,9 +80,14 @@ export const createOrganizationBody = z.object({
 });
 export type CreateOrganizationBody = z.infer<typeof createOrganizationBody>;
 export const addOrganizationAdminBody = z.object({ email });
-export const organizationMemberRoleBody = z.object({ role: z.enum(["ADMIN", "LEARNER", "MENTOR"]) });
+export const organizationMemberRoleBody = z.object({
+  role: z.enum(["ADMIN", "LEARNER", "MENTOR"]),
+});
 export const organizationTypeBody = z.object({ type: z.enum(["COMPANY", "EDUCATION"]) });
 export const organizationMemberParams = z.object({ orgId: id, userId: id });
+export const organizationCourseTransferParams = z.object({ orgId: id, courseId: id });
+export const organizationCoursesTransferParams = params("orgId");
+export const organizationCoursesTransferBody = z.object({ courseIds: z.array(id).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "Choose each course only once.") });
 
 const maxEnrollments = z.coerce.number().int().min(1).max(1_000_000);
 /** Dates arrive as the `<input type="date">` value; empty means no expiry. */

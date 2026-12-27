@@ -25,6 +25,7 @@ export async function loadCourseGate(
       sequential: true,
       lockScope: true,
       mentorId: true,
+      organizationId: true,
       familySlug: true,
       modules: {
         where: { archivedAt: null },

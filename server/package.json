@@ -25,6 +25,8 @@
     "db:seed:showcase": "tsx scripts/seed-demo-showcase.ts",
     "db:seed:integration": "tsx scripts/seed-integration-demo.ts",
     "db:pull-production": "tsx scripts/pull-production-db.ts",
+    "db:save-production-backup": "tsx scripts/pull-production-db.ts --save-backup",
+    "db:restore-production-backup": "tsx scripts/pull-production-db.ts --restore-backup",
     "content:import": "tsx scripts/import-course.ts",
     "content:validate": "tsx scripts/validate-chapters.ts",
     "content:validate:source": "tsx scripts/validate-course-source.ts",
