@@ -142,6 +142,7 @@ export async function updateOrganizationMemberRole(
   orgId: string,
   userId: string,
   role: "ADMIN" | "LEARNER" | "MENTOR",
+  moveCoursesToOrganization = false,
 ) {
   const member = await prisma.organizationMember.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } }, include: { user: { select: { email: true } }, organization: { select: { name: true } } } });
   if (!member) throw new NotFoundError("Organization member not found");
@@ -151,13 +152,26 @@ export async function updateOrganizationMemberRole(
   }
   await prisma.$transaction(async (tx) => {
     await tx.organizationMember.update({ where: { id: member.id }, data: { role } });
+    let movedCourseCount = 0;
+    if (moveCoursesToOrganization) {
+      if (role === "LEARNER") throw new UnprocessableError("Only an organization mentor or admin can bring their courses into the organization.", "ORGANIZATION_MENTOR_REQUIRED");
+      const courses = await tx.course.findMany({ where: { mentorId: userId, organizationId: null }, select: { id: true } });
+      const courseIds = courses.map((course) => course.id);
+      if (courseIds.length > 0) {
+        const unpaid = await tx.payment.count({ where: { status: "SUCCEEDED", instructorShareCents: { gt: 0 }, instructorPayoutStatus: "PENDING", enrollment: { courseId: { in: courseIds } } } });
+        if (unpaid > 0) throw new UnprocessableError("At least one course has instructor earnings waiting to be paid out. No courses were transferred.", "COURSE_TRANSFER_BLOCKED");
+        const moved = await tx.course.updateMany({ where: { id: { in: courseIds }, mentorId: userId, organizationId: null }, data: { organizationId: orgId, visibility: "ORGANIZATION" } });
+        if (moved.count !== courseIds.length) throw new UnprocessableError("Course ownership changed during transfer. No courses were transferred; refresh the page and try again.", "COURSE_TRANSFER_CONFLICT");
+        movedCourseCount = moved.count;
+      }
+    }
     await recordAdminAction(tx, {
       actor,
       action: ADMIN_AUDIT_ACTIONS.ORGANIZATION_ADMIN_ASSIGN,
       targetType: "Organization",
       targetId: orgId,
       summary: `Changed ${member.user.email} role to ${role} in ${member.organization.name}`,
-      metadata: { userId, role },
+      metadata: { userId, role, movedCourseCount },
     });
     await tx.organizationAuditEvent.create({
       data: {
@@ -165,7 +179,7 @@ export async function updateOrganizationMemberRole(
         actorId: actor.id,
         action: "role.changed",
         summary: `Platform admin changed ${member.user.email} role to ${role}.`,
-        metadata: { userId, role },
+        metadata: { userId, role, movedCourseCount },
       },
     });
   });

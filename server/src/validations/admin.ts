@@ -82,6 +82,7 @@ export type CreateOrganizationBody = z.infer<typeof createOrganizationBody>;
 export const addOrganizationAdminBody = z.object({ email });
 export const organizationMemberRoleBody = z.object({
   role: z.enum(["ADMIN", "LEARNER", "MENTOR"]),
+  moveCoursesToOrganization: z.boolean().optional().default(false),
 });
 export const organizationTypeBody = z.object({ type: z.enum(["COMPANY", "EDUCATION"]) });
 export const organizationMemberParams = z.object({ orgId: id, userId: id });
