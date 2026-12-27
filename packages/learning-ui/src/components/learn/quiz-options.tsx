@@ -47,6 +47,7 @@ export function QuizOptions({
             type="button"
             role={multiple ? "checkbox" : "radio"}
             aria-checked={isSelected}
+            data-read-aloud-option="true"
             onClick={() => !disabled && onToggle(option.id)}
             disabled={disabled}
             className={cn(

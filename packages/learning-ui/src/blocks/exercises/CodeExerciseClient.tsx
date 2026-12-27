@@ -280,6 +280,8 @@ export function CodeExerciseClient({
       {...(id.startsWith("preview-") ? {} : checkpointAttrs(id, settled))}
       className="not-prose my-10 scroll-mt-24 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground "
       data-code-exercise
+      data-read-aloud-kind="activity"
+      data-read-aloud-label="Code exercise"
     >
       {/* Prompt header — matches quiz / checklist cards */}
       <div className="border-b border-border bg-muted/35 px-5 py-5 sm:px-6">
@@ -306,7 +308,7 @@ export function CodeExerciseClient({
                 {modeMeta.label}
               </span>
             </div>
-            <p className="mt-1.5 text-base font-semibold leading-snug text-foreground sm:text-[17px]">
+            <p data-read-aloud-prompt="true" className="mt-1.5 text-base font-semibold leading-snug text-foreground sm:text-[17px]">
               {config.prompt}
             </p>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">

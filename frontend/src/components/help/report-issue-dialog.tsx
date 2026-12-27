@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { usePathname } from "next/navigation";
 import { CheckCircle2, Flag, X } from "lucide-react";
 import { reportLessonIssue } from "@/server/actions/lesson-report";
@@ -28,6 +28,9 @@ export function ReportIssueDialog({
   chapterId,
   chapterTitle,
   variant = "icon",
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
   ref,
 }: {
   courseId: string;
@@ -38,11 +41,23 @@ export function ReportIssueDialog({
    * "video" has no button of its own and is opened through `ref`.
    */
   variant?: "icon" | "button" | "video";
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
   ref?: Ref<ReportIssueHandle>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pendingQuoteRef = useRef("");
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (!isControlled) setInternalOpen(next);
+      onOpenChange?.(next);
+    },
+    [isControlled, onOpenChange]
+  );
   const [category, setCategory] = useState<Category>("ERROR");
   const [body, setBody] = useState("");
   const [quote, setQuote] = useState("");
@@ -56,7 +71,8 @@ export function ReportIssueDialog({
 
   // The dialog is a native modal that outlives client-side navigation, so close it when the page changes.
   useEffect(() => {
-    setOpen(false);
+    const dialog = dialogRef.current;
+    if (dialog?.open) dialog.close();
   }, [pathname]);
 
   useEffect(() => {
@@ -97,7 +113,9 @@ export function ReportIssueDialog({
 
   function close() {
     if (pending) return;
-    setOpen(false);
+    setSubmitted(false);
+    setError(null);
+    if (open) setOpen(false);
   }
 
   async function submit() {
@@ -136,7 +154,8 @@ export function ReportIssueDialog({
 
   return (
     <>
-      {isVideo ? null : <button
+      {!hideTrigger && !isVideo ? (
+        <button
         type="button"
         onMouseDown={captureSelection}
         onClick={start}
@@ -150,7 +169,8 @@ export function ReportIssueDialog({
       >
         <Flag className={variant === "button" ? "size-5 shrink-0" : "size-4 shrink-0"} aria-hidden />
         {variant === "button" ? <span className="hidden sm:inline">Give feedback</span> : null}
-      </button>}
+        </button>
+      ) : null}
 
       <dialog
         ref={dialogRef}

@@ -185,7 +185,7 @@ export function LogExplorer({ title, limits, lines, question, hint }: LogExplore
       }
     >
       <div className="min-w-0 space-y-3 p-1">
-        <p className="text-sm font-semibold leading-snug text-foreground sm:text-base">{question.prompt}</p>
+        <p data-read-aloud-prompt="true" className="text-sm font-semibold leading-snug text-foreground sm:text-base">{question.prompt}</p>
 
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Show levels">
           {levels.map((level) => {

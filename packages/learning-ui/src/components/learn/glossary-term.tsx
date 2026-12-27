@@ -13,6 +13,7 @@ export function GlossaryTerm({ term, definition }: { term: string; definition: s
     <span className="group/glossary relative inline-block">
       <button
         type="button"
+        data-read-aloud-inline="true"
         aria-describedby={id}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}

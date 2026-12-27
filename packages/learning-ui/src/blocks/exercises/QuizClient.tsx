@@ -509,13 +509,17 @@ export function QuizClient({
       <div
         ref={cardRef}
         {...(id.startsWith("preview-") ? {} : checkpointAttrs(id, settled))}
+        data-read-aloud-kind="quiz"
+        data-read-aloud-label="Quiz"
         className={cn(
           "not-prose scroll-mt-24 space-y-8 transition-all duration-300",
           isShaking && "animate-feedback-shake",
           isSuccessGlow && "animate-feedback-success"
         )}
       >
-        <QuizPromptBody prompt={config.prompt} className="font-medium sm:text-lg" />
+        <div data-read-aloud-prompt="true">
+          <QuizPromptBody prompt={config.prompt} className="font-medium sm:text-lg" />
+        </div>
         {optionsBlock}
         {actionsBlock}
       </div>
@@ -526,6 +530,8 @@ export function QuizClient({
     <div
       ref={cardRef}
       {...(id.startsWith("preview-") ? {} : checkpointAttrs(id, settled))}
+      data-read-aloud-kind="quiz"
+      data-read-aloud-label="Quiz"
       className={cn(
         "not-prose my-8 scroll-mt-24 transition-all duration-300",
         readerCard,
@@ -541,7 +547,7 @@ export function QuizClient({
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Knowledge check
           </p>
-          <div className={cn("mt-2", readerTitle)}>
+          <div className={cn("mt-2", readerTitle)} data-read-aloud-prompt="true">
             <QuizPromptBody prompt={config.prompt} />
           </div>
         </div>

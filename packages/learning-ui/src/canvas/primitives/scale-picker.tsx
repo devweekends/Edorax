@@ -170,7 +170,7 @@ export function ScalePicker({ title, limits, ends, frame, code, keys, note, poin
                   <span>{`Situation ${state.situation + 1} of ${total}`}</span>
                   {sit.label ? <span className="rounded-full bg-blue-50 px-2 py-0.5 normal-case tracking-normal text-blue-800 dark:bg-blue-500/15 dark:text-blue-200">{sit.label}</span> : null}
                 </p>
-                <p className="text-base font-bold leading-snug sm:text-lg">{sit.prompt}</p>
+                <p data-read-aloud-prompt="true" className="text-base font-bold leading-snug sm:text-lg">{sit.prompt}</p>
               </div>
             ) : null}
 

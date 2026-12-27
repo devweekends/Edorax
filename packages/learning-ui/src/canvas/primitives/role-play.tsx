@@ -211,7 +211,7 @@ export function RolePlay(props: RolePlayData) {
           <p className="ml-auto max-w-[45%] text-right text-xs text-muted-foreground">{learnerRole}</p>
         </div>
         {goal ? (
-          <p className="rounded-lg bg-muted/50 px-3 py-2 text-foreground">
+          <p data-read-aloud-prompt="true" className="rounded-lg bg-muted/50 px-3 py-2 text-foreground">
             <span className="font-semibold">Your goal: </span>
             {goal}
           </p>

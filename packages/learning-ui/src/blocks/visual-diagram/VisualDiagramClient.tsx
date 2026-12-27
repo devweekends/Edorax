@@ -22,7 +22,13 @@ export function VisualDiagramClient({ title, imageUrl, alt, caption, kind, legen
 
   return (
     <>
-      <figure className="not-prose my-8 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground ">
+      <figure
+        className="not-prose my-8 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground "
+        data-read-aloud-kind="diagram"
+        data-read-aloud-label="Diagram"
+        data-read-aloud-title={title}
+        data-read-aloud-summary={alt}
+      >
         <figcaption className="flex items-center justify-between gap-4 border-b border-border bg-muted/35 px-5 py-4 sm:px-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">

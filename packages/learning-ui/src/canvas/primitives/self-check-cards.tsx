@@ -93,7 +93,7 @@ export function SelfCheckCards({ title, limits, cards, deckLabel }: SelfCheckCar
   } else if (sCard && !shown.revealed) {
     face = (
       <>
-        <p className="text-center text-lg font-bold leading-snug text-foreground sm:text-xl">{sCard.front}</p>
+        <p data-read-aloud-prompt="true" className="text-center text-lg font-bold leading-snug text-foreground sm:text-xl">{sCard.front}</p>
         {sCard.hint && hintOpen ? (
           <p className="rounded-lg bg-muted/60 px-3 py-2 text-center text-sm text-foreground">
             <span className="font-semibold">Hint: </span>

@@ -26,6 +26,18 @@ import { claimQuest as claimQuestService, loadWeeklyQuests } from "../services/g
 import { listUserHighlights } from "../services/chapters/highlights.js";
 import { listLearnerNotebookSolvedWork } from "../services/learner/notebook.js";
 import {
+  clearTutorMastery,
+  loadTutorPersonalization,
+  recordTutorMasteryOutcome,
+  saveTutorChapterBookmark,
+  saveTutorPersonalizationProfile,
+} from "../services/learner/tutor-personalization.js";
+import type {
+  LeaderboardHubQuery,
+  TutorBookmarkBody,
+  TutorMasteryOutcomeBody,
+  TutorPersonalizationProfileBody,
+} from "../validations/learner.js";
   getReviewDigestSettings,
   sendReviewDigestPreview,
   updateReviewDigestSettings,
@@ -207,6 +219,29 @@ export async function notebook(req: Request, res: Response) {
   ok(res, await listLearnerNotebookSolvedWork(req.user!.id));
 }
 
+// GET /api/v1/learner/tutor-personalization
+export async function tutorPersonalizationGet(req: Request, res: Response) {
+  ok(res, await loadTutorPersonalization(req.user!.id));
+}
+
+// PUT /api/v1/learner/tutor-personalization
+export async function tutorPersonalizationPut(req: Request, res: Response) {
+  ok(res, await saveTutorPersonalizationProfile(req.user!.id, req.body as TutorPersonalizationProfileBody));
+}
+
+// POST /api/v1/learner/tutor-personalization/mastery
+export async function tutorPersonalizationMasteryPost(req: Request, res: Response) {
+  ok(res, await recordTutorMasteryOutcome(req.user!.id, req.body as TutorMasteryOutcomeBody));
+}
+
+// DELETE /api/v1/learner/tutor-personalization/mastery
+export async function tutorPersonalizationMasteryDelete(req: Request, res: Response) {
+  ok(res, await clearTutorMastery(req.user!.id));
+}
+
+// PUT /api/v1/learner/tutor-personalization/bookmark
+export async function tutorPersonalizationBookmarkPut(req: Request, res: Response) {
+  ok(res, await saveTutorChapterBookmark(req.user!.id, req.body as TutorBookmarkBody));
 // GET /api/v1/learner/review-digest
 export async function reviewDigestGet(req: Request, res: Response) {
   ok(res, await getReviewDigestSettings(req.user!.id));

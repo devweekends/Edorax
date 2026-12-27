@@ -210,7 +210,7 @@ export function GuessReveal({ title, limits, questions }: GuessRevealData) {
             <div>
               {multi ? <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{`Question ${state.index + 1} of ${total}`}</p> : null}
               {q.context ? <p className="mb-1 text-sm text-muted-foreground">{q.context}</p> : null}
-              <p className="text-base font-bold leading-snug sm:text-lg">{q.question}</p>
+              <p data-read-aloud-prompt="true" className="text-base font-bold leading-snug sm:text-lg">{q.question}</p>
             </div>
             {picture}
             <div className="flex items-center gap-2">

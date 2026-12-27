@@ -237,6 +237,8 @@ export function OpenQuestionClient({
     <div
       ref={containerRef}
       {...(id.startsWith("preview-") ? {} : checkpointAttrs(id, checkpointDone))}
+      data-read-aloud-kind="open-question"
+      data-read-aloud-label="Open question"
       className={cn(
         readerBlockGrouped(groupPosition),
         "scroll-mt-24 transition-all duration-300",
@@ -285,7 +287,7 @@ export function OpenQuestionClient({
               ) : null}
             </div>
 
-            <p className="mt-2 text-[15px] font-medium leading-snug text-foreground sm:text-base">
+            <p data-read-aloud-prompt="true" className="mt-2 text-[15px] font-medium leading-snug text-foreground sm:text-base">
               {promptNode ?? config.prompt}
             </p>
             {personalizedNote ? <div className="mt-2">{personalizedNote}</div> : null}

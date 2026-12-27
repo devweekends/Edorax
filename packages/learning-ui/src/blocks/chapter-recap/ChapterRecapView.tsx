@@ -2,7 +2,7 @@
 export function ChapterRecapView({ points }: { points: string[] }) {
 const list = points;
   return (
-    <div className="not-prose my-8 rounded-xl border border-ok bg-ok-soft p-5">
+    <div className="not-prose my-8 rounded-xl border border-ok bg-ok-soft p-5" data-chapter-recap="true">
       <h4 className="text-sm font-semibold text-ok">Key ideas from this chapter</h4>
       <ul className="mt-3 space-y-2">
         {list.map((point, i) => (

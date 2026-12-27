@@ -23,7 +23,14 @@ export function VisualWalkthroughClient({ title, steps }: VisualWalkthroughConfi
 
   return (
     <>
-      <section className={cn("not-prose my-8", readerCardLg)} aria-label={title} data-visual-walkthrough>
+      <section
+        className={cn("not-prose my-8", readerCardLg)}
+        aria-label={title}
+        data-visual-walkthrough
+        data-read-aloud-kind="diagram"
+        data-read-aloud-label="Visual walkthrough"
+        data-read-aloud-title={title}
+      >
         <header className="border-b border-border bg-muted/25 px-5 py-5 sm:px-6">
           <div className="flex items-center gap-2"><ImageIcon className="size-4 text-muted-foreground" aria-hidden /><p className={readerEyebrow}>Visual walkthrough</p></div>
           <h3 className="mt-2 text-xl font-semibold tracking-tight text-foreground">{title}</h3>

@@ -58,6 +58,7 @@ export function Callout({ type = "info", title, content, children }: CalloutProp
       )}
       role="note"
       aria-label={heading}
+      data-read-aloud-callout="true"
     >
       <div className="flex gap-4 p-5 sm:p-6">
         <div

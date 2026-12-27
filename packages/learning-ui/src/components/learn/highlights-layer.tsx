@@ -62,6 +62,13 @@ function useAnchorRect(measure: () => DOMRect | null, active: boolean, key: unkn
   return rect;
 }
 
+export type SelectionToolbarAction = {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  onSelect: (quote: string, range: Range) => void;
+};
+
 export type HighlightsLayerProps = {
   /** The element that holds the lesson text. */
   articleRef: React.RefObject<HTMLElement | null>;
@@ -78,6 +85,8 @@ export type HighlightsLayerProps = {
   /** Vertical position of the floating button and the list above it, for example "bottom-4". */
   toggleClassName?: string;
   panelClassName?: string;
+  /** Extra actions (e.g. Read, Explain, Simplify) appended to the selection toolbar. */
+  selectionActions?: SelectionToolbarAction[];
 };
 
 export function HighlightsLayer({
@@ -91,6 +100,7 @@ export function HighlightsLayer({
   onOpenLibrary,
   toggleClassName = "bottom-4 sm:bottom-6",
   panelClassName = "bottom-[4.5rem] sm:bottom-[5.5rem]",
+  selectionActions,
 }: HighlightsLayerProps) {
   const [highlights, setHighlights] = useState<HighlightView[]>(initialHighlights);
   const highlightsRef = useRef(highlights);
@@ -512,7 +522,8 @@ export function HighlightsLayer({
   let toolbar: React.ReactNode = null;
   if (selection && selectionRect && selectionRect.bottom > 0 && selectionRect.top < viewport.h) {
     const below = isCoarsePointer() || selectionRect.top < 76;
-    const left = clamp(selectionRect.left + selectionRect.width / 2, TOOLBAR_HALF_WIDTH + 8, viewport.w - TOOLBAR_HALF_WIDTH - 8);
+    const halfWidth = selectionActions && selectionActions.length > 0 ? 240 : TOOLBAR_HALF_WIDTH;
+    const left = clamp(selectionRect.left + selectionRect.width / 2, halfWidth + 8, viewport.w - halfWidth - 8);
     toolbar = (
       <div
         data-hl-toolbar
@@ -554,6 +565,29 @@ export function HighlightsLayer({
               <NotebookPen className="size-3.5" aria-hidden />
               Add note
             </button>
+            {selectionActions && selectionActions.length > 0 && selection.anchor ? (
+              <>
+                <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />
+                {selectionActions.map((action) => (
+                  <button
+                    key={action.id}
+                    type="button"
+                    disabled={pending}
+                    onClick={() => {
+                      const quote = selection.anchor!.quote;
+                      const range = selection.range.cloneRange();
+                      window.getSelection()?.removeAllRanges();
+                      setSelection(null);
+                      action.onSelect(quote, range);
+                    }}
+                    className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 sm:h-7"
+                  >
+                    {action.icon}
+                    {action.label}
+                  </button>
+                ))}
+              </>
+            ) : null}
           </>
         )}
         <button

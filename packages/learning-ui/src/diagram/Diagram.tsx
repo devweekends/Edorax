@@ -68,6 +68,10 @@ export function DiagramView({ spec, legend }: { spec: DiagramSpec; legend?: stri
       className="not-prose my-8 @container rounded-2xl overflow-hidden shadow-sm border border-[#2434E0]/15"
       style={{ background: BRAND.tint, color: BRAND.ink, fontFamily: DIAGRAM_FONT }}
       aria-labelledby={`${id}-title`}
+      data-read-aloud-kind="diagram"
+      data-read-aloud-label="Diagram"
+      data-read-aloud-title={spec.title}
+      data-read-aloud-summary={description}
     >
       <figcaption id={`${id}-title`} className="px-4 pt-4 text-base font-bold leading-snug sm:px-5 text-[#0A0F2C] dark:text-[#0A0F2C]" style={{ color: BRAND.ink }}>
         {spec.title}
@@ -90,7 +94,13 @@ export function DiagramView({ spec, legend }: { spec: DiagramSpec; legend?: stri
         ) : null}
       </div>
       {stepped ? (
-        <div className="flex flex-col gap-3 px-4 pb-4 pt-1 sm:px-5" role="group" aria-label="Diagram steps" onKeyDown={onKeyDown}>
+        <div
+          className="flex flex-col gap-3 px-4 pb-4 pt-1 sm:px-5"
+          role="group"
+          aria-label="Diagram steps"
+          data-read-aloud-skip="true"
+          onKeyDown={onKeyDown}
+        >
           <p className="min-h-[3rem] text-[15px] leading-snug" aria-live="polite" style={{ color: BRAND.ink }}>
             <span className="mr-2 font-bold tabular-nums" style={{ color: BRAND.cobalt }}>
               {step + 1} of {captions.length}

@@ -13,7 +13,7 @@ export function BigWordAlert({ term, plainEnglish, whyItMatters }: BigWordAlertP
     <div className={cn("not-prose my-8", readerCard)}>
       <div className={cn(readerCardHeader, "flex items-center gap-2 py-3")}>
         <BookMarked className="size-4 text-muted-foreground" aria-hidden />
-        <p className={readerEyebrow}>
+        <p className={readerEyebrow} data-read-aloud-skip="true">
           Big word alert
         </p>
       </div>

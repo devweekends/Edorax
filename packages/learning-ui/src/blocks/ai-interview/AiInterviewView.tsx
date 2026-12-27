@@ -54,12 +54,18 @@ export type AiInterviewViewProps = {
 
 function Shell({ config, children }: { config: SanitizedAiInterviewConfig; children: React.ReactNode }) {
   return (
-    <section aria-label={`AI interview: ${config.title}`} className="not-prose my-6 overflow-hidden rounded-2xl border bg-card text-card-foreground " data-block="ai-interview">
+    <section
+      aria-label={`AI interview: ${config.title}`}
+      className="not-prose my-6 overflow-hidden rounded-2xl border bg-card text-card-foreground "
+      data-block="ai-interview"
+      data-read-aloud-kind="activity"
+      data-read-aloud-label="AI interview"
+    >
       <header className="space-y-2 border-b bg-muted/40 px-4 py-4 sm:px-6">
         <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <MessageSquareText className="size-4" aria-hidden /> AI interview
         </p>
-        <h3 className="text-lg font-semibold leading-snug tracking-tight">{config.title}</h3>
+        <h3 data-read-aloud-prompt="true" className="text-lg font-semibold leading-snug tracking-tight">{config.title}</h3>
         <ul className="flex flex-wrap gap-1.5" aria-label="Topics">
           {config.focus.map((area) => (
             <li key={area} className="rounded-full border bg-background px-2.5 py-0.5 text-xs text-muted-foreground">

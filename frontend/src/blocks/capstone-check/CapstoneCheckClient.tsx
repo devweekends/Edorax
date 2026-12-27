@@ -244,13 +244,15 @@ export function CapstoneCheckClient({
     <section
       ref={cardRef}
       {...(id.startsWith("preview-") ? {} : checkpointAttrs(id, checkpointDone))}
+      data-read-aloud-kind="activity"
+      data-read-aloud-label="Capstone check"
       className="not-prose my-6 scroll-mt-24 border bg-card text-card-foreground"
       aria-labelledby={`capstone-${id}`}
     >
       <header className="space-y-2 border-b px-4 py-4 sm:px-6">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Capstone check</p>
-        <h3 id={`capstone-${id}`} className="font-heading text-lg font-bold leading-snug tracking-tight">{config.title}</h3>
-        {config.intro ? <p className="text-sm leading-6 text-muted-foreground">{config.intro}</p> : null}
+        <h3 id={`capstone-${id}`} data-read-aloud-prompt="true" className="font-heading text-lg font-bold leading-snug tracking-tight">{config.title}</h3>
+        {config.intro ? <p data-read-aloud-prompt="true" className="text-sm leading-6 text-muted-foreground">{config.intro}</p> : null}
       </header>
 
       <div className="space-y-6 px-4 py-5 sm:px-6">
