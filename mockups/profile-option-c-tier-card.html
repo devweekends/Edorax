@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profile · Option C · Tier card + tabs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Unbounded:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#f6f7fb; --fg:#0a0f2c; --card:#fff; --primary:#2434e0; --primary-fg:#fff; --secondary:#e8ebff; --muted:#e8ebff; --muted-fg:#46507a; --border:#dce0f2; --yellow:#ffc933; --ink:#0a0f2c; --ok:#0b6b45; --hero:#0a0f2c; }
+  .dark { --bg:#0a0f2c; --fg:#f6f7fb; --card:#111836; --primary:#7a8bff; --primary-fg:#0a0f2c; --secondary:#1a2150; --muted:#172046; --muted-fg:#aab3de; --border:rgb(246 247 251 / 14%); --ok:#3ddc97; --hero:#1a2150; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 "DM Sans", system-ui, sans-serif; }
+  h1,h2,h3,p { margin:0; }
+  .display { font-family:"Unbounded", "DM Sans", sans-serif; letter-spacing:-.02em; }
+  .muted { color:var(--muted-fg); }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:0; border-radius:10px; padding:10px 16px; font:600 14px "DM Sans"; cursor:pointer; text-decoration:none; }
+  .btn-primary { background:var(--primary); color:var(--primary-fg); box-shadow:0 4px 0 color-mix(in srgb, var(--primary) 55%, #000); }
+  .btn-yellow { background:var(--yellow); color:var(--ink); box-shadow:0 4px 0 #c99a12; }
+  .btn-outline { background:var(--card); color:var(--fg); border:2px solid var(--border); }
+  .card { background:var(--card); border:2px solid var(--border); border-radius:20px; }
+  .toggle { position:fixed; top:14px; right:14px; z-index:9; }
+  .wrap { max-width:760px; margin:0 auto; padding:28px 20px 60px; }
+
+  /* One big card that is the identity: tier badge first, name second, next step attached. */
+  .tier-card { border-radius:24px; overflow:hidden; background:var(--hero); color:#f6f7fb; }
+  .tier-main { display:grid; grid-template-columns:auto 1fr; gap:22px; align-items:center; padding:26px; }
+  .medal { width:120px; height:120px; border-radius:32px; background:var(--yellow); color:var(--ink); display:grid; place-items:center; text-align:center; box-shadow:0 8px 0 #c99a12; }
+  .medal small { display:block; font:700 11px "DM Sans"; letter-spacing:.1em; text-transform:uppercase; }
+  .medal b { font-size:22px; }
+  .tier-main h1 { font-size:24px; }
+  .tier-main .sub { color:#aab3de; font-size:14px; margin-top:2px; }
+  .pips { display:flex; gap:6px; margin-top:16px; }
+  .pip { height:8px; flex:1; border-radius:8px; background:rgb(246 247 251 / 16%); }
+  .pip.on { background:var(--yellow); }
+  .pips-label { display:flex; justify-content:space-between; font-size:12px; color:#aab3de; margin-top:6px; }
+  .next-strip { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:16px 26px; background:rgb(246 247 251 / 7%); border-top:1px solid rgb(246 247 251 / 12%); }
+  .next-strip p { font-size:14px; color:#d6dbf5; }
+  .next-strip b { color:#fff; }
+
+  .meta { display:flex; gap:10px; margin-top:14px; }
+  .meta .btn { flex:0 0 auto; }
+
+  /* Tabs keep the rest out of the way until it is wanted. */
+  .tabs { display:flex; gap:6px; margin:28px 0 14px; padding:5px; border-radius:14px; background:var(--muted); width:max-content; max-width:100%; }
+  .tab { border:0; background:transparent; color:var(--muted-fg); font:600 14px "DM Sans"; padding:8px 14px; border-radius:10px; cursor:pointer; }
+  .tab[aria-selected="true"] { background:var(--card); color:var(--fg); box-shadow:0 2px 0 var(--border); }
+  .panel[hidden] { display:none; }
+  .grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+  .tile { padding:16px; }
+  .tile small { display:block; font-size:12px; color:var(--muted-fg); text-transform:uppercase; letter-spacing:.04em; }
+  .tile b { display:block; font-size:22px; margin-top:2px; }
+  .tile span { font-size:13px; color:var(--muted-fg); }
+  .tile.hl { background:var(--secondary); border-color:transparent; }
+  .meter { height:8px; border-radius:8px; background:var(--muted); overflow:hidden; margin-top:10px; }
+  .meter i { display:block; height:100%; background:var(--primary); }
+  .tiers { display:grid; gap:8px; }
+  .tier-row { display:flex; justify-content:space-between; padding:12px 16px; }
+  .tier-row.now { border-color:var(--yellow); }
+  .tier-row.done b::before { content:"✓ "; color:var(--ok); }
+  .foot { margin-top:30px; text-align:center; font-size:12px; }
+  @media (max-width:560px) {
+    .tier-main { grid-template-columns:1fr; text-align:center; } .medal { margin:0 auto; }
+    .grid { grid-template-columns:1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<button class="btn btn-outline toggle" onclick="document.documentElement.classList.toggle('dark')">Toggle dark</button>
+<main class="wrap">
+  <section class="tier-card" aria-labelledby="name">
+    <div class="tier-main">
+      <div class="medal" aria-label="Career tier: Junior, 2 of 6"><div><small>Tier 2 / 6</small><b class="display">Junior</b></div></div>
+      <div>
+        <h1 id="name" class="display">Ada Mentee</h1>
+        <p class="sub">Data Engineering · Learning in public · Since Oct 2026</p>
+        <div class="pips" aria-hidden="true"><span class="pip on"></span><span class="pip on"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+        <div class="pips-label"><span>Intern</span><span>Principal</span></div>
+      </div>
+    </div>
+    <div class="next-strip">
+      <p><b>Next: Mid.</b> Finish 3 more courses. Your 72% quiz average is already there.</p>
+      <a class="btn btn-yellow" href="#">Continue learning</a>
+    </div>
+  </section>
+  <div class="meta"><a class="btn btn-primary" href="#">Share profile</a><a class="btn btn-outline" href="#">Edit in settings</a></div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-tab="overview">Overview</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="career">Career path</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="records">Records</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="ach">Achievements</button>
+  </div>
+
+  <div class="panel" id="overview">
+    <div class="grid">
+      <div class="card tile"><small>Lifetime XP</small><b>295</b><span>Level 3</span></div>
+      <div class="card tile"><small>Longest streak</small><b>2 days</b><span>Personal best</span></div>
+      <div class="card tile"><small>League</small><b>#1 Silver</b><span>Week of Nov 2</span></div>
+      <div class="card tile hl"><small>Almost there</small><b>Sharpshooter</b><span>4 of 5 perfect quizzes</span><div class="meter"><i style="width:80%"></i></div></div>
+      <div class="card tile hl"><small>Almost there</small><b>Wildfire</b><span>2 of 3 streak days</span><div class="meter"><i style="width:67%"></i></div></div>
+      <div class="card tile hl"><small>Almost there</small><b>Chapter Climber</b><span>7 of 10 chapters</span><div class="meter"><i style="width:70%"></i></div></div>
+    </div>
+  </div>
+  <div class="panel" id="career" hidden>
+    <div class="tiers">
+      <div class="card tier-row done"><b>Intern</b><span class="muted">Reached</span></div>
+      <div class="card tier-row now"><b>Junior · current</b><span class="muted">2 courses · 70%</span></div>
+      <div class="card tier-row"><b>Mid</b><span class="muted">5 courses · 72%</span></div>
+      <div class="card tier-row"><b>Senior</b><span class="muted">10 courses · 75%</span></div>
+      <div class="card tier-row"><b>Staff</b><span class="muted">15 courses · 78%</span></div>
+      <div class="card tier-row"><b>Principal</b><span class="muted">20 courses · 80%</span></div>
+    </div>
+  </div>
+  <div class="panel" id="records" hidden>
+    <div class="grid">
+      <div class="card tile"><small>Best week</small><b>155 XP</b><span>Oct 26</span></div>
+      <div class="card tile"><small>Best day</small><b>140 XP</b><span>Nov 3</span></div>
+      <div class="card tile"><small>Chapters / week</small><b>4</b><span>Nov 2</span></div>
+      <div class="card tile"><small>Study / day</small><b>18 min</b><span>Oct 31</span></div>
+      <div class="card tile"><small>Longest session</small><b>7 min</b></div>
+      <div class="card tile"><small>Perfect quizzes</small><b>4</b></div>
+    </div>
+  </div>
+  <div class="panel" id="ach" hidden><p class="muted">The full achievement shelf, locked ones last.</p></div>
+
+  <p class="foot muted">Option C · Tier card + tabs. Static mockup with Ada Mentee's local numbers. No product code.</p>
+</main>
+<script>
+  document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== tab.dataset.tab; });
+  }));
+</script>
+</body>
+</html>

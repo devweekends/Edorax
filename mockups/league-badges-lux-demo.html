@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Edorax luxury league badge direction demo">
+  <title>Edorax league badges, luxury direction</title>
+  <style>
+    :root {
+      --ink: #131a2f;
+      --ink-soft: #2a3555;
+      --muted: #78829c;
+      --paper: #f6f7fb;
+      --panel: #ffffff;
+      --line: #dfe4ef;
+      --violet: #7768ef;
+      --gold: #d6aa55;
+      --display: "Arial", sans-serif;
+      --body: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      color: var(--ink);
+      background: var(--paper);
+      font-family: var(--body);
+    }
+
+    .shell { max-width: 1180px; margin: 0 auto; padding: 56px 28px 72px; }
+    .eyebrow { color: var(--violet); font-size: 12px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
+    h1, h2, p { margin: 0; }
+    h1 { max-width: 780px; margin-top: 12px; font-family: var(--display); font-size: clamp(38px, 6vw, 72px); line-height: .98; letter-spacing: -.06em; }
+    .lede { max-width: 640px; margin-top: 18px; color: var(--muted); font-size: 17px; line-height: 1.55; }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 24px;
+      align-items: stretch;
+      margin-top: 44px;
+    }
+
+    .panel { border: 1px solid var(--line); border-radius: 28px; background: var(--panel); box-shadow: 0 18px 50px rgba(22, 31, 58, .08); }
+    .showcase { min-height: 390px; padding: 30px; overflow: hidden; background: radial-gradient(circle at 76% 18%, rgba(119, 104, 239, .12), transparent 34%), #fff; }
+    .showcase h2 { font-family: var(--display); font-size: 28px; letter-spacing: -.04em; }
+    .showcase p { margin-top: 7px; color: var(--muted); font-size: 14px; }
+    .feature-row { display: flex; align-items: center; gap: 34px; margin-top: 42px; }
+    .feature-badge { width: 170px; height: 170px; flex: 0 0 auto; filter: drop-shadow(0 18px 20px rgba(19, 26, 47, .2)); }
+    .feature-copy { max-width: 300px; }
+    .feature-copy .label { color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    .feature-copy strong { display: block; margin-top: 8px; font-family: var(--display); font-size: 38px; letter-spacing: -.05em; }
+    .feature-copy span { display: block; margin-top: 10px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+
+    .journey { padding: 30px; background: var(--ink); color: #fff; }
+    .journey .eyebrow { color: #bdb6ff; }
+    .journey h2 { margin-top: 10px; font-family: var(--display); font-size: 27px; letter-spacing: -.04em; }
+    .journey p { margin-top: 10px; color: #aeb6cf; font-size: 14px; line-height: 1.5; }
+    .journey-list { display: grid; gap: 12px; margin-top: 28px; }
+    .journey-item { display: flex; align-items: center; gap: 12px; }
+    .journey-item .mini { width: 34px; height: 34px; }
+    .journey-item span { color: #aeb6cf; font-size: 13px; }
+    .journey-item strong { display: block; color: #fff; font-size: 14px; }
+
+    .section-head { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin: 52px 0 18px; }
+    .section-head h2 { font-family: var(--display); font-size: 28px; letter-spacing: -.04em; }
+    .section-head p { color: var(--muted); font-size: 13px; }
+    .badge-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .badge-card { min-height: 158px; display: grid; place-items: center; gap: 8px; padding: 18px 10px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); }
+    .badge-card svg { width: 70px; height: 70px; filter: drop-shadow(0 8px 8px rgba(19, 26, 47, .13)); }
+    .badge-card strong { font-size: 13px; }
+    .badge-card small { color: var(--muted); font-size: 11px; }
+
+    .note { margin-top: 20px; padding: 16px 18px; border-left: 3px solid var(--gold); color: var(--muted); background: rgba(214, 170, 85, .09); font-size: 13px; line-height: 1.55; }
+    .note strong { color: var(--ink); }
+
+    @media (max-width: 820px) {
+      .shell { padding: 36px 18px 54px; }
+      .hero { grid-template-columns: 1fr; }
+      .badge-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .feature-row { gap: 20px; }
+      .feature-badge { width: 130px; height: 130px; }
+    }
+
+    @media (max-width: 480px) {
+      .feature-row { align-items: flex-start; flex-direction: column; }
+      .feature-badge { width: 118px; height: 118px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <p class="eyebrow">Edorax · league insignias</p>
+    <h1>Progress that looks earned.</h1>
+    <p class="lede">A short visual demo for the ten-tier league journey. The direction uses heraldic silhouettes, restrained metal, and gemstone accents instead of text abbreviations.</p>
+
+    <section class="hero" aria-label="Badge direction preview">
+      <article class="panel showcase">
+        <h2>Current league</h2>
+        <p>Large badge treatment for the Global League card and promotion moments.</p>
+        <div class="feature-row">
+          <svg class="feature-badge" viewBox="0 0 48 48" aria-label="Aurora League badge" role="img">
+            <use href="#badge-AURORA"></use>
+          </svg>
+          <div class="feature-copy">
+            <span class="label">You are here</span>
+            <strong>Aurora</strong>
+            <span>2,500 XP to meet the achievement goal. Finish in the top 10% or reach the goal to move to Zenith.</span>
+          </div>
+        </div>
+      </article>
+
+      <aside class="panel journey">
+        <p class="eyebrow">The journey</p>
+        <h2>One league at a time.</h2>
+        <p>Current and next tiers get the emphasis. The rest stay legible without competing for attention.</p>
+        <div class="journey-list">
+          <div class="journey-item"><svg class="mini" viewBox="0 0 48 48"><use href="#badge-PLATINUM"></use></svg><div><strong>Platinum</strong><span>Completed</span></div></div>
+          <div class="journey-item"><svg class="mini" viewBox="0 0 48 48"><use href="#badge-AURORA"></use></svg><div><strong>Aurora</strong><span>You are here</span></div></div>
+          <div class="journey-item"><svg class="mini" viewBox="0 0 48 48"><use href="#badge-ZENITH"></use></svg><div><strong>Zenith</strong><span>Next · 3,200 XP</span></div></div>
+          <div class="journey-item"><svg class="mini" viewBox="0 0 48 48"><use href="#badge-DIAMOND"></use></svg><div><strong>Diamond</strong><span>Final league</span></div></div>
+        </div>
+      </aside>
+    </section>
+
+    <div class="section-head">
+      <div><h2>Ten marks, one system.</h2><p>Small-size treatment for rails, standings, and records.</p></div>
+      <p>Luxury heraldic direction</p>
+    </div>
+    <section class="badge-grid" aria-label="All league badges">
+      <div class="badge-card"><svg viewBox="0 0 48 48"><use href="#badge-BRONZE"></use></svg><strong>Bronze</strong><small>Entry</small></div>
+      <div class="badge-card"><svg viewBox="0 0 48 48"><use href="#badge-SILVER"></use></svg><strong>Silver</strong><small>Momentum</small></div>
+      <div class="badge-card"><svg viewBox="0 0 48 48"><use href="#badge-GOLD"></use></svg><strong>Gold</strong><small>Mastery</small></div>
+      <div class="badge-card"><svg viewBox="0 0 48 48"><use href="#badge-PLATINUM"></use></svg><strong>Platinum</strong><small>Precision</small></div>
+      <div class="badge-card"><svg viewBox="0 0 48 48"><use href="#badge-COBALT"></use></svg><strong>Cobalt</strong><small>Depth</small></div>
+      <div class="badge-card"><svg viewBox="0 0 48 48"><use href="#badge-JADE"></use></svg><strong>Jade</strong><small>Consistency</small></div>
+      <div class="badge-card"><svg viewBox="0 0 48 48"><use href="#badge-QUARTZ"></use></svg><strong>Quartz</strong><small>Clarity</small></div>
+      <div class="badge-card"><svg viewBox="0 0 48 48"><use href="#badge-AURORA"></use></svg><strong>Aurora</strong><small>Range</small></div>
+      <div class="badge-card"><svg viewBox="0 0 48 48"><use href="#badge-ZENITH"></use></svg><strong>Zenith</strong><small>Peak</small></div>
+      <div class="badge-card"><svg viewBox="0 0 48 48"><use href="#badge-DIAMOND"></use></svg><strong>Diamond</strong><small>Final</small></div>
+    </section>
+    <p class="note"><strong>Direction only.</strong> The demo uses inline SVG silhouettes and does not change the application badges. If this direction is approved, I’ll move the SVGs into the shared league UI and use the same marks across web, desktop, records, and promotion states.</p>
+  </main>
+
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+    <defs>
+      <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4c6a0"/><stop offset=".45" stop-color="#b7794b"/><stop offset="1" stop-color="#7c4526"/></linearGradient>
+      <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8fafc"/><stop offset=".45" stop-color="#aeb9c7"/><stop offset="1" stop-color="#64748b"/></linearGradient>
+      <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff1a8"/><stop offset=".45" stop-color="#e8b949"/><stop offset="1" stop-color="#a16207"/></linearGradient>
+      <linearGradient id="cobalt" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a9d4ff"/><stop offset=".45" stop-color="#3276c8"/><stop offset="1" stop-color="#174a91"/></linearGradient>
+      <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b6f3d8"/><stop offset=".45" stop-color="#35a77d"/><stop offset="1" stop-color="#17664d"/></linearGradient>
+      <linearGradient id="quartz" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#eadfff"/><stop offset=".45" stop-color="#a78bda"/><stop offset="1" stop-color="#6846a0"/></linearGradient>
+      <linearGradient id="aurora" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d3ffff"/><stop offset=".45" stop-color="#5fb7bd"/><stop offset="1" stop-color="#28747c"/></linearGradient>
+      <linearGradient id="zenith" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d9d7ff"/><stop offset=".45" stop-color="#665ed0"/><stop offset="1" stop-color="#38348c"/></linearGradient>
+      <linearGradient id="diamond" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e0f7ff"/><stop offset=".45" stop-color="#55aee8"/><stop offset="1" stop-color="#17628f"/></linearGradient>
+
+      <symbol id="badge-BRONZE" viewBox="0 0 48 48"><path d="M24 4 39 10v12c0 10.4-6.1 17.1-15 22-8.9-4.9-15-11.6-15-22V10L24 4Z" fill="url(#brass)" stroke="#5c351f" stroke-width="1.7"/><path d="m17 24 4.5 4.5L31.5 18" stroke="#fff0d9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="badge-SILVER" viewBox="0 0 48 48"><path d="M24 4 39 10v12c0 10.4-6.1 17.1-15 22-8.9-4.9-15-11.6-15-22V10L24 4Z" fill="url(#silver)" stroke="#526170" stroke-width="1.7"/><path d="m15 27 5-5 4 4 5-7 4 4" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="badge-GOLD" viewBox="0 0 48 48"><path d="m24 5 4.8 10 11 1.7-8 7.8 1.9 11-9.7-5.2-9.7 5.2 1.9-11-8-7.8 11-1.7L24 5Z" fill="url(#gold)" stroke="#8d5d08" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+      <symbol id="badge-PLATINUM" viewBox="0 0 48 48"><path d="M24 4 39 10v12c0 10.4-6.1 17.1-15 22-8.9-4.9-15-11.6-15-22V10L24 4Z" fill="#7893a2" stroke="#395362" stroke-width="1.7"/><path d="m14 19 5 13h10l5-13-10 6-10-6Z" fill="#effaff" fill-opacity=".9" stroke="#d9f4ff" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+      <symbol id="badge-COBALT" viewBox="0 0 48 48"><path d="M24 4 39 10v12c0 10.4-6.1 17.1-15 22-8.9-4.9-15-11.6-15-22V10L24 4Z" fill="url(#cobalt)" stroke="#123d7a" stroke-width="1.7"/><path d="M24 12v24M12 24h24M15.5 15.5l17 17M32.5 15.5l-17 17" stroke="#d8edff" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="badge-JADE" viewBox="0 0 48 48"><path d="M35 9C21 10 12 17 13 29c1 8 8 11 14 8 7-3 9-13 8-28Z" fill="url(#jade)" stroke="#15583f" stroke-width="1.7"/><path d="M14 34c5-8 10-13 18-18" stroke="#d8ffe9" stroke-width="2.5" stroke-linecap="round"/></symbol>
+      <symbol id="badge-QUARTZ" viewBox="0 0 48 48"><path d="m24 4 13 12-5 22H16l-5-22L24 4Z" fill="url(#quartz)" stroke="#5a3d8b" stroke-width="1.7" stroke-linejoin="round"/><path d="m24 4 2 34m11-22L24 19 11 16" stroke="#f4edff" stroke-width="1.4"/></symbol>
+      <symbol id="badge-AURORA" viewBox="0 0 48 48"><path d="M8 31c6-12 12-12 17 0 5 12 11 12 15 0" stroke="url(#aurora)" stroke-width="7" stroke-linecap="round"/><path d="M8 25c6-12 12-12 17 0 5 12 11 12 15 0" stroke="#e2ffff" stroke-width="2.6" stroke-linecap="round"/></symbol>
+      <symbol id="badge-ZENITH" viewBox="0 0 48 48"><path d="m24 4 4.2 12.3L41 21l-12.8 4.7L24 38l-4.2-12.3L7 21l12.8-4.7L24 4Z" fill="url(#zenith)" stroke="#302b79" stroke-width="1.7" stroke-linejoin="round"/><circle cx="38" cy="9" r="2" fill="#efeeff"/><circle cx="10" cy="34" r="1.5" fill="#efeeff"/></symbol>
+      <symbol id="badge-DIAMOND" viewBox="0 0 48 48"><path d="m24 4 14 13-14 27-14-27L24 4Z" fill="url(#diamond)" stroke="#105477" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 17h28M24 4l-4 13 4 27 4-27-4-13Z" stroke="#effcff" stroke-width="1.4"/></symbol>
+    </defs>
+  </svg>
+</body>
+</html>

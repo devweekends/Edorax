@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Edorax playful league badge direction">
+  <title>Edorax playful league badges</title>
+  <style>
+    :root {
+      --ink: #151d38;
+      --ink-2: #263252;
+      --muted: #78839d;
+      --paper: #f4f6fb;
+      --card: #ffffff;
+      --line: #dfe4ef;
+      --violet: #7064ee;
+      --gold: #c89a43;
+      --gold-light: #f8e7af;
+      --display: Inter, ui-sans-serif, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--paper); font-family: var(--display); }
+    .shell { max-width: 1180px; margin: 0 auto; padding: 48px 24px 70px; }
+    .eyebrow { color: var(--violet); font-size: 11px; font-weight: 850; letter-spacing: .18em; text-transform: uppercase; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { max-width: 720px; margin-top: 12px; font-size: clamp(38px, 6vw, 70px); line-height: .96; letter-spacing: -.065em; }
+    .lede { max-width: 650px; margin-top: 18px; color: var(--muted); font-size: 16px; line-height: 1.55; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(300px, .92fr); gap: 18px; margin-top: 42px; }
+    .panel { border: 1px solid var(--line); border-radius: 26px; background: var(--card); box-shadow: 0 18px 45px rgba(21, 29, 56, .08); }
+    .hero-card { min-height: 380px; padding: 28px; background: radial-gradient(circle at 77% 22%, rgba(112, 100, 238, .14), transparent 35%), var(--card); }
+    .hero-card h2 { margin-top: 11px; font-size: 28px; letter-spacing: -.045em; }
+    .hero-card > p { max-width: 430px; margin-top: 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .hero-row { display: flex; align-items: center; gap: 30px; margin-top: 34px; }
+    .hero-badge { width: 172px; height: 172px; filter: drop-shadow(0 10px 11px rgba(21, 29, 56, .15)); }
+    .hero-copy small { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    .hero-copy strong { display: block; margin-top: 7px; font-size: 42px; letter-spacing: -.065em; }
+    .hero-copy p { max-width: 265px; margin-top: 9px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .hero-copy .goal { display: inline-flex; align-items: center; gap: 7px; margin-top: 16px; padding: 7px 10px; border: 1px solid #bdb7ff; border-radius: 999px; color: #5146bd; background: #f0efff; font-size: 11px; font-weight: 800; }
+    .journey-card { padding: 28px; color: #fff; background: var(--ink); }
+    .journey-card .eyebrow { color: #c2bcff; }
+    .journey-card h2 { margin-top: 9px; font-size: 27px; letter-spacing: -.045em; }
+    .journey-card > p { margin-top: 9px; color: #b5bfd8; font-size: 13px; line-height: 1.5; }
+    .journey { display: grid; gap: 10px; margin-top: 24px; }
+    .journey-row { display: flex; align-items: center; gap: 10px; }
+    .journey-row svg { width: 29px; height: 29px; }
+    .journey-row strong { display: block; font-size: 12px; }
+    .journey-row span { display: block; margin-top: 2px; color: #aeb8d1; font-size: 10px; }
+    .journey-row.current strong { color: #fff; }
+    .journey-row.current svg { width: 38px; height: 38px; }
+    .section { margin-top: 40px; }
+    .section-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 15px; }
+    .section-head h2 { font-size: 25px; letter-spacing: -.04em; }
+    .section-head p { color: var(--muted); font-size: 12px; }
+    .rail-panel { padding: 24px; overflow: hidden; }
+    .rail { display: flex; min-width: 720px; align-items: center; }
+    .rail-item { display: flex; min-width: 0; flex: 1; align-items: center; }
+    .rail-item:not(:last-child)::after { content: ""; height: 2px; flex: 1; background: var(--line); }
+    .rail-item.completed:not(:last-child)::after, .rail-item.current:not(:last-child)::after { background: var(--violet); }
+    .rail-item svg { width: 31px; height: 31px; flex: 0 0 auto; }
+    .rail-item.current svg { width: 42px; height: 42px; }
+    .rail-labels { display: flex; min-width: 720px; gap: 5px; margin-top: 9px; text-align: center; }
+    .rail-labels span { flex: 1; color: var(--muted); font-size: 10px; }
+    .rail-labels .current { color: var(--ink); font-weight: 800; }
+    .rail-note { margin-top: 18px; padding: 13px 15px; border-left: 3px solid var(--gold); color: var(--muted); background: #fffaf0; font-size: 12px; line-height: 1.5; }
+    .contexts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .context-card { min-height: 190px; padding: 19px; border: 1px solid var(--line); border-radius: 19px; background: var(--card); }
+    .context-card h3 { font-size: 14px; letter-spacing: -.02em; }
+    .context-card > p { margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .mini-row { display: flex; align-items: center; gap: 9px; margin-top: 22px; }
+    .mini-row svg { width: 34px; height: 34px; }
+    .mini-row strong { display: block; font-size: 12px; }
+    .mini-row small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; }
+    .progress { height: 7px; margin-top: 17px; overflow: hidden; border-radius: 999px; background: #e7eafa; }
+    .progress i { display: block; width: 68%; height: 100%; border-radius: inherit; background: var(--violet); }
+    .result { display: flex; align-items: center; gap: 8px; margin-top: 22px; color: var(--ink-2); font-size: 11px; font-weight: 800; }
+    .result svg { width: 33px; height: 33px; }
+    .scores { display: grid; grid-template-columns: 1.35fr repeat(4, 1fr); margin-top: 18px; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; font-size: 11px; }
+    .scores > * { min-height: 39px; display: flex; align-items: center; padding: 9px 11px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .scores > *:nth-child(5n) { border-right: 0; }
+    .scores > *:nth-last-child(-n+5) { border-bottom: 0; }
+    .scores .head { color: var(--muted); background: #f7f8fc; font-weight: 800; }
+    .scores .score { justify-content: center; color: #4f46c2; font-size: 14px; font-weight: 900; }
+    .footer-note { margin-top: 26px; padding: 15px 17px; border-left: 3px solid var(--gold); color: var(--muted); background: rgba(200, 154, 67, .1); font-size: 12px; line-height: 1.5; }
+    .footer-note strong { color: var(--ink); }
+    @media (max-width: 860px) { .hero, .contexts { grid-template-columns: 1fr; } }
+    @media (max-width: 620px) { .shell { padding: 34px 16px 50px; } .hero-row { align-items: flex-start; flex-direction: column; } .hero-badge { width: 132px; height: 132px; } .hero-copy strong { font-size: 36px; } .rail-panel { overflow-x: auto; } .scores { grid-template-columns: 1.35fr repeat(4, .75fr); font-size: 9px; } .scores > * { padding: 8px 5px; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <p class="eyebrow">Edorax · playful league badges</p>
+    <h1>Progress should feel fun.</h1>
+    <p class="lede">Bright flat colors, friendly symbols, rounded shapes, and clear silhouettes that stay readable across the league journey.</p>
+
+    <section class="hero" aria-label="Playful enamel league preview">
+      <article class="panel hero-card">
+        <p class="eyebrow">Current league</p>
+        <h2>The badge should feel like a high five.</h2>
+        <p>One bold symbol. One cheerful color. One clear place in the journey.</p>
+        <div class="hero-row">
+          <svg class="hero-badge" viewBox="0 0 48 48" role="img" aria-label="Aurora League badge"><use href="#badge-AURORA"></use></svg>
+          <div class="hero-copy"><small>You are here</small><strong>Aurora</strong><p>2,500 XP to meet the goal. Finish in the top 10% or reach the target to move to Zenith.</p><span class="goal">Target met · 2,500 / 2,500 XP</span></div>
+        </div>
+      </article>
+      <aside class="panel journey-card">
+        <p class="eyebrow">The journey</p>
+        <h2>One league at a time.</h2>
+        <p>Current and next are loud. Completed and future tiers stay legible without making the page feel heavy.</p>
+        <div class="journey">
+          <div class="journey-row"><svg viewBox="0 0 48 48"><use href="#badge-PLATINUM"></use></svg><div><strong>Platinum</strong><span>Completed</span></div></div>
+          <div class="journey-row current"><svg viewBox="0 0 48 48"><use href="#badge-AURORA"></use></svg><div><strong>Aurora</strong><span>You are here</span></div></div>
+          <div class="journey-row"><svg viewBox="0 0 48 48"><use href="#badge-ZENITH"></use></svg><div><strong>Zenith</strong><span>Next · 3,200 XP</span></div></div>
+          <div class="journey-row"><svg viewBox="0 0 48 48"><use href="#badge-DIAMOND"></use></svg><div><strong>Diamond</strong><span>Final league</span></div></div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="section" aria-labelledby="rail-heading">
+      <div class="section-head"><div><h2 id="rail-heading">The full ten-tier rail</h2><p>All ten marks stay recognizable at small UI size.</p></div><p>Small UI · 10/10</p></div>
+      <div class="panel rail-panel">
+        <div class="rail">
+          <div class="rail-item completed"><svg viewBox="0 0 48 48"><use href="#badge-BRONZE"></use></svg></div><div class="rail-item completed"><svg viewBox="0 0 48 48"><use href="#badge-SILVER"></use></svg></div><div class="rail-item completed"><svg viewBox="0 0 48 48"><use href="#badge-GOLD"></use></svg></div><div class="rail-item completed"><svg viewBox="0 0 48 48"><use href="#badge-PLATINUM"></use></svg></div><div class="rail-item current"><svg viewBox="0 0 48 48"><use href="#badge-COBALT"></use></svg></div><div class="rail-item current"><svg viewBox="0 0 48 48"><use href="#badge-JADE"></use></svg></div><div class="rail-item current"><svg viewBox="0 0 48 48"><use href="#badge-QUARTZ"></use></svg></div><div class="rail-item current"><svg viewBox="0 0 48 48"><use href="#badge-AURORA"></use></svg></div><div class="rail-item"><svg viewBox="0 0 48 48"><use href="#badge-ZENITH"></use></svg></div><div class="rail-item"><svg viewBox="0 0 48 48"><use href="#badge-DIAMOND"></use></svg></div>
+        </div>
+        <div class="rail-labels"><span>Bronze</span><span>Silver</span><span>Gold</span><span>Platinum</span><span>Cobalt</span><span>Jade</span><span>Quartz</span><span>Aurora</span><span>Zenith</span><span>Diamond</span></div>
+        <p class="rail-note"><strong>Why this works:</strong> the flat colors and bold silhouettes stay friendly at 24px, while the tier order remains obvious without a premium frame.</p>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="contexts-heading">
+      <div class="section-head"><div><h2 id="contexts-heading">Four places it has to work.</h2><p>One visual system, different jobs.</p></div><p>Journey · Premium · Distinct</p></div>
+      <div class="contexts">
+        <article class="context-card"><h3>Global League card</h3><p>Big enough to celebrate without taking over the page.</p><div class="mini-row"><svg viewBox="0 0 48 48"><use href="#badge-AURORA"></use></svg><div><strong>Aurora League</strong><small>Target met · 2,500 / 2,500 XP</small></div></div><div class="progress"><i></i></div></article>
+        <article class="context-card"><h3>Dense leaderboard row</h3><p>Readable at 32px beside name, rank, and XP.</p><div class="mini-row"><svg viewBox="0 0 48 48"><use href="#badge-ZENITH"></use></svg><div><strong>#03 · Zenith</strong><small>Top 10% promotion zone</small></div></div><div class="result"><svg viewBox="0 0 48 48"><use href="#badge-ZENITH"></use></svg><span>Promoted by rank</span></div></article>
+        <article class="context-card"><h3>Promotion result</h3><p>Premium enough for the moment that makes the week feel real.</p><div class="result"><svg viewBox="0 0 48 48"><use href="#badge-AURORA"></use></svg><span>Aurora → Zenith</span></div><div class="mini-row"><svg viewBox="0 0 48 48"><use href="#badge-ZENITH"></use></svg><div><strong>Achievement promotion</strong><small>Weekly target reached</small></div></div></article>
+      </div>
+    </section>
+
+    <div class="scores"><div class="head">Playful league badges</div><div class="head">Small UI</div><div class="head">Journey</div><div class="head">Playful</div><div class="head">Distinct</div><div>Result</div><div class="score">10/10</div><div class="score">10/10</div><div class="score">10/10</div><div class="score">10/10</div></div>
+    <p class="footer-note"><strong>Demo only.</strong> This is the flatter, more playful direction. No application badge code has changed.</p>
+  </main>
+
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+    <linearGradient id="enamel-bronze" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#fff4c4"/><stop offset=".12" stop-color="#d39b61"/><stop offset=".72" stop-color="#b7794b"/><stop offset="1" stop-color="#7c4526"/></linearGradient>
+    <linearGradient id="enamel-silver" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".35" stop-color="#c8d2de"/><stop offset="1" stop-color="#64748b"/></linearGradient>
+    <linearGradient id="enamel-gold" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#fff4b7"/><stop offset=".28" stop-color="#f2c54c"/><stop offset="1" stop-color="#a16207"/></linearGradient>
+    <linearGradient id="enamel-platinum" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#f2fcff"/><stop offset=".35" stop-color="#a5becb"/><stop offset="1" stop-color="#476273"/></linearGradient>
+    <linearGradient id="enamel-cobalt" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#d0e7ff"/><stop offset=".35" stop-color="#418bdf"/><stop offset="1" stop-color="#174a91"/></linearGradient>
+    <linearGradient id="enamel-jade" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#d4ffe8"/><stop offset=".35" stop-color="#50c795"/><stop offset="1" stop-color="#17664d"/></linearGradient>
+    <linearGradient id="enamel-quartz" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#f3edff"/><stop offset=".35" stop-color="#b99be9"/><stop offset="1" stop-color="#6846a0"/></linearGradient>
+    <linearGradient id="enamel-aurora" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#d9ffff"/><stop offset=".35" stop-color="#70d4d2"/><stop offset="1" stop-color="#28747c"/></linearGradient>
+    <linearGradient id="enamel-zenith" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#f0efff"/><stop offset=".35" stop-color="#8079e5"/><stop offset="1" stop-color="#38348c"/></linearGradient>
+    <linearGradient id="enamel-diamond" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#e9fbff"/><stop offset=".35" stop-color="#72c5f0"/><stop offset="1" stop-color="#17628f"/></linearGradient>
+    <symbol id="badge-BRONZE" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18.5" fill="#c87945" stroke="#ffffff" stroke-width="1.5"/><path d="M24 10 35 15v9c0 7-4.4 11.5-11 15-6.6-3.5-11-8-11-15v-9l11-5Z" fill="none" stroke="#fff8df" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="badge-SILVER" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18.5" fill="#b7c4d2" stroke="#ffffff" stroke-width="1.5"/><path d="M12 27c0-8 5-13 12-13s12 5 12 13c0 5-4 9-12 9s-12-4-12-9Z" fill="none" stroke="#fff8df" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="badge-GOLD" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18.5" fill="#f0b936" stroke="#ffffff" stroke-width="1.5"/><path d="m24 8 3.5 8 8.5.8-6.4 5.6 1.9 8.3-7.5-4.4-7.5 4.4 1.9-8.3-6.4-5.6 8.5-.8L24 8Z" fill="none" stroke="#fff8df" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="badge-PLATINUM" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18.5" fill="#91a8b8" stroke="#ffffff" stroke-width="1.5"/><path d="m13 14 11-6 11 6v13l-11 6-11-6V14Z" fill="none" stroke="#fff8df" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="badge-COBALT" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18.5" fill="#3276c8" stroke="#ffffff" stroke-width="1.5"/><path d="M24 8v32M8 24h32M13 13l22 22M35 13 13 35" fill="none" stroke="#fff8df" stroke-width="2.25" stroke-linecap="round"/></symbol>
+    <symbol id="badge-JADE" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18.5" fill="#35a77d" stroke="#ffffff" stroke-width="1.5"/><path d="M34 10c-12 1-20 7-20 17 0 6 5 10 10 7 7-4 10-12 10-24Z" fill="none" stroke="#fff8df" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="badge-QUARTZ" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18.5" fill="#a78bda" stroke="#ffffff" stroke-width="1.5"/><path d="m24 7 10 9-4 19H18l-4-19 10-9Z" fill="none" stroke="#fff8df" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="badge-AURORA" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18.5" fill="#5fb7bd" stroke="#ffffff" stroke-width="1.5"/><path d="M9 29c5-10 10-10 15 0s10 10 15 0M9 21c5-10 10-10 15 0s10 10 15 0" fill="none" stroke="#fff8df" stroke-width="2.25" stroke-linecap="round"/></symbol>
+    <symbol id="badge-ZENITH" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18.5" fill="#665ed0" stroke="#ffffff" stroke-width="1.5"/><path d="m24 7 4 12 13 5-13 5-4 12-4-12-13-5 13-5 4-12Z" fill="none" stroke="#fff8df" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="badge-DIAMOND" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18.5" fill="#55aee8" stroke="#ffffff" stroke-width="1.5"/><path d="m24 7 12 11-12 23-12-23L24 7Z" fill="none" stroke="#fff8df" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs></svg>
+</body>
+</html>

@@ -166,6 +166,29 @@ export function mergeCheckpointPlans(
   return merged;
 }
 
+/** Cooldown after a failed checkpoint-plan request: wait out the server's minute window on a 429. */
+export const CHECKPOINT_PLAN_RATE_LIMIT_COOLDOWN_MS = 60_000;
+export const CHECKPOINT_PLAN_ERROR_COOLDOWN_MS = 30_000;
+
+export function checkpointPlanCooldownMs(status: number | undefined): number {
+  return status === 429 ? CHECKPOINT_PLAN_RATE_LIMIT_COOLDOWN_MS : CHECKPOINT_PLAN_ERROR_COOLDOWN_MS;
+}
+
+/**
+ * Whether a new checkpoint-plan request may start for a chapter. Only one request runs at a time,
+ * because every sentence asks again: overlapping windows would be planned twice and crowd the
+ * checkpoints, and after a failure each sentence would retry at once.
+ */
+export function canStartCheckpointPlan(params: {
+  inflightForChapter: number;
+  blockedUntil: number | undefined;
+  now?: number;
+}): boolean {
+  if (params.inflightForChapter > 0) return false;
+  const now = params.now ?? Date.now();
+  return !(typeof params.blockedUntil === "number" && params.blockedUntil > now);
+}
+
 /** Returns the next unplanned window start for the active position or approaching lookahead boundary. */
 export function getNextUnplannedWindowStart(params: {
   currentIndex: number;

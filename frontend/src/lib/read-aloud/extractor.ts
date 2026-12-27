@@ -347,6 +347,20 @@ function normalizeWithOffsetMap(raw: string): { normalized: string; toRawOffset:
   return { normalized, toRawOffset };
 }
 
+const GENERIC_VISUAL_TITLES = new Set(["diagram", "walkthrough", "interactive visual", "visual", "figure"]);
+
+/**
+ * True when a diagram's visible title adds nothing when spoken: it repeats the section heading the
+ * learner just heard, or it is only a generic label such as "Walkthrough".
+ */
+export function isRedundantVisualTitle(text: string, sectionHeading: string, label: string): boolean {
+  const norm = (value: string) => value.trim().toLowerCase().replace(/[.:]+$/, "").replace(/\s+/g, " ");
+  const title = norm(text);
+  if (!title) return false;
+  if (GENERIC_VISUAL_TITLES.has(title) || title === norm(label)) return true;
+  return Boolean(sectionHeading) && title === norm(sectionHeading);
+}
+
 function collectStandaloneVisualAndCodeContainers(
   article: HTMLElement,
   options: ExtractOptions,
@@ -367,6 +381,9 @@ function collectStandaloneVisualAndCodeContainers(
   const selected: Array<{ el: Element; kind: "diagram" | "code"; label: string }> = [];
   for (const el of candidates) {
     if (alreadyAttached.has(el)) continue;
+    // A diagram attached to its title sentence still has inner containers (one per colour theme);
+    // they belong to that diagram, not to new ones.
+    if (Array.from(alreadyAttached).some((attached) => attached.contains(el))) continue;
     if (selected.some((existing) => existing.el.contains(el))) continue;
     if (
       typeof el.closest === "function" &&
@@ -449,6 +466,11 @@ export function extractArticleSentences(
       group.block.closest("[data-must-read]") &&
       /^(optional reading|mandatory reading|about \d+ min|open reading)$/i.test(normalized.trim())
     ) {
+      continue;
+    }
+
+    if (actInfo?.kind === "diagram" && isRedundantVisualTitle(normalized, currentSectionHeading, actInfo.label)) {
+      // The pause still happens: the diagram is picked up as a standalone visual below.
       continue;
     }
 

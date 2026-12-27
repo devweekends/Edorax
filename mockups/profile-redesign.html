@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profile redesign mock - Edorax</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #e3e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #4f46e5;
+    --primary-soft: #eef2ff;
+    --ok: #15803d;
+    --ok-soft: #dcfce7;
+    --warn: #b45309;
+    --warn-soft: #fef3c7;
+    --hero: #0b1220;
+    --hero-2: #172033;
+    --radius: 18px;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px rgba(15, 23, 42, .05);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+  .app { display: flex; min-height: 100vh; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 244px; flex: 0 0 244px; background: var(--surface);
+    border-right: 1px solid var(--border); padding: 18px 12px;
+    display: flex; flex-direction: column; gap: 22px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 10px; font-weight: 800; font-size: 22px; letter-spacing: -.04em; }
+  .brand .mark { width: 10px; height: 10px; border-radius: 3px; background: var(--primary); transform: rotate(45deg); }
+  .nav-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: #94a3b8; padding: 0 10px 6px; }
+  .nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; font-size: 14px; color: #334155; }
+  .nav a .dot { width: 16px; height: 16px; border-radius: 5px; background: #e2e8f0; }
+  .nav a.active { background: var(--primary-soft); color: var(--primary); font-weight: 650; }
+  .nav a.active .dot { background: var(--primary); }
+  .nav .soon { margin-left: auto; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #94a3b8; background: #eef2f7; padding: 2px 6px; border-radius: 999px; }
+  .sidebar-footer { margin-top: auto; display: flex; align-items: center; gap: 9px; padding: 10px 8px 0; border-top: 1px solid var(--border); }
+  .avatar-sm { width: 32px; height: 32px; border-radius: 50%; background: #0f172a; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+  .sidebar-footer p { margin: 0; font-size: 12px; font-weight: 650; }
+  .sidebar-footer span { font-size: 10px; color: var(--muted); }
+
+  /* Main */
+  .main { flex: 1; min-width: 0; }
+  .topbar { height: 52px; display: flex; align-items: center; justify-content: flex-end; gap: 18px; padding: 0 24px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,.7); font-size: 12px; color: var(--muted); }
+  .topbar .pill { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: #334155; }
+  .topbar .tier { color: var(--primary); font-weight: 700; }
+  .page { max-width: 1180px; margin: 0 auto; padding: 28px 28px 44px; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+  .page-head h1 { margin: 0; font-size: 38px; letter-spacing: -.045em; line-height: 1.05; }
+  .page-head p { margin: 7px 0 0; color: var(--muted); font-size: 15px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: #1e293b; font-size: 13px; font-weight: 650; padding: 9px 14px; cursor: pointer; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card-pad { padding: 20px; }
+  .section-title { margin: 0; font-size: 15px; font-weight: 750; letter-spacing: -.01em; }
+  .section-sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .label { font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: .12em; color: #8492a6; }
+
+  /* Hero */
+  .hero { position: relative; overflow: hidden; border: 0; border-radius: 22px; background: linear-gradient(135deg, var(--hero) 0%, var(--hero-2) 60%, #1d2b45 100%); color: #fff; padding: 26px 28px; display: flex; align-items: center; justify-content: space-between; gap: 22px; box-shadow: 0 12px 34px rgba(11, 18, 32, .22); }
+  .hero::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 82% -20%, rgba(129, 140, 248, .35), transparent 55%); pointer-events: none; }
+  .hero-left { display: flex; align-items: center; gap: 20px; position: relative; z-index: 1; min-width: 0; }
+  .character { width: 132px; height: 132px; border-radius: 50%; background: radial-gradient(circle at 30% 25%, #334155, #0f172a 70%); border: 2px solid rgba(255,255,255,.18); display: grid; place-items: center; flex: 0 0 auto; box-shadow: 0 0 0 8px rgba(255,255,255,.04); }
+  .character svg { width: 112px; height: 112px; }
+  .hero h2 { margin: 0; font-size: 32px; letter-spacing: -.04em; line-height: 1.05; }
+  .hero .headline { margin: 7px 0 0; color: rgba(255,255,255,.72); font-size: 14px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+  .badge.light { background: rgba(255,255,255,.1); color: rgba(255,255,255,.92); border: 1px solid rgba(255,255,255,.14); }
+  .badge.green { background: rgba(74, 222, 128, .14); color: #86efac; border: 1px solid rgba(74, 222, 128, .25); }
+  .hero-actions { display: flex; flex-direction: column; gap: 8px; min-width: 170px; }
+  .hero-actions .btn { width: 100%; }
+  .hero-actions .btn.primary { background: #4f46e5; border-color: #4f46e5; color: #fff; box-shadow: 0 8px 20px rgba(79, 70, 229, .35); }
+  .hero-actions .btn.secondary { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); color: #fff; }
+
+  /* Milestone */
+  .milestone { margin-top: 16px; padding: 20px 22px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: center; }
+  .milestone .path { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .path-step { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 650; color: #94a3b8; }
+  .path-step.done { color: var(--primary); }
+  .path-step.current { color: var(--text); }
+  .path-node { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #cbd5e1; background: #fff; }
+  .path-step.done .path-node { background: var(--primary); border-color: var(--primary); }
+  .path-step.current .path-node { background: #fff; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+  .path-line { width: 26px; height: 2px; background: #e2e8f0; }
+  .path-line.done { background: var(--primary); }
+  .reqs { display: grid; gap: 7px; margin-top: 14px; }
+  .req { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #475569; }
+  .req .tick { width: 16px; height: 16px; border-radius: 50%; background: #e2e8f0; display: grid; place-items: center; font-size: 9px; font-weight: 800; color: #94a3b8; }
+  .req .tick.done { background: var(--ok-soft); color: var(--ok); }
+  .req strong { color: var(--text); font-weight: 650; }
+  .progress { height: 9px; border-radius: 999px; background: #edf1f7; overflow: hidden; margin-top: 14px; }
+  .progress > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #6366f1, #4f46e5); }
+  .milestone .side { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  .milestone .side .big { font-size: 30px; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
+  .milestone .side .big span { color: #94a3b8; font-size: 15px; font-weight: 600; letter-spacing: 0; }
+
+  /* Proof */
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 22px 2px 10px; }
+  .section-head a { font-size: 12px; font-weight: 650; color: var(--primary); }
+  .proof-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .proof-card { padding: 15px; display: flex; flex-direction: column; gap: 10px; min-height: 132px; }
+  .proof-icon { width: 34px; height: 34px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-size: 15px; font-weight: 800; }
+  .proof-card h3 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+  .proof-card p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .proof-card .meta { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tag { font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: .08em; padding: 3px 7px; border-radius: 999px; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.muted { background: #eef2f7; color: #64748b; }
+  .proof-card.empty { border-style: dashed; background: #fbfcfe; }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+  .stat { padding: 16px; display: flex; flex-direction: column; gap: 9px; }
+  .stat .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .stat .value { font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+  .stat .value small { font-size: 12px; font-weight: 600; color: #94a3b8; letter-spacing: 0; }
+  .stat .cap { font-size: 11px; font-weight: 650; color: var(--muted); }
+  .stat .bar { height: 7px; border-radius: 999px; background: #edf1f7; overflow: hidden; }
+  .stat .bar span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+  .league { display: flex; align-items: center; gap: 8px; }
+  .league .medal { width: 30px; height: 30px; border-radius: 50%; background: #fef3c7; color: #b45309; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+
+  /* Activity */
+  .two-col { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+  .activity { padding: 18px; }
+  .heatmap { display: grid; grid-template-rows: repeat(7, 13px); grid-auto-flow: column; grid-auto-columns: 13px; gap: 3px; margin-top: 14px; overflow-x: auto; padding-bottom: 2px; }
+  .heatmap span { width: 13px; height: 13px; border-radius: 3px; background: #edf1f7; }
+  .heatmap span.l1 { background: #c7d2fe; }
+  .heatmap span.l2 { background: #a5b4fc; }
+  .heatmap span.l3 { background: #818cf8; }
+  .heatmap span.l4 { background: #4f46e5; }
+  .heat-legend { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 10px; color: #94a3b8; }
+  .heat-legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  .week-list { display: grid; gap: 10px; margin-top: 12px; }
+  .week-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+  .week-item span:first-child { color: var(--muted); }
+  .week-item strong { font-weight: 700; }
+
+  /* Records + achievements */
+  .record-list { display: grid; gap: 8px; margin-top: 12px; }
+  .record-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); }
+  .record-icon { width: 28px; height: 28px; border-radius: 8px; background: #eef2ff; color: var(--primary); display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+  .record-row .t { flex: 1; min-width: 0; }
+  .record-row .t p { margin: 0; font-size: 12px; color: var(--muted); }
+  .record-row .t strong { display: block; font-size: 13px; font-weight: 700; margin-top: 1px; }
+  .ach-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .ach { border: 1px solid var(--border); border-radius: 11px; padding: 10px; background: var(--surface-2); }
+  .ach.hot { border-color: #c7d2fe; background: #f5f7ff; }
+  .ach .top { display: flex; align-items: center; gap: 7px; }
+  .ach .ico { width: 26px; height: 26px; border-radius: 7px; background: #eef2ff; color: var(--primary); display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+  .ach p { margin: 0; font-size: 11.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ach small { font-size: 10px; color: var(--muted); }
+  .ach .bar { height: 5px; border-radius: 999px; background: #e9eef6; margin-top: 8px; overflow: hidden; }
+  .ach .bar span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+  .ach .foot { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; font-size: 9.5px; color: #94a3b8; }
+  .ach.locked { opacity: .72; }
+  .ach.locked .ico { background: #eef2f7; color: #94a3b8; }
+  .footer-note { margin: 22px 0 0; text-align: center; font-size: 11px; color: #94a3b8; }
+
+  /* Responsive */
+  @media (max-width: 1080px) {
+    .sidebar { display: none; }
+    .proof-grid { grid-template-columns: 1fr 1fr; }
+    .two-col { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    .page { padding: 20px 16px 36px; }
+    .page-head { flex-direction: column; align-items: flex-start; }
+    .page-head h1 { font-size: 30px; }
+    .hero { flex-direction: column; align-items: flex-start; padding: 20px; }
+    .hero h2 { font-size: 26px; }
+    .character { width: 104px; height: 104px; }
+    .character svg { width: 88px; height: 88px; }
+    .hero-actions { width: 100%; flex-direction: row; }
+    .milestone { grid-template-columns: 1fr; }
+    .milestone .side { text-align: left; align-items: flex-start; }
+    .proof-grid, .stats, .ach-grid { grid-template-columns: 1fr; }
+    .topbar { padding: 0 14px; gap: 10px; overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="mark"></span>edorax</div>
+    <div>
+      <div class="nav-label">Explore</div>
+      <nav class="nav">
+        <a href="#"><span class="dot"></span>Audiobooks</a>
+        <a href="#"><span class="dot"></span>Labs</a>
+        <a href="#"><span class="dot"></span>Practice <span class="soon">Soon</span></a>
+        <a href="#"><span class="dot"></span>Puzzles <span class="soon">Soon</span></a>
+        <a href="#"><span class="dot"></span>On-call tutor <span class="soon">Soon</span></a>
+      </nav>
+    </div>
+    <div>
+      <div class="nav-label">You</div>
+      <nav class="nav">
+        <a href="#"><span class="dot"></span>My learning <span class="soon">1</span></a>
+        <a href="#"><span class="dot"></span>Progress</a>
+        <a href="#" class="active"><span class="dot"></span>Profile</a>
+        <a href="#"><span class="dot"></span>Leaderboard</a>
+        <a href="#"><span class="dot"></span>Your questions</a>
+      </nav>
+    </div>
+    <div class="sidebar-footer">
+      <div class="avatar-sm">FM</div>
+      <div><p>Faisal Misbah</p><span>Learner workspace</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <span class="pill">1 day streak</span>
+      <span class="pill">Level 1</span>
+      <span class="pill tier">Intern</span>
+      <span class="pill">145 credits</span>
+    </div>
+
+    <div class="page">
+      <header class="page-head">
+        <div>
+          <h1>Profile</h1>
+          <p>This is what the public sees on your shared profile page.</p>
+        </div>
+        <button class="btn">Edit in settings</button>
+      </header>
+
+      <!-- Hero -->
+      <section class="hero">
+        <div class="hero-left">
+          <div class="character" aria-label="Dot, your learning character">
+            <svg viewBox="0 0 120 120" role="img" aria-hidden="true">
+              <defs>
+                <radialGradient id="dotYellow" cx="34%" cy="26%" r="78%">
+                  <stop offset="0%" stop-color="#FFE45C"/>
+                  <stop offset="60%" stop-color="#FFD23F"/>
+                  <stop offset="100%" stop-color="#F4C21F"/>
+                </radialGradient>
+              </defs>
+              <circle cx="60" cy="60" r="52" fill="url(#dotYellow)"/>
+              <rect x="29" y="48" width="62" height="15" rx="7.5" fill="#0B1220"/>
+              <rect x="35" y="52" width="19" height="7" rx="3.5" fill="#4F46E5"/>
+              <rect x="66" y="52" width="19" height="7" rx="3.5" fill="#4F46E5"/>
+              <path d="M41 78 Q60 92 79 78" stroke="#0B1220" stroke-width="5" fill="none" stroke-linecap="round"/>
+              <path d="M50 103 L41 96 L41 110 Z" fill="#4F46E5"/>
+              <path d="M70 103 L79 96 L79 110 Z" fill="#4F46E5"/>
+              <circle cx="60" cy="103" r="4.5" fill="#4F46E5"/>
+            </svg>
+          </div>
+          <div>
+            <h2>Faisal Misbah</h2>
+            <p class="headline">Full-stack developer in progress. Learning in public.</p>
+            <div class="badges">
+              <span class="badge light">Intern</span>
+              <span class="badge green">Verified learner</span>
+              <span class="badge light">1 day streak</span>
+            </div>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button class="btn primary">Share profile</button>
+          <button class="btn secondary">Download card</button>
+        </div>
+      </section>
+
+      <!-- Next milestone -->
+      <section class="card milestone">
+        <div>
+          <div class="label">Next milestone</div>
+          <div style="display:flex;align-items:baseline;gap:8px;margin-top:3px">
+            <h3 style="margin:0;font-size:22px;letter-spacing:-.03em">Junior</h3>
+            <span style="font-size:12px;color:var(--muted)">1 course and 80% quiz mastery away</span>
+          </div>
+          <div class="path" aria-label="Career path">
+            <span class="path-step done"><span class="path-node"></span>Intern</span>
+            <span class="path-line done"></span>
+            <span class="path-step current"><span class="path-node"></span>Junior</span>
+            <span class="path-line"></span>
+            <span class="path-step"><span class="path-node"></span>Mid</span>
+            <span class="path-line"></span>
+            <span class="path-step"><span class="path-node"></span>Senior</span>
+            <span class="path-line"></span>
+            <span class="path-step"><span class="path-node"></span>Staff</span>
+            <span class="path-line"></span>
+            <span class="path-step"><span class="path-node"></span>Principal</span>
+          </div>
+          <div class="reqs">
+            <div class="req"><span class="tick done">✓</span><span><strong>1 of 2</strong> courses completed</span></div>
+            <div class="req"><span class="tick">2</span><span><strong>80%</strong> average quiz score across completed courses</span></div>
+          </div>
+          <div class="progress"><span style="width:50%"></span></div>
+        </div>
+        <div class="side">
+          <div class="big">50<span>%</span></div>
+          <div style="font-size:11px;color:var(--muted)">to Junior</div>
+          <button class="btn primary" style="margin-top:4px">Browse courses</button>
+        </div>
+      </section>
+
+      <!-- Proof of work -->
+      <div class="section-head">
+        <h2 class="section-title">Proof of work</h2>
+        <a href="#">How this is verified</a>
+      </div>
+      <div class="proof-grid">
+        <article class="card proof-card">
+          <div class="proof-icon">01</div>
+          <div>
+            <h3>Systems Check</h3>
+            <p>Completed course · 4 lessons · 1 project</p>
+          </div>
+          <div class="meta"><span class="tag ok">Completed</span><a href="#" style="font-size:11px;color:var(--primary);font-weight:650">View course</a></div>
+        </article>
+        <article class="card proof-card">
+          <div class="proof-icon" style="background:#fef3c7;color:#b45309">02</div>
+          <div>
+            <h3>Certificate</h3>
+            <p>Systems Check · verified by Edorax</p>
+          </div>
+          <div class="meta"><span class="tag ok">Ready</span><a href="#" style="font-size:11px;color:var(--primary);font-weight:650">Download</a></div>
+        </article>
+        <article class="card proof-card empty">
+          <div class="proof-icon" style="background:#eef2f7;color:#94a3b8">03</div>
+          <div>
+            <h3>Pin a project</h3>
+            <p>Feature the work you are proudest of. Up to three projects.</p>
+          </div>
+          <div class="meta"><span class="tag muted">Empty</span><a href="#" style="font-size:11px;color:var(--primary);font-weight:650">Add project</a></div>
+        </article>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats">
+        <article class="card stat">
+          <div class="row"><span class="label">Lifetime XP</span><span class="cap">Level 1</span></div>
+          <div class="value">320 <small>XP</small></div>
+          <div class="bar"><span style="width:64%"></span></div>
+          <div class="cap">180 XP to Level 2</div>
+        </article>
+        <article class="card stat">
+          <div class="row"><span class="label">Courses</span><span class="cap">of 2 for Junior</span></div>
+          <div class="value">1 <small>completed</small></div>
+          <div class="bar"><span style="width:50%"></span></div>
+          <div class="cap">1 more course to Junior</div>
+        </article>
+        <article class="card stat">
+          <div class="row"><span class="label">Weekly league</span><span class="cap">This week</span></div>
+          <div class="league"><span class="medal">B</span><div><div class="value" style="font-size:20px">Bronze</div><div class="cap">8th of 30 learners</div></div></div>
+          <div class="cap">Top 40% this week</div>
+        </article>
+      </div>
+
+      <!-- Activity + week -->
+      <div class="two-col">
+        <article class="card activity">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+            <div>
+              <h3 class="section-title">Activity</h3>
+              <p class="section-sub">Your study time each day over the last 12 weeks.</p>
+            </div>
+            <a href="#" style="font-size:12px;font-weight:650;color:var(--primary)">View progress</a>
+          </div>
+          <div class="heatmap" id="heatmap" aria-label="Study activity heatmap"></div>
+          <div class="heat-legend"><span>Less</span><i style="background:#edf1f7"></i><i style="background:#c7d2fe"></i><i style="background:#a5b4fc"></i><i style="background:#818cf8"></i><i style="background:#4f46e5"></i><span>More</span></div>
+        </article>
+        <article class="card card-pad">
+          <h3 class="section-title">This week</h3>
+          <p class="section-sub">A quick read on your consistency.</p>
+          <div class="week-list">
+            <div class="week-item"><span>Active days</span><strong>4 of 7</strong></div>
+            <div class="week-item"><span>Chapters completed</span><strong>4</strong></div>
+            <div class="week-item"><span>Study time</span><strong>3h 20m</strong></div>
+            <div class="week-item"><span>Current streak</span><strong>1 day</strong></div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Records + achievements -->
+      <div class="two-col">
+        <article class="card card-pad">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px">
+            <h3 class="section-title">Records</h3>
+            <a href="#" style="font-size:12px;font-weight:650;color:var(--primary)">View all 10</a>
+          </div>
+          <div class="record-list">
+            <div class="record-row"><span class="record-icon">S</span><div class="t"><p>Longest streak</p><strong>1 day</strong></div><span class="tag muted">Starting</span></div>
+            <div class="record-row"><span class="record-icon">W</span><div class="t"><p>Best week</p><strong>240 XP</strong></div><span style="font-size:10px;color:#94a3b8">Nov 2</span></div>
+            <div class="record-row"><span class="record-icon">D</span><div class="t"><p>Best day</p><strong>120 XP</strong></div><span style="font-size:10px;color:#94a3b8">Nov 6</span></div>
+          </div>
+        </article>
+        <article class="card card-pad">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px">
+            <h3 class="section-title">Achievements</h3>
+            <a href="#" style="font-size:12px;font-weight:650;color:var(--primary)">View all</a>
+          </div>
+          <div class="ach-grid">
+            <div class="ach hot">
+              <div class="top"><span class="ico">C</span><div><p>Chapter Climber</p><small>4 of 5 · almost there</small></div></div>
+              <div class="bar"><span style="width:80%"></span></div>
+              <div class="foot"><span>4 / 5</span><span>+30 credits</span></div>
+            </div>
+            <div class="ach">
+              <div class="top"><span class="ico">F</span><div><p>Course Finisher</p><small>1 of 3</small></div></div>
+              <div class="bar"><span style="width:33%"></span></div>
+              <div class="foot"><span>1 / 3</span><span>+30 credits</span></div>
+            </div>
+            <div class="ach">
+              <div class="top"><span class="ico">X</span><div><p>XP Collector</p><small>320 of 500</small></div></div>
+              <div class="bar"><span style="width:64%"></span></div>
+              <div class="foot"><span>320 / 500</span><span>+20 credits</span></div>
+            </div>
+            <div class="ach locked">
+              <div class="top"><span class="ico">N</span><div><p>Night Owl</p><small>Locked</small></div></div>
+              <div class="bar"><span style="width:0%"></span></div>
+              <div class="foot"><span>0 / 3</span><span>+20 credits</span></div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <p class="footer-note">Verified learning on Edorax. Career tier reflects completed courses and quiz mastery, not time spent.</p>
+    </div>
+  </main>
+</div>
+
+<script>
+  // 12 weeks x 7 days of illustrative activity.
+  const levels = [
+    0,1,0,2,0,0,1, 1,0,2,3,0,0,1, 0,0,1,0,2,0,0, 2,1,0,0,1,3,0,
+    0,0,2,1,0,0,1, 1,2,0,3,1,0,0, 0,0,1,0,0,2,1, 1,0,0,2,3,0,0,
+    0,1,2,0,0,1,0, 2,0,0,3,1,0,1, 0,1,0,0,2,0,0, 1,0,3,1,0,0,2,
+  ];
+  const heatmap = document.getElementById('heatmap');
+  levels.forEach((level) => {
+    const cell = document.createElement('span');
+    if (level > 0) cell.className = 'l' + level;
+    heatmap.appendChild(cell);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profile · Option B · Journey path</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Unbounded:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#f6f7fb; --fg:#0a0f2c; --card:#fff; --primary:#2434e0; --primary-fg:#fff; --secondary:#e8ebff; --muted:#e8ebff; --muted-fg:#46507a; --border:#dce0f2; --yellow:#ffc933; --ink:#0a0f2c; --ok:#0b6b45; }
+  .dark { --bg:#0a0f2c; --fg:#f6f7fb; --card:#111836; --primary:#7a8bff; --primary-fg:#0a0f2c; --secondary:#1a2150; --muted:#172046; --muted-fg:#aab3de; --border:rgb(246 247 251 / 14%); --ok:#3ddc97; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 "DM Sans", system-ui, sans-serif; }
+  h1,h2,h3,p { margin:0; }
+  .display { font-family:"Unbounded", "DM Sans", sans-serif; letter-spacing:-.02em; }
+  .muted { color:var(--muted-fg); }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:0; border-radius:10px; padding:10px 16px; font:600 14px "DM Sans"; cursor:pointer; text-decoration:none; }
+  .btn-primary { background:var(--primary); color:var(--primary-fg); box-shadow:0 4px 0 color-mix(in srgb, var(--primary) 55%, #000); }
+  .btn-outline { background:var(--card); color:var(--fg); border:2px solid var(--border); }
+  .card { background:var(--card); border:2px solid var(--border); border-radius:20px; }
+  .toggle { position:fixed; top:14px; right:14px; z-index:9; }
+  .wrap { max-width:1000px; margin:0 auto; padding:28px 20px 60px; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:24px; align-items:start; }
+  .page-title { grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center; }
+  .page-title h1 { font-size:28px; font-weight:700; }
+
+  /* The path: the career ladder IS the page. Tiers zig-zag; Dot stands on the current one. */
+  .path { padding:28px 20px 32px; position:relative; overflow:hidden; }
+  .path h2 { font-size:18px; } .path > p { font-size:14px; }
+  .steps { list-style:none; margin:24px 0 0; padding:0; display:flex; flex-direction:column-reverse; gap:6px; }
+  .step { display:flex; align-items:center; gap:16px; width:60%; }
+  .step:nth-child(odd) { align-self:flex-start; margin-left:6%; }
+  .step:nth-child(even) { align-self:flex-end; margin-right:6%; flex-direction:row-reverse; text-align:right; }
+  .node { flex:0 0 auto; width:64px; height:64px; border-radius:50%; display:grid; place-items:center; font:700 22px "DM Sans"; background:var(--muted); color:var(--muted-fg); box-shadow:0 6px 0 var(--border); }
+  .done .node { background:var(--primary); color:var(--primary-fg); box-shadow:0 6px 0 color-mix(in srgb, var(--primary) 55%, #000); }
+  .now .node { width:84px; height:84px; background:var(--yellow); color:var(--ink); box-shadow:0 6px 0 #c99a12, 0 0 0 8px color-mix(in srgb, var(--yellow) 25%, transparent); }
+  .next .node { background:var(--card); color:var(--primary); border:3px dashed var(--primary); box-shadow:none; }
+  .step b { display:block; font-size:16px; }
+  .step small { font-size:13px; color:var(--muted-fg); }
+  .bubble { position:relative; margin:10px 0 4px; padding:14px 16px; border-radius:16px; background:var(--secondary); font-size:14px; }
+  .bubble b { color:var(--fg); }
+  .bubble::before { content:""; position:absolute; top:-8px; left:28px; border:8px solid transparent; border-top:0; border-bottom-color:var(--secondary); }
+  .bubble .btn { margin-top:10px; }
+
+  /* Side column: identity and quiet highlights. */
+  aside { display:grid; gap:16px; position:sticky; top:20px; }
+  .me { padding:20px; text-align:center; }
+  .avatar { width:72px; height:72px; margin:0 auto; border-radius:20px; background:var(--yellow); display:grid; place-items:center; }
+  .me h2 { margin-top:10px; font-size:20px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:10px; }
+  .chip { font-size:12px; font-weight:600; padding:3px 10px; border-radius:99px; background:var(--secondary); color:var(--primary); }
+  .chip.y { background:var(--yellow); color:var(--ink); }
+  .mini { padding:16px 18px; }
+  .mini h3 { font-size:15px; margin-bottom:10px; }
+  .kv { display:flex; justify-content:space-between; font-size:14px; padding:6px 0; }
+  .kv + .kv { border-top:1px solid var(--border); }
+  .meter { height:8px; border-radius:8px; background:var(--muted); overflow:hidden; margin:4px 0 10px; }
+  .meter i { display:block; height:100%; background:var(--primary); }
+  .mini a { color:var(--primary); font-weight:600; font-size:14px; text-decoration:none; }
+  .foot { grid-column:1 / -1; text-align:center; font-size:12px; }
+  @media (max-width:820px) {
+    .wrap { grid-template-columns:1fr; } aside { position:static; order:-1; }
+    .step { width:auto; } .step:nth-child(odd), .step:nth-child(even) { align-self:stretch; margin:0; flex-direction:row; text-align:left; }
+  }
+</style>
+</head>
+<body>
+<button class="btn btn-outline toggle" onclick="document.documentElement.classList.toggle('dark')">Toggle dark</button>
+<main class="wrap">
+  <div class="page-title"><h1>Profile</h1><a class="btn btn-outline" href="#">Edit in settings</a></div>
+
+  <section class="card path" aria-labelledby="journey">
+    <h2 id="journey">Your career journey</h2>
+    <p class="muted">Each finished course moves you up. Your tier never goes down.</p>
+    <ol class="steps">
+      <li class="step done"><span class="node">✓</span><div><b>Intern</b><small>Reached</small></div></li>
+      <li class="step now" aria-current="step">
+        <span class="node"><svg width="58" height="58" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="38" fill="#f9d84e"/><circle cx="35" cy="42" r="4" fill="#0a0f2c"/><circle cx="61" cy="42" r="4" fill="#0a0f2c"/><path d="M33 54c6 9 24 9 30 0" fill="none" stroke="#0a0f2c" stroke-width="4" stroke-linecap="round"/></svg></span>
+        <div><b>Junior · you are here</b><small>2 courses · 70% average</small></div>
+      </li>
+      <li class="step next"><span class="node">3</span><div><b>Mid · next</b><small>5 courses · 72% average</small>
+        <div class="bubble">You need <b>3 more courses</b>. Your quiz average is already high enough.<br><a class="btn btn-primary" href="#">Continue System Design</a></div></div></li>
+      <li class="step"><span class="node">4</span><div><b>Senior</b><small>10 courses · 75% average</small></div></li>
+      <li class="step"><span class="node">5</span><div><b>Staff</b><small>15 courses · 78% average</small></div></li>
+      <li class="step"><span class="node">6</span><div><b>Principal</b><small>20 courses · 80% average</small></div></li>
+    </ol>
+  </section>
+
+  <aside>
+    <div class="card me">
+      <div class="avatar"><svg width="56" height="56" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="38" fill="#f9d84e"/><circle cx="35" cy="42" r="4" fill="#0a0f2c"/><circle cx="61" cy="42" r="4" fill="#0a0f2c"/><path d="M34 55c5 7 23 7 28 0" fill="none" stroke="#0a0f2c" stroke-width="4" stroke-linecap="round"/></svg></div>
+      <h2>Ada Mentee</h2>
+      <p class="muted" style="font-size:14px">Data Engineering · Learning in public</p>
+      <div class="chips"><span class="chip y">Junior</span><span class="chip">2 courses</span><span class="chip">Since Oct 2026</span></div>
+      <a class="btn btn-primary" href="#" style="width:100%;margin-top:14px">Share profile</a>
+    </div>
+    <div class="card mini">
+      <h3>Personal bests</h3>
+      <div class="kv"><span class="muted">Lifetime XP</span><b>295</b></div>
+      <div class="kv"><span class="muted">Longest streak</span><b>2 days</b></div>
+      <div class="kv"><span class="muted">Best week</span><b>155 XP</b></div>
+      <div class="kv"><span class="muted">League finish</span><b>#1 Silver</b></div>
+      <a href="#">All records</a>
+    </div>
+    <div class="card mini">
+      <h3>Almost there</h3>
+      <div class="kv" style="border:0;padding-bottom:0"><span>Sharpshooter</span><span class="muted">4 / 5</span></div><div class="meter"><i style="width:80%"></i></div>
+      <div class="kv" style="border:0;padding-bottom:0"><span>Wildfire</span><span class="muted">2 / 3</span></div><div class="meter"><i style="width:67%"></i></div>
+      <a href="#">All achievements</a>
+    </div>
+  </aside>
+
+  <p class="foot muted">Option B · Journey path. Static mockup with Ada Mentee's local numbers. No product code.</p>
+</main>
+</body>
+</html>
