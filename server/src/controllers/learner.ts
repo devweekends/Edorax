@@ -33,11 +33,11 @@ import {
   saveTutorPersonalizationProfile,
 } from "../services/learner/tutor-personalization.js";
 import type {
-  LeaderboardHubQuery,
   TutorBookmarkBody,
   TutorMasteryOutcomeBody,
   TutorPersonalizationProfileBody,
 } from "../validations/learner.js";
+import {
   getReviewDigestSettings,
   sendReviewDigestPreview,
   updateReviewDigestSettings,
@@ -242,6 +242,8 @@ export async function tutorPersonalizationMasteryDelete(req: Request, res: Respo
 // PUT /api/v1/learner/tutor-personalization/bookmark
 export async function tutorPersonalizationBookmarkPut(req: Request, res: Response) {
   ok(res, await saveTutorChapterBookmark(req.user!.id, req.body as TutorBookmarkBody));
+}
+
 // GET /api/v1/learner/review-digest
 export async function reviewDigestGet(req: Request, res: Response) {
   ok(res, await getReviewDigestSettings(req.user!.id));
