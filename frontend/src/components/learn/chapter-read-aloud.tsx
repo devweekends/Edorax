@@ -45,6 +45,7 @@ export function ReadAloudTrigger() {
   const isActive = ctx.barOpen || ctx.state.status !== "idle";
 
   return (
+    <div className="inline-flex items-center gap-1">
     <button
       type="button"
       onClick={() => {
@@ -70,6 +71,16 @@ export function ReadAloudTrigger() {
       )}
       <span>{isPlaying ? "Reading" : "Read aloud"}</span>
     </button>
+    <button
+      type="button"
+      onClick={ctx.openSettings}
+      aria-label="Read-aloud settings"
+      title="Choose a voice, speed and what to read before you start"
+      className="grid size-8 place-items-center rounded-md border border-border bg-card text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    >
+      <SlidersHorizontal className="size-3.5" aria-hidden />
+    </button>
+    </div>
   );
 }
 
@@ -93,11 +104,26 @@ export function ChapterReadAloudBar({ focusMode = false }: { focusMode?: boolean
     clearError,
     dismissFinishedChapter,
     stopSnippet,
+    settingsRequest,
   } = useChapterReadAloud();
   const { ask, sendAsk, triggerQuiz, triggerTeachBack, openWindow, windowOpen, setView } =
     useAskChapter();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
+  const settingsPanelRef = useRef<HTMLDivElement>(null);
+  // Open the panel when the header's settings button asks for it (adjusting state during render).
+  const [handledSettingsRequest, setHandledSettingsRequest] = useState(settingsRequest);
+  if (settingsRequest !== handledSettingsRequest) {
+    setHandledSettingsRequest(settingsRequest);
+    setSettingsOpen(true);
+  }
+  const focusedSettingsRequestRef = useRef(settingsRequest);
+  useEffect(() => {
+    // Opened from the header button: move focus into the panel so keyboard users land in it.
+    if (!settingsOpen || focusedSettingsRequestRef.current === settingsRequest) return;
+    focusedSettingsRequestRef.current = settingsRequest;
+    settingsPanelRef.current?.focus();
+  }, [settingsRequest, settingsOpen]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -469,6 +495,10 @@ export function ChapterReadAloudBar({ focusMode = false }: { focusMode?: boolean
 
           {settingsOpen ? (
             <div
+              ref={settingsPanelRef}
+              tabIndex={-1}
+              role="group"
+              aria-label="Read-aloud settings"
               data-read-aloud-settings="true"
               className="absolute bottom-full right-0 z-50 mb-2 max-h-[min(34rem,calc(100dvh-7.5rem))] w-72 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-3.5 text-xs text-card-foreground shadow-xl"
             >

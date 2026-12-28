@@ -201,6 +201,10 @@ export interface ChapterReadAloudContextValue {
   cloudVoiceAvailable: boolean | null;
   barOpen: boolean;
   setBarOpen: (open: boolean) => void;
+  /** Bumped each time the learner asks for settings before playing; the player opens its panel. */
+  settingsRequest: number;
+  /** Opens the player with its settings panel, without starting to read. */
+  openSettings: () => void;
   state: ReadAloudState;
   settings: ReadAloudSettings;
   updateSettings: (patch: Partial<ReadAloudSettings>) => void;
@@ -255,6 +259,11 @@ export function ChapterReadAloudProvider({
   );
   const [state, setState] = useState<ReadAloudState>(INITIAL_READ_ALOUD_STATE);
   const [barOpen, setBarOpen] = useState(false);
+  const [settingsRequest, setSettingsRequest] = useState(0);
+  const openSettings = useCallback(() => {
+    setBarOpen(true);
+    setSettingsRequest((n) => n + 1);
+  }, []);
   const [tutorPausedAt, setTutorPausedAt] = useState<number | null>(null);
   const [activeSnippetId, setActiveSnippetId] = useState<string | null>(null);
   const voices = useSyncExternalStore(subscribeVoices, getVoicesSnapshot, () => EMPTY_VOICES);
@@ -799,6 +808,8 @@ export function ChapterReadAloudProvider({
       cloudVoiceAvailable,
       barOpen,
       setBarOpen,
+      settingsRequest,
+      openSettings,
       state,
       settings,
       updateSettings,
@@ -828,6 +839,8 @@ export function ChapterReadAloudProvider({
       enabled,
       cloudVoiceAvailable,
       barOpen,
+      settingsRequest,
+      openSettings,
       state,
       settings,
       updateSettings,
