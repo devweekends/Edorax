@@ -21,6 +21,7 @@ import {
   checkpointPlanCooldownMs,
   getNextUnplannedWindowStart,
   mergeCheckpointPlans,
+  moveStopsOffHeadings,
   selectCheckpointWindow,
   type CheckpointWindowRange,
 } from "@/lib/read-aloud/checkpoints";
@@ -196,6 +197,8 @@ function getVoicesSnapshot(): SpeechSynthesisVoice[] {
   return cachedVoices;
 }
 
+export type SaveHighlight = (range: Range, options: { note: boolean }) => void;
+
 export interface ChapterReadAloudContextValue {
   enabled: boolean;
   cloudVoiceAvailable: boolean | null;
@@ -228,6 +231,10 @@ export interface ChapterReadAloudContextValue {
   prev: () => void;
   jumpTo: (index: number) => void;
   jumpToHeading: (headingText: string) => boolean;
+  /** Saves the sentence being read as a highlight. With `note`, pauses and opens its note. */
+  highlightActiveSentence: (options?: { note?: boolean }) => void;
+  /** The chapter's highlight layer registers how to save a passage. Returns the cleanup. */
+  registerHighlighter: (save: SaveHighlight) => () => void;
   clearError: () => void;
 }
 
@@ -316,6 +323,7 @@ export function ChapterReadAloudProvider({
       const windowSentences = sentences.slice(win.start, win.end);
       if (windowSentences.length < 2) return;
 
+      const headings = ctrl.getHeadingIndexes();
       const windowKey = `${chapterId}:${depth}:${win.start}:${win.end}`;
       const existingInflight = aiCheckpointsInflight.get(windowKey);
       if (existingInflight) {
@@ -365,7 +373,10 @@ export function ChapterReadAloudProvider({
       })
         .then((res) => {
           const current = getPlanCacheEntry(cacheKey) ?? { items: [], plannedRanges: [] };
-          const merged = mergeCheckpointPlans(current.items, res.checkpoints);
+          const merged = mergeCheckpointPlans(
+            current.items,
+            moveStopsOffHeadings(res.checkpoints, headings)
+          );
           const hasRange = current.plannedRanges.some(
             (r) => r.start === win.start && r.end === win.end
           );
@@ -585,15 +596,22 @@ export function ChapterReadAloudProvider({
     el.dataset.edoraxClickToRead = enabled && settings.clickToRead ? "true" : "false";
   }, [articleRef, enabled, settings.clickToRead]);
 
-  // Re-scan if the article content gains/loses marks or lazily hydrates while idle.
+  // Re-scan if the article content gains/loses marks or lazily hydrates while idle. While reading, keep the
+  // sentence list and only find the text again, so a new highlight never loses the reading position.
   useEffect(() => {
     const el = articleRef.current;
     if (!enabled || !el || typeof MutationObserver === "undefined") return;
     let timer: number | null = null;
     const observer = new MutationObserver(() => {
-      if (stateRef.current.status !== "idle") return;
+      if (stateRef.current.status !== "idle") {
+        controllerRef.current?.syncAfterDomChange();
+        return;
+      }
       if (timer !== null) window.clearTimeout(timer);
-      timer = window.setTimeout(() => controllerRef.current?.scan(), 250);
+      timer = window.setTimeout(() => {
+        // Reading may have started since: a re-scan would swap out the sentences being read.
+        if (stateRef.current.status === "idle") controllerRef.current?.scan();
+      }, 250);
     });
     observer.observe(el, { childList: true, subtree: true });
     return () => {
@@ -735,6 +753,25 @@ export function ChapterReadAloudProvider({
     [articleRef]
   );
 
+  const saveHighlightRef = useRef<SaveHighlight | null>(null);
+  const registerHighlighter = useCallback((save: SaveHighlight) => {
+    saveHighlightRef.current = save;
+    return () => {
+      if (saveHighlightRef.current === save) saveHighlightRef.current = null;
+    };
+  }, []);
+
+  const highlightActiveSentence = useCallback(
+    ({ note = false }: { note?: boolean } = {}) => {
+      const range = controllerRef.current?.getActiveSentenceRange();
+      if (!range) return;
+      // Writing a note while the voice moves on would lose the learner's place.
+      if (note) pause();
+      saveHighlightRef.current?.(range, { note });
+    },
+    [pause]
+  );
+
   const clearError = useCallback(() => {
     controllerRef.current?.clearError();
   }, []);
@@ -833,6 +870,8 @@ export function ChapterReadAloudProvider({
       prev,
       jumpTo,
       jumpToHeading,
+      highlightActiveSentence,
+      registerHighlighter,
       clearError,
     }),
     [
@@ -864,6 +903,8 @@ export function ChapterReadAloudProvider({
       prev,
       jumpTo,
       jumpToHeading,
+      highlightActiveSentence,
+      registerHighlighter,
       clearError,
     ]
   );

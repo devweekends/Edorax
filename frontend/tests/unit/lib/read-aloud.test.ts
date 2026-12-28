@@ -25,6 +25,7 @@ import {
   inferSectionSuggestedAction,
   isVoiceSnoozed,
   mergeCheckpointPlans,
+  moveStopsOffHeadings,
   resolveChapterEndAction,
   resolveGuidedAction,
   selectCheckpointWindow,
@@ -699,6 +700,28 @@ describe("checkpoint spacing", () => {
   });
 });
 
+describe("guided stops and headings", () => {
+  const stop = (startSentenceIndex: number, stopAfterSentenceIndex: number) => ({
+    startSentenceIndex,
+    stopAfterSentenceIndex,
+    topic: `Up to ${stopAfterSentenceIndex}`,
+    suggestedAction: "explain" as const,
+  });
+
+  it("moves a stop on a heading back to the text before it", () => {
+    const moved = moveStopsOffHeadings([stop(0, 4), stop(5, 9)], new Set([0, 4]));
+    expect(moved.map((s) => [s.startSentenceIndex, s.stopAfterSentenceIndex])).toEqual([
+      [0, 3],
+      [4, 9],
+    ]);
+  });
+
+  it("drops a stop that covers only headings, and gives its text to the next one", () => {
+    const moved = moveStopsOffHeadings([stop(0, 1), stop(2, 6)], new Set([0, 1]));
+    expect(moved.map((s) => [s.startSentenceIndex, s.stopAfterSentenceIndex])).toEqual([[0, 6]]);
+  });
+});
+
 describe("checkpoint plan request throttling", () => {
   it("allows one plan request per chapter at a time", () => {
     expect(canStartCheckpointPlan({ inflightForChapter: 0, blockedUntil: undefined })).toBe(true);
@@ -766,6 +789,12 @@ describe("cloud voice limits", () => {
     const pause = cloudVoiceLimitPause(new CloudTtsError("Try again tomorrow.", 429, "AI_USER_DAILY_CAP"));
     expect(pause?.pauseMs).toBe(Number.POSITIVE_INFINITY);
     expect(pause?.notice).toContain("today");
+  });
+
+  it("stops waiting for a voice model that timed out", () => {
+    const limit = cloudVoiceLimitPause(new CloudTtsError("Voice synthesis timed out.", 504, "TTS_TIMEOUT"));
+    expect(limit?.pauseMs).toBe(5 * 60_000);
+    expect(limit?.notice).toMatch(/too slow/);
   });
 
   it("leaves other errors to the normal fallback", () => {

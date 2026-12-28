@@ -211,4 +211,43 @@ describe("Cloud TTS BYOK support", () => {
 
     expect(result.contentType).toBe("audio/wav");
   });
+
+  describe("slow providers", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    function useByok() {
+      findUnique.mockResolvedValueOnce({ provider: "GEMINI" });
+      loadAiKeyForUse.mockResolvedValueOnce({ provider: "GEMINI", apiKey: "user-key", model: null });
+    }
+
+    it("gives up once the time is used, without a second attempt", async () => {
+      const time = new AbortController();
+      vi.spyOn(AbortSignal, "timeout").mockReturnValue(time.signal);
+      useByok();
+      const fetchMock = vi.fn(async () => {
+        time.abort(new DOMException("timed out", "TimeoutError"));
+        throw time.signal.reason;
+      });
+      await expect(
+        synthesizeVoiceSpeech("user-1", "Slow.", { fetchImpl: fetchMock as unknown as typeof fetch, encryptionKey: TEST_ENC_KEY })
+      ).rejects.toMatchObject({ statusCode: 504, code: "TTS_TIMEOUT" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports a timeout that happens while the audio is arriving", async () => {
+      useByok();
+      const response = { ok: true, status: 200, json: async () => Promise.reject(new DOMException("timed out", "TimeoutError")) };
+      await expect(
+        synthesizeVoiceSpeech("user-1", "Slow.", { fetchImpl: (async () => response) as unknown as typeof fetch, encryptionKey: TEST_ENC_KEY })
+      ).rejects.toMatchObject({ statusCode: 504, code: "TTS_TIMEOUT" });
+    });
+
+    it("still retries a failure that comes back quickly", async () => {
+      useByok();
+      const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce(pcmResponse());
+      const result = await synthesizeVoiceSpeech("user-1", "Retry.", { fetchImpl: fetchMock, encryptionKey: TEST_ENC_KEY });
+      expect(result.contentType).toBe("audio/wav");
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+  });
 });

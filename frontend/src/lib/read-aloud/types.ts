@@ -74,8 +74,8 @@ export const CLOUD_VOICE_OPTIONS: ReadonlyArray<{ id: VoiceTtsVoiceName; label: 
 export const CLOUD_TTS_MODEL_OPTIONS: ReadonlyArray<{ id: "" | VoiceTtsModelName; label: string }> = [
   { id: "", label: "Default (Gemini 3.8 Flash Lite TTS)" },
   { id: "gemini-3.8-flash-lite-tts", label: "Gemini 3.8 Flash Lite TTS (Fast)" },
-  { id: "gemini-2.5-flash-preview-tts", label: "Gemini 2.5 Flash Preview TTS" },
-  { id: "gemini-2.5-pro-preview-tts", label: "Gemini 2.5 Pro Preview TTS (Higher quality)" },
+  { id: "gemini-2.5-flash-preview-tts", label: "Gemini 2.5 Flash Preview TTS (Often slow)" },
+  { id: "gemini-2.5-pro-preview-tts", label: "Gemini 2.5 Pro Preview TTS (Higher quality, often slow)" },
 ];
 
 export type GuidedBoundaryMode = "ai" | "section" | "paragraph";
@@ -153,6 +153,8 @@ export interface ReadAloudState {
   aiCheckpointsStatus: AiCheckpointsStatus;
   aiCheckpointsCount: number;
   speakingSnippet: boolean;
+  /** The cloud voice was asked for and has not started to sound yet. */
+  voiceLoading: boolean;
   error: string | null;
 }
 
@@ -197,6 +199,7 @@ export const INITIAL_READ_ALOUD_STATE: ReadAloudState = {
   aiCheckpointsStatus: "idle",
   aiCheckpointsCount: 0,
   speakingSnippet: false,
+  voiceLoading: false,
   error: null,
 };
 

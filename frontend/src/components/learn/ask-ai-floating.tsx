@@ -8,6 +8,7 @@ import {
   TutorHeaderIcons,
 } from "@/components/learn/ask-chapter-panel";
 import { useAskChapter } from "@/components/learn/ask-chapter-context";
+import { TutorPauseCard } from "@/components/learn/tutor-pause-card";
 import { FOCUSABLE_SELECTOR, closesWindow, trapTarget } from "@/lib/ask-ai-window";
 import { cn } from "@/lib/utils";
 
@@ -101,7 +102,7 @@ export function AskAiFloating({ focusMode = false, dockedDesktop = false }: { fo
           aria-controls={ASK_AI_WINDOW_ID}
           aria-label="Ask AI about this chapter"
           className={cn(
-            "fixed right-4 z-40 mb-[var(--audiobook-bar-space,0px)] inline-flex h-12 items-center gap-2 rounded-full bg-primary px-5 text-[15px] font-bold text-primary-foreground shadow-lg shadow-foreground/20 outline-none transition-colors hover:bg-primary/90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus sm:right-6",
+            "fixed right-4 z-40 mb-[calc(var(--audiobook-bar-space,0px)+var(--floating-player-space,0px))] inline-flex h-12 items-center gap-2 rounded-full bg-primary px-5 text-[15px] font-bold text-primary-foreground shadow-lg shadow-foreground/20 outline-none transition-colors hover:bg-primary/90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus sm:right-6",
             focusMode ? "bottom-20" : "bottom-[max(1rem,env(safe-area-inset-bottom))] sm:bottom-6"
           )}
         >
@@ -153,6 +154,7 @@ export function AskAiFloating({ focusMode = false, dockedDesktop = false }: { fo
                   <X className="size-5" aria-hidden />
                 </button>
               </div>
+              <TutorPauseCard onLeave={closeWindow} />
               <div className="min-h-0 flex-1 overflow-hidden">
                 <AskChapterBody layout="sidebar" className="h-full" />
               </div>

@@ -1078,6 +1078,13 @@ body:has([data-learner-bottom-nav]) {
 body:has([data-audiobook-bar]) {
   --audiobook-bar-space: 4.75rem;
 }
+/* Chapter read-aloud player: below 64rem it fills the bottom edge, so Ask AI and Highlights sit above
+   it. The player sets its own height, which grows with a second row or a pause card. */
+@media (width < 64rem) {
+  :root {
+    --floating-player-space: var(--read-aloud-player-height, 0px);
+  }
+}
 
 /* Tutor voice preview (/voice): the breathing orb and the tutor drawing on its board. */
 @keyframes tutor-orb {

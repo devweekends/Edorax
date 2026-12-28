@@ -4,7 +4,7 @@ import {
   resolveChapterEndAction,
   resolveGuidedAction,
 } from "./checkpoints";
-import { CloudTtsCache, CloudTtsError } from "./cloud-tts-cache";
+import { CloudTtsCache, CloudTtsError, MAX_CACHED_CLIPS } from "./cloud-tts-cache";
 import {
   createDomRange,
   createWordRange,
@@ -25,6 +25,16 @@ import {
   type ReadAloudSettings,
   type ReadAloudState,
 } from "./types";
+import { SegmentAnchors } from "./segment-anchors";
+import {
+  buildPassage,
+  estimateSentenceTimings,
+  FIRST_PASSAGE_CHARS,
+  MAX_PASSAGE_CHARS,
+  measureSentenceTimings,
+  planPassage,
+  type SpeechPassage,
+} from "./speech-passages";
 import { pickPreferredBrowserVoice } from "./voice-selection";
 
 /**
@@ -50,6 +60,13 @@ export function describeSpeechError(code: string | undefined, cloudAvailable: bo
   }
 }
 
+/** Passages fetched ahead of the one being read. */
+const PASSAGES_AHEAD = 2;
+/** Wait before fetching ahead, so skipping quickly through sentences does not spend the voice allowance. */
+const PREFETCH_DELAY_MS = 300;
+/** Audio that is already fetched starts sooner than this, so only a real wait shows as loading. */
+const VOICE_LOADING_DELAY_MS = 250;
+
 /** How long to read with the browser voice after the cloud voice hits a limit, and what to tell the learner. */
 export function cloudVoiceLimitPause(err: unknown): { pauseMs: number; notice: string } | null {
   if (!(err instanceof CloudTtsError)) return null;
@@ -63,6 +80,12 @@ export function cloudVoiceLimitPause(err: unknown): { pauseMs: number; notice: s
     return {
       pauseMs: 10 * 60_000,
       notice: "The cloud voice is busy right now. Reading continues with your browser voice.",
+    };
+  }
+  if (err.code === "TTS_TIMEOUT") {
+    return {
+      pauseMs: 5 * 60_000,
+      notice: "The cloud voice is too slow right now. Reading continues with your browser voice.",
     };
   }
   if (err.status === 429) {
@@ -81,6 +104,8 @@ export class ChapterSpeechController {
   private aiCheckpoints: ChapterCheckpointItem[] = [];
   private settings: ReadAloudSettings;
   private highlighter: ChapterHighlighter;
+  private anchors = new SegmentAnchors();
+  private activeWordIndex = -1;
   private onStateChange: (state: ReadAloudState) => void;
   private state: ReadAloudState = { ...INITIAL_READ_ALOUD_STATE };
 
@@ -89,7 +114,13 @@ export class ChapterSpeechController {
   private cloudTtsAvailable = true;
   /** After a cloud voice limit, read with the browser voice until this time. */
   private cloudPausedUntil = 0;
+  /** That pause was for a slow voice model, so choosing another model ends it. */
+  private cloudPausedForSlowVoice = false;
   private ttsCache = new CloudTtsCache();
+  /** Passages already fetched, so a pause or jump inside one continues from the same audio. */
+  private recentPassages: SpeechPassage[] = [];
+  private prefetchTimer: number | null = null;
+  private voiceLoadingTimer: number | null = null;
   private wordTimer: number | null = null;
   private wordFallbackDelayTimer: number | null = null;
   private boundarySupportedVoiceKey: string | null = null;
@@ -153,12 +184,41 @@ export class ChapterSpeechController {
       readInlineQuizChoices: this.settings.readInlineQuizChoices,
       readGoDeeper: this.settings.readGoDeeper,
     });
+    this.anchors.capture(this.pageSentences);
     if (!this.state.readingSelection) {
       this.activeSentences = this.pageSentences;
       this.state.totalSentences = this.activeSentences.length;
       this.emit();
     }
     return this.pageSentences;
+  }
+
+  /**
+   * Call after the article's DOM changed while reading. Saving a highlight splits the text nodes the player
+   * holds; this finds them again and redraws the current sentence and word, without interrupting the voice.
+   */
+  public syncAfterDomChange(): void {
+    const sentences =
+      this.activeSentences === this.pageSentences
+        ? this.pageSentences
+        : [...this.pageSentences, ...this.activeSentences];
+    if (!this.anchors.restore(sentences) || this.state.status === "idle") return;
+    const sentence = this.activeSentences[this.state.sentenceIndex];
+    if (!sentence) return;
+    const doc = this.articleEl?.ownerDocument ?? document;
+    this.highlighter.highlightSentenceAndWord(
+      this.getActiveSentenceRange(),
+      createWordRange(doc, sentence, this.activeWordIndex),
+      false
+    );
+  }
+
+  /** The text of the sentence being read (or paused on), or null when nothing is being read. */
+  public getActiveSentenceRange(): Range | null {
+    const sentence = this.activeSentences[this.state.sentenceIndex];
+    if (!sentence || this.state.status === "idle") return null;
+    const doc = this.articleEl?.ownerDocument ?? document;
+    return createDomRange(doc, sentence.segments, sentence.startOffset, sentence.endOffset);
   }
 
   public findSentenceAt(clientX: number, clientY: number): number {
@@ -172,6 +232,11 @@ export class ChapterSpeechController {
     return this.pageSentences.map((s) => ({ index: s.index, text: s.text }));
   }
 
+  /** Page positions of headings, so guided stops can avoid them. */
+  public getHeadingIndexes(): Set<number> {
+    return new Set(this.pageSentences.filter((s) => s.isHeading).map((s) => s.index));
+  }
+
   public setAiCheckpoints(items: ChapterCheckpointItem[], status: AiCheckpointsStatus): void {
     this.aiCheckpoints = items;
     this.state.aiCheckpointsStatus = status;
@@ -183,6 +248,11 @@ export class ChapterSpeechController {
     const hadCheckpoint = Boolean(this.state.pausedForCheckpoint || this.state.pausedForParagraph);
     const hadSnippet = this.state.speakingSnippet;
     if (!hadCheckpoint && !hadSnippet) return;
+    if (this.state.pausedForCheckpoint?.kind === "chapter-end") {
+      // Nothing is left to read, so don't stay paused on the last sentence.
+      this.stop();
+      return;
+    }
     this.state.pausedForCheckpoint = null;
     this.state.pausedForParagraph = false;
     if (hadSnippet) {
@@ -196,6 +266,7 @@ export class ChapterSpeechController {
   public dismissFinishedChapter(): void {
     if (!this.state.finishedChapter) return;
     this.state.finishedChapter = false;
+    this.state.sentenceIndex = INITIAL_READ_ALOUD_STATE.sentenceIndex;
     this.emit();
   }
 
@@ -224,6 +295,10 @@ export class ChapterSpeechController {
     ) {
       this.prefetchToken++;
       this.ttsCache.abortPrefetches();
+    }
+    if (next.cloudTtsModel !== prevCloudModel && this.cloudPausedForSlowVoice) {
+      this.cloudPausedForSlowVoice = false;
+      this.cloudPausedUntil = 0;
     }
     if (this.cloudAudio) {
       this.cloudAudio.playbackRate = clampRate(next.rate);
@@ -268,7 +343,9 @@ export class ChapterSpeechController {
     const idx =
       typeof startIndex === "number" && startIndex >= 0 && startIndex < sentences.length
         ? startIndex
-        : this.state.sentenceIndex >= 0 && this.state.sentenceIndex < sentences.length
+        : !this.state.finishedChapter &&
+            this.state.sentenceIndex >= 0 &&
+            this.state.sentenceIndex < sentences.length
           ? this.state.sentenceIndex
           : 0;
 
@@ -299,6 +376,7 @@ export class ChapterSpeechController {
       return;
     }
 
+    this.anchors.capture(selected);
     this.activeSentences = selected;
     this.state = {
       ...this.state,
@@ -383,6 +461,7 @@ export class ChapterSpeechController {
       return;
     }
 
+    const currentIdx = this.state.sentenceIndex;
     const nextIdx =
       wasActivityPause || this.state.pausedForParagraph || this.state.pausedForCheckpoint
         ? this.state.sentenceIndex + 1
@@ -395,7 +474,8 @@ export class ChapterSpeechController {
     this.state.speakingSnippet = false;
 
     if (nextIdx >= this.activeSentences.length) {
-      this.stop();
+      if (wasActivityPause) this.endReading(currentIdx);
+      else this.stop();
       return;
     }
     this.state.status = "playing";
@@ -425,7 +505,7 @@ export class ChapterSpeechController {
       }
       const nextIdx = this.state.sentenceIndex + 1;
       if (nextIdx >= this.activeSentences.length) {
-        this.stop();
+        this.endReading(this.state.sentenceIndex);
         return;
       }
       this.speakIndex(nextIdx);
@@ -450,6 +530,7 @@ export class ChapterSpeechController {
     this.clearActivityObserver();
     this.highlighter.clear();
     this.announcedActivityIntroIds.clear();
+    this.handledActivityIds.clear();
     this.activityCueVariantCounter = 0;
     this.activeSentences = this.pageSentences;
     this.state = {
@@ -520,6 +601,7 @@ export class ChapterSpeechController {
       !this.announcedActivityIntroIds.has(intro!.id) &&
       this.settings.autoSpeakAnswers &&
       (this.settings.guidedMode || this.settings.pauseOnExercises);
+    const passage = this.useCloudVoice() ? this.choosePassage(index) : null;
     const introText =
       shouldSpeakIntro && intro
         ? buildActivityIntroSpeech(intro.label, intro.kind, this.activityCueVariantCounter++)
@@ -529,60 +611,20 @@ export class ChapterSpeechController {
     }
 
     const keepTexts = [
-      introText || undefined,
-      sentence.spokenText ?? sentence.text,
-      this.activeSentences[index + 1]?.spokenText ?? this.activeSentences[index + 1]?.text,
-      this.activeSentences[index + 2]?.spokenText ?? this.activeSentences[index + 2]?.text,
-    ].filter((t): t is string => Boolean(t));
+      introText,
+      ...(passage ? [passage, ...this.upcomingPassages(passage)].map((item) => item.text) : []),
+    ].filter(Boolean);
     this.stopActiveAudio({ abortTts: "except-text", keepTexts });
 
-    const doc = this.articleEl?.ownerDocument ?? document;
-    const sentenceRange = createDomRange(doc, sentence.segments, sentence.startOffset, sentence.endOffset);
-    this.highlighter.highlightSentenceAndWord(sentenceRange, null, this.settings.autoScroll);
-
-    this.state = {
-      ...this.state,
-      sentenceIndex: index,
-      totalSentences: this.activeSentences.length,
-      activeSentenceText: sentence.text,
-      activeSectionHeading: sentence.sectionHeading ?? "",
-      activeParagraphText: sentence.paragraphText,
-    };
-    this.emit();
+    this.showSentence(index);
 
     const finishSentence = () => {
       if (this.runId !== run) return;
-
-      const nextActivity = this.findNextPendingActivity(sentence);
-      if (nextActivity) {
-        this.handledActivityIds.add(nextActivity.id);
-        this.pauseForNativeActivity(nextActivity);
-        return;
-      }
+      if (this.pauseAfterSentence(index)) return;
 
       const nextIdx = index + 1;
-      const nextSentence = this.activeSentences[nextIdx];
-
-      if (!this.state.readingSelection) {
-        const checkpoint = this.resolveCheckpointAt(index);
-        if (checkpoint) {
-          this.state.status = "paused";
-          this.state.pausedForParagraph = checkpoint.kind === "paragraph";
-          this.state.pausedForCheckpoint = {
-            id: `ckpt-${checkpoint.kind}-${index}-${Date.now()}`,
-            ...checkpoint,
-          };
-          this.emit();
-          return;
-        }
-      }
-
-      if (!nextSentence) {
-        if (this.state.readingSelection) {
-          this.stop();
-        } else {
-          this.finishNaturalChapterPlayback();
-        }
+      if (!this.activeSentences[nextIdx]) {
+        this.endReading(index);
         return;
       }
 
@@ -591,33 +633,18 @@ export class ChapterSpeechController {
 
     const onWordIndex = (wordIdx: number) => {
       if (this.runId !== run) return;
-      const wordRange = createWordRange(doc, sentence, wordIdx);
-      this.highlighter.highlightWordOnly(wordRange, this.settings.autoScroll);
+      this.showWord(sentence, wordIdx);
     };
-
-    const speechText = sentence.spokenText ?? sentence.text;
-    let maxCloudWordIdx = -1;
 
     const startSentenceSpeech = () => {
       if (this.runId !== run) return;
-      if (this.useCloudVoice()) {
-        void this.speakCloud(speechText, run, {
-          onProgress: (ratio) => {
-            const charPos = Math.min(sentence.text.length, Math.floor(ratio * sentence.text.length));
-            const wordIdx = findWordIndexAtCharOffset(sentence.words, charPos);
-            if (wordIdx >= 0 && wordIdx >= maxCloudWordIdx) {
-              maxCloudWordIdx = wordIdx;
-              onWordIndex(wordIdx);
-            }
-          },
-          onPlaybackStarted: () => this.scheduleCloudPrefetch(index, run),
-          onComplete: finishSentence,
-          onFallback: (notice) => {
-            if (this.runId !== run) return;
-            this.state.error = notice;
-            this.emit();
-            this.speakBrowserSentence(sentence, run, onWordIndex, finishSentence);
-          },
+      if (passage && this.useCloudVoice()) {
+        this.scheduleCloudPrefetch(passage, run);
+        void this.speakPassage(passage, index, run, (notice) => {
+          if (this.runId !== run) return;
+          this.state.error = notice;
+          this.emit();
+          this.speakBrowserSentence(sentence, run, onWordIndex, finishSentence);
         });
         return;
       }
@@ -634,6 +661,185 @@ export class ChapterSpeechController {
     }
 
     startSentenceSpeech();
+  }
+
+  /** Marks a sentence as the one being read, on the page and in the player. */
+  private showSentence(index: number): void {
+    const sentence = this.activeSentences[index];
+    if (!sentence) return;
+    const doc = this.articleEl?.ownerDocument ?? document;
+    const sentenceRange = createDomRange(doc, sentence.segments, sentence.startOffset, sentence.endOffset);
+    this.activeWordIndex = -1;
+    this.highlighter.highlightSentenceAndWord(sentenceRange, null, this.settings.autoScroll);
+    this.state = {
+      ...this.state,
+      sentenceIndex: index,
+      totalSentences: this.activeSentences.length,
+      activeSentenceText: sentence.text,
+      activeSectionHeading: sentence.sectionHeading ?? "",
+      activeParagraphText: sentence.paragraphText,
+    };
+    this.emit();
+  }
+
+  private showWord(sentence: ExtractedSentence, wordIdx: number): void {
+    this.activeWordIndex = wordIdx;
+    const doc = this.articleEl?.ownerDocument ?? document;
+    this.highlighter.highlightWordOnly(createWordRange(doc, sentence, wordIdx), this.settings.autoScroll);
+  }
+
+  /** Pauses for an activity or a guided stop that belongs after this sentence. Returns whether it did. */
+  private pauseAfterSentence(index: number): boolean {
+    const activity = this.findNextPendingActivity(this.activeSentences[index]);
+    if (activity) {
+      this.handledActivityIds.add(activity.id);
+      this.pauseForNativeActivity(activity);
+      return true;
+    }
+    const checkpoint = this.resolveCheckpointAt(index);
+    if (!checkpoint) return false;
+    this.state.status = "paused";
+    this.state.pausedForParagraph = checkpoint.kind === "paragraph";
+    this.state.pausedForCheckpoint = {
+      id: `ckpt-${checkpoint.kind}-${index}-${Date.now()}`,
+      ...checkpoint,
+    };
+    this.emit();
+    return true;
+  }
+
+  /** Reading may stop after this sentence, or something else is said before the next one. */
+  private passageBreaksAfter(index: number): boolean {
+    if (this.isGuidedPauseAtSentence(index) || this.resolveCheckpointAt(index)) return true;
+    const intro = this.activeSentences[index + 1]?.activityIntro;
+    return (
+      Boolean(intro) &&
+      !this.announcedActivityIntroIds.has(intro!.id) &&
+      this.settings.autoSpeakAnswers &&
+      (this.settings.guidedMode || this.settings.pauseOnExercises)
+    );
+  }
+
+  private planPassageFrom(index: number, maxChars: number): SpeechPassage | null {
+    return planPassage(this.activeSentences, index, maxChars, (i) => this.passageBreaksAfter(i));
+  }
+
+  private hasAudio(text: string): boolean {
+    return this.ttsCache.has(text, this.settings.cloudVoiceName, this.settings.cloudTtsModel || undefined);
+  }
+
+  /** Fetched passages that still match the page, newest first. */
+  private findFetched(matches: (passage: SpeechPassage) => boolean): SpeechPassage | undefined {
+    return this.recentPassages.find(
+      (item) =>
+        matches(item) &&
+        item.end < this.activeSentences.length &&
+        buildPassage(this.activeSentences, item.start, item.end).text === item.text &&
+        this.hasAudio(item.text)
+    );
+  }
+
+  private rememberPassage(passage: SpeechPassage): void {
+    this.recentPassages = [passage, ...this.recentPassages.filter((item) => item.text !== passage.text)].slice(
+      0,
+      MAX_CACHED_CLIPS
+    );
+  }
+
+  /** The passage to read from this sentence, preferring audio that is already here or on its way. */
+  private choosePassage(index: number): SpeechPassage | null {
+    return (
+      this.findFetched((item) => item.start === index) ??
+      this.findFetched((item) => item.start < index && index <= item.end) ??
+      this.planPassageFrom(index, FIRST_PASSAGE_CHARS)
+    );
+  }
+
+  /** The next passages to fetch, stopping where reading will pause. */
+  private upcomingPassages(passage: SpeechPassage): SpeechPassage[] {
+    const upcoming: SpeechPassage[] = [];
+    let last = passage;
+    const pausesWithin = ({ start, end }: SpeechPassage) => {
+      for (let i = start; i <= end; i++) if (this.isGuidedPauseAtSentence(i)) return true;
+      return false;
+    };
+    while (upcoming.length < PASSAGES_AHEAD && !pausesWithin(last)) {
+      const from = last.end + 1;
+      // Guided stops can arrive after audio was fetched. Keep that audio: reading can stop partway through it.
+      const next =
+        this.findFetched((item) => item.start === from) ?? this.planPassageFrom(from, MAX_PASSAGE_CHARS);
+      if (!next) break;
+      upcoming.push(next);
+      last = next;
+    }
+    return upcoming;
+  }
+
+  /** Plays a passage from one of its sentences, moving the marking along as each sentence is spoken. */
+  private async speakPassage(
+    passage: SpeechPassage,
+    fromIndex: number,
+    run: number,
+    onFallback: (notice: string) => void
+  ): Promise<void> {
+    this.rememberPassage(passage);
+    const { cloudVoiceName, cloudTtsModel } = this.settings;
+    let timings = estimateSentenceTimings(passage.weights);
+    let current = fromIndex;
+    let maxWordIdx = -1;
+
+    await this.speakCloud(passage.text, run, {
+      onAudio: async (blob) => {
+        if (passage.weights.length > 1) timings = measureSentenceTimings(passage.weights, await blob.arrayBuffer());
+        return timings[fromIndex - passage.start]?.start ?? 0;
+      },
+      onProgress: (ratio) => {
+        while (current < passage.end && ratio >= timings[current + 1 - passage.start]!.start) {
+          if (this.pauseAfterSentence(current)) {
+            // A stop planned after this audio was made. Reading continues from the same clip.
+            this.runId++;
+            this.releaseCloudAudio();
+            return;
+          }
+          current += 1;
+          maxWordIdx = -1;
+          if (
+            this.settings.engine !== "cloud" ||
+            this.settings.cloudVoiceName !== cloudVoiceName ||
+            this.settings.cloudTtsModel !== cloudTtsModel
+          ) {
+            this.speakIndex(current);
+            return;
+          }
+          this.showSentence(current);
+        }
+        const sentence = this.activeSentences[current];
+        const timing = timings[current - passage.start];
+        if (!sentence || !timing) return;
+        const spoken = Math.min(1, Math.max(0, (ratio - timing.start) / Math.max(0.001, timing.end - timing.start)));
+        const wordIdx = findWordIndexAtCharOffset(sentence.words, Math.floor(spoken * (sentence.text.length - 1)));
+        if (wordIdx >= 0 && wordIdx >= maxWordIdx) {
+          maxWordIdx = wordIdx;
+          this.showWord(sentence, wordIdx);
+        }
+      },
+      onComplete: () => {
+        if (this.runId !== run) return;
+        // A slow timer can miss the last short sentences of a clip that has already ended.
+        for (; current < passage.end; current += 1) {
+          if (this.pauseAfterSentence(current)) return;
+          this.showSentence(current + 1);
+        }
+        if (this.pauseAfterSentence(passage.end)) return;
+        if (this.activeSentences[passage.end + 1]) this.speakIndex(passage.end + 1);
+        else this.endReading(passage.end);
+      },
+      onFallback: (notice) => {
+        // The clip broke partway: carry on from the sentence it had reached.
+        if (this.runId === run && current !== fromIndex) this.speakIndex(current);
+        else onFallback(notice);
+      },
+    });
   }
 
   private speakBrowserSentence(
@@ -744,7 +950,6 @@ export class ChapterSpeechController {
   ): void {
     if (this.useCloudVoice()) {
       void this.speakCloud(text, run, {
-        wordsCount: 1,
         onComplete: callbacks.onComplete,
         onFallback: () => {
           if (this.runId !== run) return;
@@ -805,20 +1010,27 @@ export class ChapterSpeechController {
     text: string,
     run: number,
     options: {
-      wordsCount?: number;
-      onWordIndex?: (wordIdx: number) => void;
+      /** Called with the clip before it plays. Returns where to start, as a fraction of its length. */
+      onAudio?: (blob: Blob) => Promise<number>;
       onProgress?: (ratio: number) => void;
-      onPlaybackStarted?: () => void;
       onComplete: () => void;
       onFallback: (notice: string) => void;
     }
   ): Promise<void> {
+    this.clearVoiceLoading();
+    this.voiceLoadingTimer = window.setTimeout(() => {
+      this.voiceLoadingTimer = null;
+      if (this.runId !== run) return;
+      this.state.voiceLoading = true;
+      this.emit();
+    }, VOICE_LOADING_DELAY_MS);
     try {
       const blob = await this.ttsCache.fetchForeground(
         text,
         this.settings.cloudVoiceName,
         this.settings.cloudTtsModel || undefined
       );
+      const startAt = (await options.onAudio?.(blob)) ?? 0;
       if (this.runId !== run) return;
 
       const url = URL.createObjectURL(blob);
@@ -839,9 +1051,18 @@ export class ChapterSpeechController {
         options.onFallback("Could not play cloud audio — using browser voice.");
       };
 
+      if (startAt > 0) {
+        await new Promise<void>((resolve) => {
+          audio.onloadedmetadata = () => resolve();
+          if (audio.readyState >= 1) resolve();
+          window.setTimeout(resolve, 1000);
+        });
+        if (this.runId !== run) return;
+        if (Number.isFinite(audio.duration)) audio.currentTime = startAt * audio.duration;
+      }
       await audio.play();
       if (this.runId !== run) return;
-      options.onPlaybackStarted?.();
+      if (this.clearVoiceLoading()) this.emit();
       this.wordTimer = window.setInterval(() => {
         if (
           this.runId !== run ||
@@ -852,21 +1073,18 @@ export class ChapterSpeechController {
         ) {
           return;
         }
-        const ratio = Math.min(0.99, Math.max(0, audio.currentTime / audio.duration));
-        if (options.onProgress) {
-          options.onProgress(ratio);
-        } else if (options.onWordIndex && options.wordsCount) {
-          options.onWordIndex(Math.floor(ratio * options.wordsCount));
-        }
+        options.onProgress?.(Math.min(0.99, Math.max(0, audio.currentTime / audio.duration)));
       }, 90);
     } catch (err) {
       if (this.runId !== run) return;
+      if (this.clearVoiceLoading()) this.emit();
       if (err instanceof CloudTtsError && err.permanent) {
         this.setCloudAvailable(false);
       }
       const limit = cloudVoiceLimitPause(err);
       if (limit) {
         this.cloudPausedUntil = Date.now() + limit.pauseMs;
+        this.cloudPausedForSlowVoice = err instanceof CloudTtsError && err.code === "TTS_TIMEOUT";
         options.onFallback(limit.notice);
         return;
       }
@@ -917,30 +1135,28 @@ export class ChapterSpeechController {
     return false;
   }
 
-  private scheduleCloudPrefetch(currentIndex: number, run: number): void {
-    if (!this.useCloudVoice() || this.runId !== run) return;
-    if (this.isGuidedPauseAtSentence(currentIndex)) return;
-
+  /** Fetches the next passages while this one loads and plays, so there is no gap between them. */
+  private scheduleCloudPrefetch(passage: SpeechPassage, run: number): void {
     const token = ++this.prefetchToken;
-    void (async () => {
-      for (let offset = 1; offset <= 2; offset++) {
-        if (this.runId !== run || this.prefetchToken !== token || this.settings.engine !== "cloud") {
-          return;
-        }
-        const nextIdx = currentIndex + offset;
-        const upcoming = this.activeSentences[nextIdx];
-        if (!upcoming) break;
-
-        await this.ttsCache.prefetch(
-          upcoming.spokenText ?? upcoming.text,
+    this.clearPrefetchTimer();
+    this.prefetchTimer = window.setTimeout(() => {
+      this.prefetchTimer = null;
+      if (this.runId !== run || this.prefetchToken !== token || !this.useCloudVoice()) return;
+      for (const upcoming of this.upcomingPassages(passage)) {
+        this.rememberPassage(upcoming);
+        void this.ttsCache.prefetch(
+          upcoming.text,
           this.settings.cloudVoiceName,
           this.settings.cloudTtsModel || undefined
         );
-        if (offset === 1 && this.isGuidedPauseAtSentence(nextIdx)) {
-          break;
-        }
       }
-    })();
+    }, PREFETCH_DELAY_MS);
+  }
+
+  private clearPrefetchTimer(): void {
+    if (this.prefetchTimer === null) return;
+    window.clearTimeout(this.prefetchTimer);
+    this.prefetchTimer = null;
   }
 
   /**
@@ -1144,9 +1360,16 @@ export class ChapterSpeechController {
     this.activityContainer = null;
   }
 
+  /** The last sentence is done: offer the chapter-end check-in if one is due, then finish. */
+  private endReading(lastIndex: number): void {
+    if (this.state.readingSelection) this.stop();
+    else if (!this.pauseAfterSentence(lastIndex)) this.finishNaturalChapterPlayback();
+  }
+
   private finishNaturalChapterPlayback(): void {
     this.runId++;
     this.stopActiveAudio();
+    this.handledActivityIds.clear();
     this.clearActivityObserver();
     this.highlighter.clear();
     this.activeSentences = this.pageSentences;
@@ -1183,7 +1406,27 @@ export class ChapterSpeechController {
     } else {
       this.ttsCache.abortAll();
     }
+    this.clearPrefetchTimer();
+    this.releaseCloudAudio();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  /** Returns whether the loading state was showing. */
+  private clearVoiceLoading(): boolean {
+    if (this.voiceLoadingTimer !== null) {
+      window.clearTimeout(this.voiceLoadingTimer);
+      this.voiceLoadingTimer = null;
+    }
+    const wasLoading = this.state.voiceLoading;
+    this.state.voiceLoading = false;
+    return wasLoading;
+  }
+
+  private releaseCloudAudio(): void {
     this.clearWordTimer();
+    this.clearVoiceLoading();
     if (this.cloudAudio) {
       this.cloudAudio.pause();
       this.cloudAudio.src = "";
@@ -1192,9 +1435,6 @@ export class ChapterSpeechController {
     if (this.cloudObjectUrl) {
       URL.revokeObjectURL(this.cloudObjectUrl);
       this.cloudObjectUrl = null;
-    }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
     }
   }
 

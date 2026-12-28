@@ -139,6 +139,30 @@ export function selectCheckpointWindow(
 export const MIN_CHECKPOINT_GAP_SENTENCES = 5;
 
 /**
+ * Moves stops that landed on a heading back to the end of the text before it: a heading introduces what
+ * comes next, so pausing after it would ask about something not read yet. Stops with no text before are dropped.
+ */
+export function moveStopsOffHeadings(
+  items: readonly ChapterCheckpointItem[],
+  headings: ReadonlySet<number>
+): ChapterCheckpointItem[] {
+  const moved: ChapterCheckpointItem[] = [];
+  let nextStart = -1;
+  for (const item of items) {
+    const startSentenceIndex = nextStart >= 0 ? nextStart : item.startSentenceIndex;
+    let stop = item.stopAfterSentenceIndex;
+    while (stop >= startSentenceIndex && headings.has(stop)) stop -= 1;
+    if (stop < startSentenceIndex) {
+      nextStart = startSentenceIndex;
+      continue;
+    }
+    moved.push({ ...item, startSentenceIndex, stopAfterSentenceIndex: stop });
+    nextStart = stop + 1;
+  }
+  return moved;
+}
+
+/**
  * Merges checkpoint plans across windows in ascending order without overlapping sentence ranges.
  * A stop closer than `minGap` sentences to the previous one is dropped; the next stop covers its text.
  */

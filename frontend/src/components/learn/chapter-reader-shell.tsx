@@ -549,7 +549,7 @@ export function ChapterReaderShell({
     <ChapterReadAloudProvider articleRef={articleRef} scrollRef={scrollRef} chapterId={chapterId} enabled={readerMode !== "QUIZ"}>
     <div
       data-reader-mode={readerMode}
-      className={cn("relative h-[100dvh] overflow-hidden bg-background text-foreground", focusMode && "bg-background")}
+      className={cn("relative h-[100dvh] overflow-clip bg-background text-foreground", focusMode && "bg-background")}
     >
       {showSkeleton && !skipSkeleton ? (
         <div className="pointer-events-none absolute inset-0 z-10" aria-hidden>

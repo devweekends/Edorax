@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   GraduationCap,
+  Highlighter,
+  Loader2,
   MousePointerClick,
+  NotebookPen,
   Pause,
   Play,
   SkipBack,
@@ -31,8 +34,37 @@ import {
   buildDiagramExplainPrompt,
   buildQuotedQuestion,
 } from "@/lib/read-aloud/prompts";
-import { HIGHLIGHT_THEMES, type CodeBlockMode, type HighlightTheme } from "@/lib/read-aloud/types";
+import {
+  HIGHLIGHT_THEMES,
+  type CodeBlockMode,
+  type GuidedBoundaryMode,
+  type HighlightTheme,
+  type ReadAloudState,
+} from "@/lib/read-aloud/types";
 import { cn } from "@/lib/utils";
+
+const GUIDED_TITLES: Record<GuidedBoundaryMode, string> = {
+  ai: "Guided reading: pause after each key idea and at exercises",
+  section: "Guided reading: pause after each section and at exercises",
+  paragraph: "Guided reading: pause after each paragraph and at exercises",
+};
+
+type Checkpoint = NonNullable<ReadAloudState["pausedForCheckpoint"]>;
+
+function checkpointLabel({ kind, heading }: Checkpoint): string {
+  if (kind === "chapter-end") return "Chapter complete";
+  if (kind === "section") return `Section complete: ${heading}`;
+  if (kind === "ai") return `Concept check: ${heading}`;
+  return "Paused after paragraph";
+}
+
+/** What screen readers hear when reading stops, waits or ends. Plain playing and pausing stay silent. */
+function playerAnnouncement(state: ReadAloudState): string {
+  if (state.status === "playing" && state.voiceLoading) return "Loading voice";
+  if (state.pausedForActivity) return `Reading paused: ${state.pausedForActivity.label}`;
+  if (state.pausedForCheckpoint) return `Reading paused. ${checkpointLabel(state.pausedForCheckpoint)}`;
+  return state.finishedChapter ? "Finished reading the chapter" : "";
+}
 
 const SPEED_OPTIONS = [0.75, 0.9, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
 
@@ -43,6 +75,7 @@ export function ReadAloudTrigger() {
 
   const isPlaying = ctx.state.status === "playing";
   const isActive = ctx.barOpen || ctx.state.status !== "idle";
+  const isLoading = isPlaying && ctx.state.voiceLoading;
 
   return (
     <div className="inline-flex items-center gap-1">
@@ -64,17 +97,19 @@ export function ReadAloudTrigger() {
           : "border-border bg-card text-foreground hover:bg-muted"
       )}
     >
-      {isPlaying ? (
+      {isLoading ? (
+        <Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
+      ) : isPlaying ? (
         <Pause className="size-3.5 shrink-0" aria-hidden />
       ) : (
         <Volume2 className="size-3.5 shrink-0" aria-hidden />
       )}
-      <span>{isPlaying ? "Reading" : "Read aloud"}</span>
+      <span>{isLoading ? "Loading…" : isPlaying ? "Reading" : "Read aloud"}</span>
     </button>
     <button
       type="button"
       onClick={ctx.openSettings}
-      aria-label="Read-aloud settings"
+      aria-label="Open read-aloud settings"
       title="Choose a voice, speed and what to read before you start"
       className="grid size-8 place-items-center rounded-md border border-border bg-card text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
     >
@@ -106,20 +141,37 @@ export function ChapterReadAloudBar({
     resume,
     speakFeedbackAndContinue,
     stop,
+    pauseForTutor,
     next,
     prev,
     clearError,
     dismissFinishedChapter,
     stopSnippet,
     settingsRequest,
+    highlightActiveSentence,
   } = useChapterReadAloud();
   const { ask, sendAsk, triggerQuiz, triggerTeachBack, openWindow, windowOpen, setView } =
     useAskChapter();
-  // The docked Tutor sidebar already shows the pause card with Continue: don't show it twice.
-  const sidebarShowsPause = tutorCanDock && windowOpen && ask.available;
+  // The docked Tutor sidebar takes room on the right and already shows the pause card with Continue.
+  const tutorDocked = tutorCanDock && windowOpen && ask.available;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
   const settingsPanelRef = useRef<HTMLDivElement>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  const settingsOpenerRef = useRef<Element | null>(null);
+  // Floating buttons sit above the player on small screens, whatever its height (see globals.css).
+  const trackHeight = useCallback((element: HTMLDivElement) => {
+    const root = document.documentElement;
+    const update = () =>
+      root.style.setProperty("--read-aloud-player-height", `${Math.ceil(element.offsetHeight) + 8}px`);
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    update();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--read-aloud-player-height");
+    };
+  }, []);
   // Open the panel when the header's settings button asks for it (adjusting state during render).
   const [handledSettingsRequest, setHandledSettingsRequest] = useState(settingsRequest);
   if (settingsRequest !== handledSettingsRequest) {
@@ -131,6 +183,7 @@ export function ChapterReadAloudBar({
     // Opened from the header button: move focus into the panel so keyboard users land in it.
     if (!settingsOpen || focusedSettingsRequestRef.current === settingsRequest) return;
     focusedSettingsRequestRef.current = settingsRequest;
+    settingsOpenerRef.current = document.activeElement;
     settingsPanelRef.current?.focus();
   }, [settingsRequest, settingsOpen]);
 
@@ -142,7 +195,16 @@ export function ChapterReadAloudBar({
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSettingsOpen(false);
+      if (event.key !== "Escape") return;
+      // Focus would be lost with the panel: give it back to the button that opened it.
+      if (settingsPanelRef.current?.contains(document.activeElement)) {
+        const opener = settingsOpenerRef.current;
+        (opener instanceof HTMLButtonElement && opener.isConnected
+          ? opener
+          : settingsButtonRef.current
+        )?.focus();
+      }
+      setSettingsOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -158,6 +220,7 @@ export function ChapterReadAloudBar({
 
   const isPlaying = state.status === "playing";
   const isPaused = state.status === "paused";
+  const isLoading = isPlaying && state.voiceLoading;
   const countLabel =
     state.totalSentences > 0 && state.sentenceIndex >= 0
       ? `${state.sentenceIndex + 1}/${state.totalSentences}`
@@ -175,6 +238,7 @@ export function ChapterReadAloudBar({
     if (!ask.available) return;
     openWindow();
     const prompt = buildQuotedQuestion("Explain this clearly: ", state.activeSentenceText);
+    pauseForTutor();
     void sendAsk(prompt);
   };
 
@@ -228,15 +292,24 @@ export function ChapterReadAloudBar({
 
   return (
     <div
+      ref={trackHeight}
       role="region"
       aria-label="Chapter read-aloud player"
       className={cn(
-        "fixed left-1/2 z-40 mb-[var(--audiobook-bar-space,0px)] w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 sm:max-w-2xl",
+        "fixed left-1/2 z-40 mb-[var(--audiobook-bar-space,0px)] w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2",
+        "[&_:is(button,select,input,summary):focus-visible]:outline-3 [&_:is(button,select,input,summary):focus-visible]:outline-offset-1 [&_:is(button,select,input,summary):focus-visible]:outline-focus",
+        // Beside the docked Tutor (340, 360 or 380px wide), center in the space that is left.
+        tutorDocked
+          ? "md:left-[calc(50%-170px)] md:max-w-[min(42rem,calc(100vw-340px-1.5rem))] xl:left-[calc(50%-180px)] 2xl:left-[calc(50%-190px)]"
+          : "sm:max-w-[min(42rem,calc(100vw-1.5rem))] xl:max-w-3xl",
         focusMode ? "bottom-20" : "bottom-[max(1rem,env(safe-area-inset-bottom))] sm:bottom-6"
       )}
     >
+      <p role="status" className="sr-only">
+        {playerAnnouncement(state)}
+      </p>
       {state.error ? (
-        <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground shadow-md">
+        <div role="alert" className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground shadow-md">
           <span>{state.error}</span>
           <button
             type="button"
@@ -249,7 +322,7 @@ export function ChapterReadAloudBar({
         </div>
       ) : null}
 
-      {state.pausedForActivity && !sidebarShowsPause ? (
+      {state.pausedForActivity && !tutorDocked ? (
         <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground shadow-md">
           {state.pausedForActivity.kind === "diagram" || state.pausedForActivity.kind === "code" ? (
             <>
@@ -305,7 +378,7 @@ export function ChapterReadAloudBar({
             Continue
           </button>
         </div>
-      ) : state.pausedForCheckpoint && state.pausedForCheckpoint.displayMode !== "modal" && !sidebarShowsPause ? (
+      ) : state.pausedForCheckpoint && state.pausedForCheckpoint.displayMode !== "modal" && !tutorDocked ? (
         windowOpen ? (
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-foreground shadow-md">
             <span className="font-semibold">
@@ -322,11 +395,7 @@ export function ChapterReadAloudBar({
         ) : (
           <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground shadow-md">
             <span className="font-semibold">
-              {state.pausedForCheckpoint.kind === "chapter-end"
-                ? "Chapter complete."
-                : state.pausedForCheckpoint.kind === "section"
-                  ? `Section complete: ${state.pausedForCheckpoint.heading}`
-                  : "Paused after paragraph."}
+              {checkpointLabel(state.pausedForCheckpoint)}
             </span>
             {ask.available ? (
               <>
@@ -396,14 +465,17 @@ export function ChapterReadAloudBar({
         <button
           type="button"
           onClick={handleTogglePlay}
+          title={isLoading ? "Loading the voice. Press to pause." : undefined}
           className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-primary/90"
         >
-          {isPlaying ? (
+          {isLoading ? (
+            <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+          ) : isPlaying ? (
             <Pause className="size-3.5" aria-hidden />
           ) : (
             <Play className="size-3.5" aria-hidden />
           )}
-          <span>{isPlaying ? "Pause" : isPaused ? "Resume" : "Read"}</span>
+          <span>{isLoading ? "Loading…" : isPlaying ? "Pause" : isPaused ? "Resume" : "Read"}</span>
         </button>
 
         <button
@@ -443,7 +515,8 @@ export function ChapterReadAloudBar({
           type="button"
           onClick={() => updateSettings({ guidedMode: !settings.guidedMode })}
           aria-pressed={settings.guidedMode}
-          title="Pause after paragraphs and interactive exercises"
+          aria-label="Guided reading"
+          title={GUIDED_TITLES[settings.guidedBoundary]}
           className={cn(
             "inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors",
             settings.guidedMode
@@ -459,6 +532,7 @@ export function ChapterReadAloudBar({
           type="button"
           onClick={() => updateSettings({ clickToRead: !settings.clickToRead })}
           aria-pressed={settings.clickToRead}
+          aria-label="Click a sentence to read from it"
           title="Click any sentence in the chapter to read from there (or hold Alt+Click)"
           className={cn(
             "inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors",
@@ -482,16 +556,45 @@ export function ChapterReadAloudBar({
           </button>
         ) : null}
 
+        {state.activeSentenceText ? (
+          <>
+            <button
+              type="button"
+              onClick={() => highlightActiveSentence()}
+              aria-label="Highlight this sentence"
+              title="Highlight the sentence being read"
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium text-foreground hover:bg-muted"
+            >
+              <Highlighter className="size-3.5" aria-hidden />
+              <span className="hidden xl:inline">Highlight</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => highlightActiveSentence({ note: true })}
+              aria-label="Add a note to this sentence"
+              title="Pause and add a note to the sentence being read"
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium text-foreground hover:bg-muted"
+            >
+              <NotebookPen className="size-3.5" aria-hidden />
+              <span className="hidden xl:inline">Note</span>
+            </button>
+          </>
+        ) : null}
+
         {countLabel ? (
           <span className="px-1 font-mono text-[11px] tabular-nums text-muted-foreground">
             {countLabel}
           </span>
         ) : null}
 
-        <div ref={settingsRef} className="relative">
+        <div ref={settingsRef}>
           <button
             type="button"
-            onClick={() => setSettingsOpen((open) => !open)}
+            ref={settingsButtonRef}
+            onClick={(event) => {
+              settingsOpenerRef.current = event.currentTarget;
+              setSettingsOpen((open) => !open);
+            }}
             aria-expanded={settingsOpen}
             aria-label="Read-aloud settings"
             className={cn(
@@ -509,7 +612,7 @@ export function ChapterReadAloudBar({
               role="group"
               aria-label="Read-aloud settings"
               data-read-aloud-settings="true"
-              className="absolute bottom-full right-0 z-50 mb-2 max-h-[min(34rem,calc(100dvh-7.5rem))] w-72 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-3.5 text-xs text-card-foreground shadow-xl"
+              className="absolute inset-x-0 bottom-full z-50 mb-2 max-h-[min(34rem,calc(100dvh-11rem))] sm:left-auto sm:w-72 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-3.5 text-xs text-card-foreground shadow-xl"
             >
               <div className="mb-2.5 font-bold text-foreground">Read-aloud settings</div>
 
@@ -534,6 +637,7 @@ export function ChapterReadAloudBar({
                                 key={id}
                                 type="button"
                                 disabled={isCloudDisabled}
+                                aria-pressed={effectiveEngine === id}
                                 title={
                                   isCloudDisabled
                                     ? "Cloud voice isn't configured on this server — using browser voice."
@@ -574,6 +678,7 @@ export function ChapterReadAloudBar({
                       <button
                         key={themeKey}
                         type="button"
+                        aria-pressed={settings.highlightTheme === themeKey}
                         onClick={() => updateSettings({ highlightTheme: themeKey })}
                         className={cn(
                           "rounded-md border px-2 py-1.5 font-medium transition-colors",
