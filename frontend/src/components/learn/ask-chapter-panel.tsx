@@ -45,6 +45,7 @@ import { saveTutorNoteToChapter } from "@/lib/save-tutor-note";
 import { formatRelativeChatTime, type TutorTimelineItem } from "@/lib/tutor-timeline";
 import { cn } from "@/lib/utils";
 import type { ChapterAskDepth, ChapterAskStyle } from "@/shared/api/chapters";
+import { displayTutorQuestion } from "@/lib/read-aloud/prompts";
 
 const DEPTH_OPTIONS: ReadonlyArray<{ id: ChapterAskDepth; label: string; hint: string }> = [
   { id: "simple", label: "Simple", hint: "Plain everyday English with a short concrete analogy." },
@@ -252,7 +253,7 @@ export function AskChapterBody({
     setSavingQaId(item.id);
     try {
       const quote = readAloud?.state.activeSentenceText.trim() || item.question;
-      const noteBody = `Q: ${item.question}\n\n${markdownToPlainText(item.answer)}`;
+      const noteBody = `Q: ${displayTutorQuestion(item.question)}\n\n${markdownToPlainText(item.answer)}`;
       if (await persistTutorNote(quote, noteBody, "Saved to your chapter notebook.")) {
         setSavedQaId(item.id);
         window.setTimeout(() => {
@@ -637,7 +638,7 @@ export function AskChapterBody({
                 <div key={item.id} className="space-y-1.5">
                   <div className="flex justify-end">
                     <div className="max-w-[88%] rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-sm text-primary-foreground">
-                      {item.question}
+                      {displayTutorQuestion(item.question)}
                     </div>
                   </div>
                   <div
@@ -850,7 +851,7 @@ export function AskChapterBody({
     >
       {followUp ? (
         <p className="flex items-start justify-between gap-2 rounded-md bg-secondary px-3 py-2 text-xs text-muted-foreground">
-          <span className="min-w-0 break-words">Following up on: {followUp.question}</span>
+          <span className="min-w-0 break-words">Following up on: {displayTutorQuestion(followUp.question)}</span>
           <button
             type="button"
             onClick={() => setFollowUp(null)}

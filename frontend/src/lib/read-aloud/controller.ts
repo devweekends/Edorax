@@ -50,6 +50,30 @@ export function describeSpeechError(code: string | undefined, cloudAvailable: bo
   }
 }
 
+/** How long to read with the browser voice after the cloud voice hits a limit, and what to tell the learner. */
+export function cloudVoiceLimitPause(err: unknown): { pauseMs: number; notice: string } | null {
+  if (!(err instanceof CloudTtsError)) return null;
+  if (err.code === "AI_USER_DAILY_CAP") {
+    return {
+      pauseMs: Number.POSITIVE_INFINITY,
+      notice: "You've used today's cloud voice allowance. Reading continues with your browser voice.",
+    };
+  }
+  if (err.code === "AI_DAILY_CAP") {
+    return {
+      pauseMs: 10 * 60_000,
+      notice: "The cloud voice is busy right now. Reading continues with your browser voice.",
+    };
+  }
+  if (err.status === 429) {
+    return {
+      pauseMs: 60_000,
+      notice: "Cloud voice limit reached for this minute. Reading continues with your browser voice, and the cloud voice returns shortly.",
+    };
+  }
+  return null;
+}
+
 export class ChapterSpeechController {
   private articleEl: HTMLElement | null = null;
   private pageSentences: ExtractedSentence[] = [];
@@ -63,6 +87,8 @@ export class ChapterSpeechController {
   private runId = 0;
   private prefetchToken = 0;
   private cloudTtsAvailable = true;
+  /** After a cloud voice limit, read with the browser voice until this time. */
+  private cloudPausedUntil = 0;
   private ttsCache = new CloudTtsCache();
   private wordTimer: number | null = null;
   private wordFallbackDelayTimer: number | null = null;
@@ -574,7 +600,7 @@ export class ChapterSpeechController {
 
     const startSentenceSpeech = () => {
       if (this.runId !== run) return;
-      if (this.settings.engine === "cloud" && this.cloudTtsAvailable) {
+      if (this.useCloudVoice()) {
         void this.speakCloud(speechText, run, {
           onProgress: (ratio) => {
             const charPos = Math.min(sentence.text.length, Math.floor(ratio * sentence.text.length));
@@ -716,7 +742,7 @@ export class ChapterSpeechController {
     run: number,
     callbacks: { onComplete: () => void; onFail: (msg: string) => void }
   ): void {
-    if (this.settings.engine === "cloud" && this.cloudTtsAvailable) {
+    if (this.useCloudVoice()) {
       void this.speakCloud(text, run, {
         wordsCount: 1,
         onComplete: callbacks.onComplete,
@@ -769,6 +795,10 @@ export class ChapterSpeechController {
     };
 
     speakChunk(0);
+  }
+
+  private useCloudVoice(): boolean {
+    return this.settings.engine === "cloud" && this.cloudTtsAvailable && Date.now() >= this.cloudPausedUntil;
   }
 
   private async speakCloud(
@@ -834,6 +864,12 @@ export class ChapterSpeechController {
       if (err instanceof CloudTtsError && err.permanent) {
         this.setCloudAvailable(false);
       }
+      const limit = cloudVoiceLimitPause(err);
+      if (limit) {
+        this.cloudPausedUntil = Date.now() + limit.pauseMs;
+        options.onFallback(limit.notice);
+        return;
+      }
       const message =
         err instanceof Error && err.message ? err.message : "Cloud voice unavailable — using browser voice.";
       options.onFallback(message);
@@ -882,7 +918,7 @@ export class ChapterSpeechController {
   }
 
   private scheduleCloudPrefetch(currentIndex: number, run: number): void {
-    if (this.settings.engine !== "cloud" || !this.cloudTtsAvailable || this.runId !== run) return;
+    if (!this.useCloudVoice() || this.runId !== run) return;
     if (this.isGuidedPauseAtSentence(currentIndex)) return;
 
     const token = ++this.prefetchToken;

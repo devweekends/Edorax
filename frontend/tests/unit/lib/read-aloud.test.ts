@@ -40,6 +40,7 @@ import {
   buildDiagramExplainPrompt,
   buildQuotedQuestion,
   buildTeachBackExcerpt,
+  displayTutorQuestion,
 } from "@/lib/read-aloud/prompts";
 import {
   buildActivityIntroSpeech,
@@ -52,7 +53,7 @@ import {
   formatQuizChoicesSpeech,
 } from "@/lib/read-aloud/teacher-voice-script";
 import { filterEnglishVoices, isChildOrNoveltyVoice, pickPreferredBrowserVoice } from "@/lib/read-aloud/voice-selection";
-import { ChapterSpeechController, describeSpeechError } from "@/lib/read-aloud/controller";
+import { ChapterSpeechController, cloudVoiceLimitPause, describeSpeechError } from "@/lib/read-aloud/controller";
 import {
   CLOUD_VOICE_OPTIONS,
   DEFAULT_READ_ALOUD_SETTINGS,
@@ -716,6 +717,60 @@ describe("checkpoint plan request throttling", () => {
     expect(checkpointPlanCooldownMs(429)).toBe(CHECKPOINT_PLAN_RATE_LIMIT_COOLDOWN_MS);
     expect(checkpointPlanCooldownMs(500)).toBe(CHECKPOINT_PLAN_ERROR_COOLDOWN_MS);
     expect(checkpointPlanCooldownMs(undefined)).toBe(CHECKPOINT_PLAN_ERROR_COOLDOWN_MS);
+  });
+});
+
+describe("Tutor question display", () => {
+  const excerpt = "Docker builds each instruction as a layer. ".repeat(20);
+
+  it("shows a short label instead of the instructions sent to the model", () => {
+    expect(displayTutorQuestion(buildActivityHintPrompt("Quiz", "Which layer is cached?"))).toBe(
+      "Give me a hint (no spoilers)"
+    );
+    expect(displayTutorQuestion(buildCheckpointSummaryPrompt("Layer caching", excerpt))).toBe(
+      'Summarize "Layer caching"'
+    );
+    expect(displayTutorQuestion(buildCheckpointExplainPrompt("Layer caching", excerpt))).toBe(
+      'Explain "Layer caching"'
+    );
+    expect(displayTutorQuestion(buildDiagramExplainPrompt("Diagram", "Build cache", "Steps: pull, build"))).toBe(
+      'Walk me through the "Build cache" diagram'
+    );
+    expect(displayTutorQuestion(buildDiagramExplainPrompt("Diagram", "Build cache"))).toBe(
+      'Walk me through the "Build cache" diagram'
+    );
+    expect(displayTutorQuestion(buildDiagramExplainPrompt("Diagram"))).toBe("Explain this diagram");
+    expect(displayTutorQuestion(buildCodeExplainPrompt("Code", "", "RUN npm ci"))).toBe("Walk me through this code");
+    expect(displayTutorQuestion(buildCodeExplainPrompt("Code"))).toBe("Explain this code");
+    expect(displayTutorQuestion(buildChapterEndSummaryPrompt(false))).toBe("Summarize this chapter");
+    expect(displayTutorQuestion(buildChapterEndSummaryPrompt(true))).toBe("What's tricky in this chapter?");
+  });
+
+  it("keeps typed questions and clips long quoted excerpts", () => {
+    expect(displayTutorQuestion("Why is my build slow?")).toBe("Why is my build slow?");
+    const quoted = displayTutorQuestion(buildQuotedQuestion("Explain this clearly: ", excerpt));
+    expect(quoted.startsWith('Explain this clearly: "Docker builds')).toBe(true);
+    expect(quoted.endsWith('…"')).toBe(true);
+    expect(quoted.length).toBeLessThan(180);
+  });
+});
+
+describe("cloud voice limits", () => {
+  it("falls back to the browser voice for a minute on the per-minute limit", () => {
+    const pause = cloudVoiceLimitPause(new CloudTtsError("You are going quickly.", 429, "RATE_LIMITED"));
+    expect(pause?.pauseMs).toBe(60_000);
+    expect(pause?.notice).toContain("browser voice");
+  });
+
+  it("stays on the browser voice for the session once today's allowance is used", () => {
+    const pause = cloudVoiceLimitPause(new CloudTtsError("Try again tomorrow.", 429, "AI_USER_DAILY_CAP"));
+    expect(pause?.pauseMs).toBe(Number.POSITIVE_INFINITY);
+    expect(pause?.notice).toContain("today");
+  });
+
+  it("leaves other errors to the normal fallback", () => {
+    expect(cloudVoiceLimitPause(new CloudTtsError("Server error", 500))).toBeNull();
+    expect(cloudVoiceLimitPause(new Error("network"))).toBeNull();
   });
 });
 

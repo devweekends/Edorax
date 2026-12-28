@@ -33,6 +33,7 @@ import {
   buildChapterEndSummaryPrompt,
   buildCheckpointExplainPrompt,
   buildCheckpointSummaryPrompt,
+  displayTutorQuestion,
 } from "@/lib/read-aloud/prompts";
 import { buildCheckpointPauseSpeech } from "@/lib/read-aloud/teacher-voice-script";
 import type { GuidedCheckpointInfo } from "@/lib/read-aloud/types";
@@ -377,7 +378,7 @@ function ChapterCheckpointDialog({ checkpoint }: { checkpoint: GuidedCheckpointI
     try {
       const ok = await handleSaveNote(
         checkpoint.excerpt.slice(0, 480) || ask.asked,
-        `Q: ${ask.asked}\n\n${markdownToPlainText(ask.answer)}`,
+        `Q: ${displayTutorQuestion(ask.asked)}\n\n${markdownToPlainText(ask.answer)}`,
         "Saved to your chapter notebook."
       );
       if (ok) {
@@ -933,7 +934,7 @@ function ChapterEndDialog({
       const res = await saveTutorNoteToChapter({
         chapterId,
         quote: checkpoint.excerpt.slice(0, 480) || ask.asked,
-        note: `Q: ${ask.asked}\n\n${markdownToPlainText(ask.answer)}`,
+        note: `Q: ${displayTutorQuestion(ask.asked)}\n\n${markdownToPlainText(ask.answer)}`,
       });
       if (!res.ok) {
         toast(res.error, "error");

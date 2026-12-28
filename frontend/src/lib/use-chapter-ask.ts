@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { checkpointPrefetch } from "@/lib/read-aloud/checkpoint-prefetch-cache";
+import { displayTutorQuestion } from "@/lib/read-aloud/prompts";
 import {
   friendlyFailure,
   isAskable,
@@ -170,7 +171,9 @@ export function useChapterAsk(chapterId: string, headings: { text: string }[], e
       // A question that failed is not charged: the API releases it, so the count goes back up.
       setAnswer("");
       setError(friendlyFailure(caught));
-      setQuestion(trimmed);
+      // Give a typed question back so it can be sent again. A built-in prompt stays out of the box:
+      // it is instructions for the model, and the button that sent it can be pressed again.
+      if (displayTutorQuestion(trimmed) === trimmed) setQuestion(trimmed);
       setAsking(false);
       return;
     }
