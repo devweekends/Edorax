@@ -5,7 +5,7 @@ import {
   segmentSentences,
   segmentWords,
 } from "@/lib/read-aloud/segmentation";
-import { createDomRange } from "@/lib/read-aloud/extractor";
+import { createDomRange, isRedundantVisualTitle } from "@/lib/read-aloud/extractor";
 import {
   detectCodeBlockContainer,
   detectNativeActivityContainer,
@@ -16,6 +16,10 @@ import {
   isPromptElementInsideActivity,
 } from "@/lib/read-aloud/page-activity";
 import {
+  CHECKPOINT_PLAN_ERROR_COOLDOWN_MS,
+  CHECKPOINT_PLAN_RATE_LIMIT_COOLDOWN_MS,
+  canStartCheckpointPlan,
+  checkpointPlanCooldownMs,
   formatVoiceSnoozeRemaining,
   getNextUnplannedWindowStart,
   inferSectionSuggestedAction,
@@ -48,7 +52,7 @@ import {
   formatQuizChoicesSpeech,
 } from "@/lib/read-aloud/teacher-voice-script";
 import { filterEnglishVoices, isChildOrNoveltyVoice, pickPreferredBrowserVoice } from "@/lib/read-aloud/voice-selection";
-import { ChapterSpeechController } from "@/lib/read-aloud/controller";
+import { ChapterSpeechController, describeSpeechError } from "@/lib/read-aloud/controller";
 import {
   CLOUD_VOICE_OPTIONS,
   DEFAULT_READ_ALOUD_SETTINGS,
@@ -668,6 +672,52 @@ describe("sliding-window checkpoint planning", () => {
       { startSentenceIndex: 8, stopAfterSentenceIndex: 12, topic: "Queues v2", suggestedAction: "summarize" },
       { startSentenceIndex: 13, stopAfterSentenceIndex: 18, topic: "Caching", suggestedAction: "explain" },
     ]);
+  });
+});
+
+describe("checkpoint plan request throttling", () => {
+  it("allows one plan request per chapter at a time", () => {
+    expect(canStartCheckpointPlan({ inflightForChapter: 0, blockedUntil: undefined })).toBe(true);
+    expect(canStartCheckpointPlan({ inflightForChapter: 1, blockedUntil: undefined })).toBe(false);
+  });
+
+  it("waits out the cooldown after a failed request instead of retrying on every sentence", () => {
+    const now = 1_000_000;
+    const blockedUntil = now + checkpointPlanCooldownMs(429);
+    expect(canStartCheckpointPlan({ inflightForChapter: 0, blockedUntil, now })).toBe(false);
+    expect(canStartCheckpointPlan({ inflightForChapter: 0, blockedUntil, now: now + 59_999 })).toBe(false);
+    expect(canStartCheckpointPlan({ inflightForChapter: 0, blockedUntil, now: now + 60_000 })).toBe(true);
+  });
+
+  it("uses a longer cooldown for rate limits than for other errors", () => {
+    expect(checkpointPlanCooldownMs(429)).toBe(CHECKPOINT_PLAN_RATE_LIMIT_COOLDOWN_MS);
+    expect(checkpointPlanCooldownMs(500)).toBe(CHECKPOINT_PLAN_ERROR_COOLDOWN_MS);
+    expect(checkpointPlanCooldownMs(undefined)).toBe(CHECKPOINT_PLAN_ERROR_COOLDOWN_MS);
+  });
+});
+
+describe("speech error messages", () => {
+  it("explains browser speech failures in plain words and offers the cloud voice", () => {
+    const withCloud = describeSpeechError("synthesis-failed", true);
+    expect(withCloud).not.toMatch(/synthesis-failed/);
+    expect(withCloud).toContain("cloud voice");
+    expect(describeSpeechError("synthesis-failed", false)).not.toContain("cloud voice");
+    expect(describeSpeechError("not-allowed", true)).toContain("Press play again");
+    expect(describeSpeechError(undefined, false)).toBe("Your browser couldn't play this voice.");
+  });
+});
+
+describe("diagram title speech", () => {
+  it("skips diagram titles that repeat the section heading or are generic labels", () => {
+    expect(isRedundantVisualTitle("Event loop", "Event Loop", "Diagram")).toBe(true);
+    expect(isRedundantVisualTitle("Walkthrough", "Caching", "Diagram")).toBe(true);
+    expect(isRedundantVisualTitle("Diagram:", "", "Diagram")).toBe(true);
+  });
+
+  it("keeps diagram titles that add information", () => {
+    expect(isRedundantVisualTitle("How a request reaches the cache", "Caching", "Diagram")).toBe(false);
+    expect(isRedundantVisualTitle("Event loop", "", "Diagram")).toBe(false);
+    expect(isRedundantVisualTitle("  ", "Caching", "Diagram")).toBe(false);
   });
 });
 

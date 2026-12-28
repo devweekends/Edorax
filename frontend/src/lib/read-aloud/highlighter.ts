@@ -9,6 +9,17 @@ interface CssWithHighlights {
 const SENTENCE_HIGHLIGHT_NAME = "edorax-read-sentence";
 const WORD_HIGHLIGHT_NAME = "edorax-read-word";
 
+/** Opens any closed "Go deeper" fold around the sentence being read, so its highlight is visible. */
+function openCollapsedGoDeeper(range: Range): void {
+  let node: Node | null = range.startContainer;
+  while (node) {
+    if (node instanceof Element && node.tagName === "DETAILS" && node.hasAttribute("data-go-deeper")) {
+      if (!node.hasAttribute("open")) node.setAttribute("open", "");
+    }
+    node = node.parentNode;
+  }
+}
+
 /**
  * Draws active sentence and word highlights using the browser CSS Custom Highlight API
  * without mutating DOM nodes, falling back to fixed overlay boxes if unsupported.
@@ -71,6 +82,7 @@ export class ChapterHighlighter {
     autoScroll: boolean
   ): void {
     const sentenceChanged = sentenceRange !== this.currentSentenceRange;
+    if (sentenceChanged && sentenceRange) openCollapsedGoDeeper(sentenceRange);
     this.currentSentenceRange = sentenceRange;
     this.currentWordRange = wordRange;
 

@@ -920,11 +920,11 @@ function ChapterEndDialog({
   const quizBelongsToCheckpoint =
     practiceQuiz.generating ||
     (practiceQuiz.questions.length > 0 && practiceQuiz.focus.trim() === "");
+  // Done once the learner finished the review quiz or a Tutor exchange, whichever view they moved
+  // to afterwards (for example "Ask why" or "Compare visually" after the quiz).
   const checkInCompleted =
-    (activeView === "quiz" && Boolean(practiceQuiz.result) && quizBelongsToCheckpoint) ||
-    ((activeView === "summarize" || activeView === "explain") &&
-      qaBelongsToCheckpoint &&
-      ask.finished);
+    (Boolean(practiceQuiz.result) && quizBelongsToCheckpoint) ||
+    (qaBelongsToCheckpoint && ask.finished && Boolean(ask.answer));
 
   const handleSaveQa = async () => {
     if (!ask.asked || !ask.answer || savingNote) return;

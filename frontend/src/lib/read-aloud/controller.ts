@@ -31,6 +31,25 @@ import { pickPreferredBrowserVoice } from "./voice-selection";
  * Coordinates chapter extraction, zero-DOM-mutation sentence/word highlights,
  * hybrid browser/cloud speech playback, Smart AI checkpoints, and Edorax activity-card pauses.
  */
+/** Learner-facing text for a browser speech error code, with the cloud voice as the way out. */
+export function describeSpeechError(code: string | undefined, cloudAvailable: boolean): string {
+  const fallback = cloudAvailable ? " Try the cloud voice in Voice settings." : "";
+  switch (code) {
+    case "not-allowed":
+      return `Your browser blocked speech. Press play again to start it.`;
+    case "audio-busy":
+    case "audio-hardware":
+      return `Your device's audio is busy or unavailable. Check your sound output and press play again.`;
+    case "network":
+      return `The browser voice needs a network connection and couldn't reach it.${fallback}`;
+    case "language-unavailable":
+    case "voice-unavailable":
+      return `This browser has no voice for this text.${fallback}`;
+    default:
+      return `Your browser couldn't play this voice.${fallback}`;
+  }
+}
+
 export class ChapterSpeechController {
   private articleEl: HTMLElement | null = null;
   private pageSentences: ExtractedSentence[] = [];
@@ -682,7 +701,7 @@ export class ChapterSpeechController {
         this.clearWordTimer();
         if (event.error === "interrupted" || event.error === "canceled") return;
         this.state.status = "paused";
-        this.state.error = `Speech failed: ${event.error || "unknown error"}`;
+        this.state.error = describeSpeechError(event.error, this.cloudTtsAvailable);
         this.emit();
       };
 
@@ -744,7 +763,7 @@ export class ChapterSpeechController {
       utterance.onerror = (event) => {
         if (this.runId !== run) return;
         if (event.error === "interrupted" || event.error === "canceled") return;
-        callbacks.onFail(`Speech failed: ${event.error || "unknown error"}`);
+        callbacks.onFail(describeSpeechError(event.error, this.cloudTtsAvailable));
       };
       window.speechSynthesis.speak(utterance);
     };

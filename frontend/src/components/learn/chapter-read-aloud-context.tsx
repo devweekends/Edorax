@@ -13,10 +13,12 @@ import {
   type RefObject,
 } from "react";
 import { useAskChapterOptional } from "@/components/learn/ask-chapter-context";
-import { apiFetch } from "@/lib/api-client";
+import { ApiError, apiFetch } from "@/lib/api-client";
 import {
   CHAPTER_END_ACTION_OPTIONS,
   VOICE_SNOOZE_DURATION_MS,
+  canStartCheckpointPlan,
+  checkpointPlanCooldownMs,
   getNextUnplannedWindowStart,
   mergeCheckpointPlans,
   selectCheckpointWindow,
@@ -59,6 +61,8 @@ interface ChapterPlanCacheEntry {
 
 const aiCheckpointsCache = new Map<string, ChapterPlanCacheEntry>();
 const aiCheckpointsInflight = new Map<string, Promise<ChapterCheckpointItem[]>>();
+/** Per chapter+depth: no new plan request before this time (set after a failed request). */
+const aiCheckpointsBlockedUntil = new Map<string, number>();
 
 let cachedCloudTtsAvailable: boolean | null = null;
 let cloudTtsCheckInflight: Promise<boolean> | null = null;
@@ -325,6 +329,19 @@ export function ChapterReadAloudProvider({
         return;
       }
 
+      const chapterKeyPrefix = `${cacheKey}:`;
+      const inflightForChapter = [...aiCheckpointsInflight.keys()].filter((key) =>
+        key.startsWith(chapterKeyPrefix)
+      ).length;
+      if (
+        !canStartCheckpointPlan({
+          inflightForChapter,
+          blockedUntil: aiCheckpointsBlockedUntil.get(cacheKey),
+        })
+      ) {
+        return;
+      }
+
       if (!existingEntry || existingEntry.items.length === 0) {
         ctrl.setAiCheckpoints([], "planning");
       }
@@ -351,6 +368,11 @@ export function ChapterReadAloudProvider({
             curr ? { ...curr, remaining: res.remaining, dailyLimit: res.dailyLimit } : curr
           );
           return merged;
+        })
+        .catch((err: unknown) => {
+          const status = err instanceof ApiError ? err.status : undefined;
+          aiCheckpointsBlockedUntil.set(cacheKey, Date.now() + checkpointPlanCooldownMs(status));
+          throw err;
         })
         .finally(() => {
           aiCheckpointsInflight.delete(windowKey);
