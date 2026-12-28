@@ -135,10 +135,17 @@ export function selectCheckpointWindow(
   };
 }
 
-/** Merges checkpoint plans across windows in ascending order without overlapping sentence ranges. */
+/** Fewest sentences allowed between two AI stops, so stops never come back to back. */
+export const MIN_CHECKPOINT_GAP_SENTENCES = 5;
+
+/**
+ * Merges checkpoint plans across windows in ascending order without overlapping sentence ranges.
+ * A stop closer than `minGap` sentences to the previous one is dropped; the next stop covers its text.
+ */
 export function mergeCheckpointPlans(
   existing: ChapterCheckpointItem[],
-  incoming: ChapterCheckpointItem[]
+  incoming: ChapterCheckpointItem[],
+  minGap: number = MIN_CHECKPOINT_GAP_SENTENCES
 ): ChapterCheckpointItem[] {
   const byStop = new Map<number, ChapterCheckpointItem>();
   for (const item of existing) {
@@ -155,6 +162,7 @@ export function mergeCheckpointPlans(
   const merged: ChapterCheckpointItem[] = [];
   for (const item of sorted) {
     const prev = merged[merged.length - 1];
+    if (prev && item.stopAfterSentenceIndex - prev.stopAfterSentenceIndex < minGap) continue;
     const startSentenceIndex = prev
       ? Math.max(item.startSentenceIndex, prev.stopAfterSentenceIndex + 1)
       : item.startSentenceIndex;

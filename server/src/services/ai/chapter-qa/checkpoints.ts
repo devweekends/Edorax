@@ -49,7 +49,8 @@ export const CHAPTER_CHECKPOINTS_JSON_SCHEMA = {
 const PLANNER_RULES = [
   "You are a careful instructional designer analyzing numbered chapter sentences.",
   "Group related sentences into coherent teaching concepts and choose natural pause checkpoints where an AI reading tutor checks in with the learner.",
-  "- Group 3 to 8 related sentences per concept checkpoint when appropriate.",
+  "- Each checkpoint covers one complete concept, usually a whole section or 8 to 15 sentences. Fewer, well-placed stops beat frequent ones.",
+  "- Never place two checkpoints fewer than 6 sentences apart.",
   "- Never place a checkpoint immediately after a bare heading or 1-sentence transition by itself.",
   "- Set stopAfterSentenceIndex to the exact integer sentence index at the end of each complete concept.",
   "- Set topic to a concise 2-6 word label describing what was just covered.",
@@ -81,10 +82,10 @@ export function buildCheckpointsUserPrompt(input: {
 }): string {
   const depthHint =
     input.depth === "simple"
-      ? "Pace preference: SIMPLE — check in more frequently (every ~3-5 sentences) so concepts stay bite-sized."
+      ? "Pace preference: SIMPLE — check in a little more often (every ~6-9 sentences) so concepts stay bite-sized."
       : input.depth === "deep"
-        ? "Pace preference: DEEP — group into broader architectural concepts (~5-9 sentences per checkpoint)."
-        : "Pace preference: STANDARD — place checkpoints every ~4-7 sentences at clear concept boundaries.";
+        ? "Pace preference: DEEP — group into broader architectural concepts (~15-25 sentences per checkpoint)."
+        : "Pace preference: STANDARD — place checkpoints at the end of each major concept, usually every ~10-15 sentences, preferring section ends.";
 
   const prefHint =
     input.preferredAction && input.preferredAction !== "auto"

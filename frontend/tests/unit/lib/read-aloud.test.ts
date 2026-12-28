@@ -675,6 +675,29 @@ describe("sliding-window checkpoint planning", () => {
   });
 });
 
+describe("checkpoint spacing", () => {
+  it("drops stops that come right after the previous one", () => {
+    const merged = mergeCheckpointPlans(
+      [],
+      [
+        { startSentenceIndex: 0, stopAfterSentenceIndex: 9, topic: "Images", suggestedAction: "explain" },
+        { startSentenceIndex: 10, stopAfterSentenceIndex: 11, topic: "Layers", suggestedAction: "quiz" },
+        { startSentenceIndex: 12, stopAfterSentenceIndex: 20, topic: "Caching", suggestedAction: "summarize" },
+      ]
+    );
+    expect(merged.map((item) => item.stopAfterSentenceIndex)).toEqual([9, 20]);
+    expect(merged[1]?.startSentenceIndex).toBe(12);
+  });
+
+  it("keeps stops spaced across planning windows", () => {
+    const merged = mergeCheckpointPlans(
+      [{ startSentenceIndex: 70, stopAfterSentenceIndex: 78, topic: "Volumes", suggestedAction: "explain" }],
+      [{ startSentenceIndex: 79, stopAfterSentenceIndex: 81, topic: "Mounts", suggestedAction: "quiz" }]
+    );
+    expect(merged.map((item) => item.stopAfterSentenceIndex)).toEqual([78]);
+  });
+});
+
 describe("checkpoint plan request throttling", () => {
   it("allows one plan request per chapter at a time", () => {
     expect(canStartCheckpointPlan({ inflightForChapter: 0, blockedUntil: undefined })).toBe(true);
