@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
-import type { ChapterQuestionStatus } from "@/lib/chapter-question";
+import { ownKeyFailure, type ChapterQuestionStatus } from "@/lib/chapter-question";
 import type {
   ChapterAskDepth,
   ChapterDiagramData,
@@ -20,6 +20,8 @@ const sessionDiagramStore = new Map<string, DiagramSession>();
 function friendlyDiagramError(error: unknown): string {
   const { status, code, message } = (error ?? {}) as { status?: unknown; code?: unknown; message?: unknown };
   if (typeof status !== "number") return "We could not create a diagram just now. Please try again in a moment.";
+  const keyFailure = ownKeyFailure(error);
+  if (keyFailure) return keyFailure;
   if (code === "QA_PAUSED") return "Questions are paused for today. Please try again tomorrow.";
   if (code === "QA_UNAVAILABLE") return "Diagrams are not available right now.";
   if (code === "DIAGRAM_REFUSED" && typeof message === "string") return message;

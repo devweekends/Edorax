@@ -17,6 +17,7 @@ vi.mock("../../../src/config/env.js", async (importOriginal) => {
 vi.mock("../../../src/utils/logger.js", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 vi.mock("../../../src/db/prisma.js", () => ({
   prisma: {
+    aiCredential: { findUnique: vi.fn(async () => null) },
     chapter: {
       findUnique: vi.fn(async () => ({
         id: "ch1",

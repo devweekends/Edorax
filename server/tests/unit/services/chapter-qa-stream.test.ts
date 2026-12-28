@@ -17,6 +17,7 @@ vi.mock("../../../src/config/env.js", async (importOriginal) => {
 vi.mock("../../../src/utils/logger.js", () => ({ logger: { error: vi.fn() } }));
 vi.mock("../../../src/db/prisma.js", () => ({
   prisma: {
+    aiCredential: { findUnique: vi.fn(async () => null) },
     chapter: {
       findUnique: vi.fn(async () => ({
         id: "ch1",
@@ -193,6 +194,8 @@ describe("chapter question status", () => {
   it("returns the course's starters", async () => {
     expect(await chapterQuestionStatus("ch1", user)).toEqual({
       available: true,
+      ownKey: false,
+      canUseOwnKey: true,
       remaining: 19,
       dailyLimit: 20,
       starters: ["What is this?"],

@@ -43,7 +43,9 @@ status: draft v1
   data), decrypted in memory for one request, and never returned, logged or put in an error. The AI interview
   sends the learner's answers, pasted context and the block's server-only rubric to OpenRouter; learner and
   course text is delimited and treated as untrusted, and replies that repeat the rubric or the system prompt
-  are discarded. See [`13-ai-interview.mdx`](13-ai-interview.mdx).
+  are discarded. See [`13-ai-interview.mdx`](13-ai-interview.mdx). The AI Tutor (questions, quizzes, diagrams,
+  guided stops, spoken recall) uses the same saved key when there is one: the chapter text and the learner's
+  questions then go to the learner's provider, and the platform's daily question limits do not apply.
 
 ## Sessions, trusted devices and recovery
 

@@ -2326,6 +2326,8 @@ model LearnerQuestion {
   chapterId    String
   inputTokens  Int      @default(0)
   outputTokens Int      @default(0)
+  /// Paid with the learner's own AI key, so it does not count toward the platform's daily limits.
+  ownKey       Boolean  @default(false)
   createdAt    DateTime @default(now())
 
   /// The learner's question (max 500 chars). Null on rows from before this column and after retention.

@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { env, learnerQaAvailable } from "../../../config/env.js";
+import { env } from "../../../config/env.js";
 import type {
   ChapterAskDepth,
   ChapterCheckpointItem,
@@ -12,11 +12,11 @@ import { applyTokens, contentTokenValues } from "../../../shared/lib/content-tok
 import { resolveCourseFamily } from "../../../shared/lib/course-tracks.js";
 import { AppError, BadRequestError } from "../../../utils/errors.js";
 import { logger } from "../../../utils/logger.js";
-import { AiError, createChatCompletion } from "../openrouter.js";
+import { createChatCompletion } from "../openrouter.js";
 import { readCourseAssistant, type AssistantEffort } from "./assistant.js";
 import { isGroundedInChapterText } from "./grounding.js";
 import { escapeAngles } from "./prompt.js";
-import { resolveQaProvider, upstreamErrorStatus } from "./provider.js";
+import { isLearnerFacing, resolveTutorAccess, upstreamErrorStatus } from "./provider.js";
 import { loadAskableChapter } from "./service.js";
 import { teachingText } from "./teaching-text.js";
 import { recordTokens, releaseQuestion, remainingToday, reserveQuestion } from "./usage.js";
@@ -184,6 +184,8 @@ function parseModelJson(rawText: string): unknown {
 }
 
 export type ChapterCheckpointsDeps = {
+  /** Decrypts the learner's saved key. Tests pass their own. */
+  encryptionKey?: Buffer | null;
   client?: Pick<Anthropic, "messages">;
   fetchImpl?: typeof fetch;
 };
@@ -200,9 +202,10 @@ export async function planChapterCheckpoints(
   input: PlanChapterCheckpointsInput,
   deps: ChapterCheckpointsDeps = {}
 ): Promise<ChapterCheckpointsResponse> {
-  if (!learnerQaAvailable) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
-
   const { chapter, enrollment, learner } = await loadAskableChapter(input.chapterId, input.user);
+  const access = await resolveTutorAccess(learner.id, deps);
+  if (!access) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+  const { provider, ownKey } = access;
   const assistant = readCourseAssistant(chapter.course.assistant);
   const orderedSentences = input.sentences
     .slice(0, 100)
@@ -229,13 +232,10 @@ export async function planChapterCheckpoints(
     preferredAction: input.preferredAction,
   });
 
-  const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id });
+  const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id, ownKey });
   let keepReservation = false;
 
   try {
-    const provider = resolveQaProvider(deps.client);
-    if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
-
     let rawText: string;
     if (provider.kind === "anthropic") {
       const message = await provider.client.messages.create({
@@ -289,13 +289,13 @@ export async function planChapterCheckpoints(
     const checkpoints = parseChapterCheckpoints(parsedJson, orderedSentences);
     return {
       checkpoints,
-      ...(await remainingToday(learner.id)),
+      ...(await remainingToday(learner.id, { ownKey })),
     };
   } catch (error) {
     if (!keepReservation) {
       await releaseQuestion(reservation).catch(() => undefined);
     }
-    if (error instanceof AppError && !(error instanceof AiError)) throw error;
+    if (isLearnerFacing(error, ownKey)) throw error;
     logger.error({ status: upstreamErrorStatus(error), chapterId: chapter.id }, "chapter checkpoints plan failed");
     throw new AppError(FAILED_MESSAGE, 502, "CHECKPOINTS_FAILED");
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -40,7 +41,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { VoiceAiWidget } from "@/components/voice/VoiceAiWidget";
 import { AnswerFeedback } from "@/components/learn/answer-feedback";
-import { QUESTION_MAX, isAskable, remainingLabel, retentionNotice, showCounter } from "@/lib/chapter-question";
+import { OWN_KEY_SETTINGS_HREF, QUESTION_MAX, isAskable, remainingLabel, retentionNotice, showCounter } from "@/lib/chapter-question";
 import { markdownToPlainText } from "@/lib/safe-markdown";
 import { saveTutorNoteToChapter } from "@/lib/save-tutor-note";
 import { formatRelativeChatTime, type TutorTimelineItem } from "@/lib/tutor-timeline";
@@ -921,7 +922,12 @@ export function AskChapterBody({
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span>
-          {remainingLabel(status.remaining, status.dailyLimit)}
+          {remainingLabel(status)}
+          {status.remaining <= 0 && status.canUseOwnKey ? (
+            <Link href={OWN_KEY_SETTINGS_HREF} className="ml-2 font-semibold text-foreground underline underline-offset-2">
+              Use your own AI key
+            </Link>
+          ) : null}
           {showCounter(question.length) ? (
             <span className={cn("ml-2 tabular-nums", counterNear && "font-semibold text-destructive")}>
               {question.length}/{QUESTION_MAX}

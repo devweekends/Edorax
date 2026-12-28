@@ -29,9 +29,19 @@ export function ProfileSettingsTabs({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const fromHash = window.location.hash.replace(/^#/, "");
+    if (!fromHash) return;
+    // A link may also name a section inside a tab, such as #ai-interviews.
+    const section = tabs.some((tab) => tab.id === fromHash) ? null : document.getElementById(fromHash);
+    const panelId = section?.closest('[role="tabpanel"]')?.id;
+    const target = tabs.find((tab) => (section ? panelId === `${id}-panel-${tab.id}` : tab.id === fromHash));
+    if (!target) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the initial tab from the URL hash, which only exists in the browser
-    if (fromHash && tabs.some((tab) => tab.id === fromHash)) setActive(fromHash);
-  }, [tabs]);
+    setActive(target.id);
+    if (!section) return;
+    // The tab is still hidden here, so scroll once it has been drawn.
+    const frame = requestAnimationFrame(() => section.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [tabs, id]);
 
   function select(tabId: string) {
     setActive(tabId);

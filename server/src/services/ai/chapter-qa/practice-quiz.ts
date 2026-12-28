@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { randomInt as cryptoRandomInt } from "node:crypto";
 import { z } from "zod";
-import { env, learnerQaAvailable } from "../../../config/env.js";
+import { env } from "../../../config/env.js";
 import type {
   ChapterAskDepth,
   PracticeQuizCheckItemResult,
@@ -16,11 +16,11 @@ import { resolveCourseFamily } from "../../../shared/lib/course-tracks.js";
 import type { SessionUser } from "../../../types/auth.js";
 import { AppError, BadRequestError } from "../../../utils/errors.js";
 import { logger } from "../../../utils/logger.js";
-import { AiError, createChatCompletion } from "../openrouter.js";
+import { createChatCompletion } from "../openrouter.js";
 import { loadTutorPersonalizationForPrompt } from "../../learner/tutor-personalization.js";
 import { readCourseAssistant, type AssistantEffort } from "./assistant.js";
 import { CHAPTER_CHAR_LIMIT, escapeAngles } from "./prompt.js";
-import { resolveQaProvider, upstreamErrorStatus } from "./provider.js";
+import { isLearnerFacing, resolveTutorAccess, upstreamErrorStatus } from "./provider.js";
 import { deriveSealKey, sealJsonToken, unsealJsonToken } from "./sealed-token.js";
 import { loadAskableChapter } from "./service.js";
 import { teachingText } from "./teaching-text.js";
@@ -469,6 +469,8 @@ export function unsealPracticeAnswers(
 }
 
 export type PracticeQuizDeps = {
+  /** Decrypts the learner's saved key. Tests pass their own. */
+  encryptionKey?: Buffer | null;
   client?: Pick<Anthropic, "messages">;
   fetchImpl?: typeof fetch;
   sealKey?: Buffer;
@@ -496,9 +498,10 @@ export async function generatePracticeQuiz(
   input: GeneratePracticeQuizInput,
   deps: PracticeQuizDeps = {}
 ): Promise<PracticeQuizGenerateResponse> {
-  if (!learnerQaAvailable) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
-
   const { chapter, enrollment, learner } = await loadAskableChapter(input.chapterId, input.user);
+  const access = await resolveTutorAccess(learner.id, deps);
+  if (!access) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+  const { provider, ownKey } = access;
   const count = Math.min(5, Math.max(1, input.count ?? 3));
   const requestCount = count <= 4 ? count + 1 : count;
   const randInt = deps.randomInt ?? cryptoRandomInt;
@@ -527,13 +530,10 @@ export async function generatePracticeQuiz(
     personalization: promptBlock,
   });
 
-  const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id });
+  const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id, ownKey });
   let keepReservation = false;
 
   try {
-    const provider = resolveQaProvider(deps.client);
-    if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
-
     let rawText: string;
     if (provider.kind === "anthropic") {
       const message = await provider.client.messages.create({
@@ -610,13 +610,13 @@ export async function generatePracticeQuiz(
     return {
       questions: normalized.map((item) => item.publicQuestion),
       answerToken,
-      ...(await remainingToday(learner.id)),
+      ...(await remainingToday(learner.id, { ownKey })),
     };
   } catch (error) {
     if (!keepReservation) {
       await releaseQuestion(reservation).catch(() => undefined);
     }
-    if (error instanceof AppError && !(error instanceof AiError)) throw error;
+    if (isLearnerFacing(error, ownKey)) throw error;
     logger.error({ status: upstreamErrorStatus(error), chapterId: chapter.id }, "practice quiz generation failed");
     throw new AppError(FAILED_MESSAGE, 502, "PRACTICE_QUIZ_FAILED");
   }
