@@ -85,7 +85,14 @@ export function ReadAloudTrigger() {
 }
 
 /** Docked mini-player for chapter read-aloud, centered cleanly along the bottom edge. */
-export function ChapterReadAloudBar({ focusMode = false }: { focusMode?: boolean }) {
+export function ChapterReadAloudBar({
+  focusMode = false,
+  tutorCanDock = false,
+}: {
+  focusMode?: boolean;
+  /** True where the Tutor opens as the docked sidebar, which shows its own pause card. */
+  tutorCanDock?: boolean;
+}) {
   const {
     enabled,
     cloudVoiceAvailable,
@@ -108,6 +115,8 @@ export function ChapterReadAloudBar({ focusMode = false }: { focusMode?: boolean
   } = useChapterReadAloud();
   const { ask, sendAsk, triggerQuiz, triggerTeachBack, openWindow, windowOpen, setView } =
     useAskChapter();
+  // The docked Tutor sidebar already shows the pause card with Continue: don't show it twice.
+  const sidebarShowsPause = tutorCanDock && windowOpen && ask.available;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
   const settingsPanelRef = useRef<HTMLDivElement>(null);
@@ -240,7 +249,7 @@ export function ChapterReadAloudBar({ focusMode = false }: { focusMode?: boolean
         </div>
       ) : null}
 
-      {state.pausedForActivity ? (
+      {state.pausedForActivity && !sidebarShowsPause ? (
         <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground shadow-md">
           {state.pausedForActivity.kind === "diagram" || state.pausedForActivity.kind === "code" ? (
             <>
@@ -296,7 +305,7 @@ export function ChapterReadAloudBar({ focusMode = false }: { focusMode?: boolean
             Continue
           </button>
         </div>
-      ) : state.pausedForCheckpoint && state.pausedForCheckpoint.displayMode !== "modal" ? (
+      ) : state.pausedForCheckpoint && state.pausedForCheckpoint.displayMode !== "modal" && !sidebarShowsPause ? (
         windowOpen ? (
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-foreground shadow-md">
             <span className="font-semibold">

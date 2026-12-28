@@ -838,7 +838,7 @@ export function ChapterReaderShell({
 
         {focusMode && <ReaderFocusDock onExitFocus={() => void exitFocusMode()} />}
         {readerMode !== "QUIZ" ? <ChapterCheckpointModal /> : null}
-        <ChapterReadAloudBar focusMode={focusMode} />
+        <ChapterReadAloudBar focusMode={focusMode} tutorCanDock={!isMobile && !focusMode} />
         <AskAiFloating focusMode={focusMode} dockedDesktop={!isMobile && !focusMode} />
         {/* Every lesson done: the review that completes the course opens at once. The optional
             halfway rating pop-up steps aside so only one dialog shows. */}

@@ -18,6 +18,7 @@ import {
   PhoneCall,
   Play,
   Plus,
+  RotateCcw,
   Settings,
   Sparkles,
   Square,
@@ -648,9 +649,24 @@ export function AskChapterBody({
                     {item.answer ? (
                       <SafeMarkdown source={item.answer} />
                     ) : item.error ? (
-                      <p role="alert" className="text-sm text-destructive">
-                        {item.error}
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p role="alert" className="text-sm text-destructive">
+                          {item.error}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={locked}
+                          onClick={() => {
+                            // Replace the failed exchange instead of stacking a second copy under it.
+                            dismissTimelineItem(item.id);
+                            submitQuestion(item.question, { style: item.style, previous: null });
+                          }}
+                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
+                        >
+                          <RotateCcw className="size-3" aria-hidden />
+                          Try again
+                        </button>
+                      </div>
                     ) : (
                       <p className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
