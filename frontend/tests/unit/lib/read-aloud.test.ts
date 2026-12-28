@@ -5,7 +5,7 @@ import {
   segmentSentences,
   segmentWords,
 } from "@/lib/read-aloud/segmentation";
-import { createDomRange, isRedundantVisualTitle } from "@/lib/read-aloud/extractor";
+import { codeIntroSpeech, codeLineToSpeech, createDomRange, isRedundantVisualTitle } from "@/lib/read-aloud/extractor";
 import {
   detectCodeBlockContainer,
   detectNativeActivityContainer,
@@ -782,6 +782,27 @@ describe("speech error messages", () => {
     expect(describeSpeechError("synthesis-failed", false)).not.toContain("cloud voice");
     expect(describeSpeechError("not-allowed", true)).toContain("Press play again");
     expect(describeSpeechError(undefined, false)).toBe("Your browser couldn't play this voice.");
+  });
+});
+
+describe("code read aloud", () => {
+  it("says code as words instead of symbols", () => {
+    expect(codeLineToSpeech('const steps = ["install", "build"];')).toBe("const steps is install build");
+    expect(codeLineToSpeech("for (const step of steps) {")).toBe("for const step of steps");
+    expect(codeLineToSpeech('if (step === "build") { run(`npm run ${step}`); }')).toBe(
+      "if step equals build run npm run step"
+    );
+    expect(codeLineToSpeech("items.map((x) => x.id)")).toBe("items dot map x gives x dot id");
+    expect(codeLineToSpeech("COPY package.json package-lock.json ./")).toBe("COPY package dot json package-lock dot json");
+    expect(codeLineToSpeech("if (a !== b && c >= 2) i++")).toBe("if a not equal to b and c at least 2 i plus one");
+  });
+
+  it("names the language once, saying unknown upper-cased names as a word", () => {
+    expect(codeIntroSpeech("JavaScript")).toBe("Here's the JavaScript code.");
+    expect(codeIntroSpeech("DOCKERFILE")).toBe("Here's the Dockerfile code.");
+    expect(codeIntroSpeech("JSON")).toBe("Here's the JSON code.");
+    expect(codeIntroSpeech("Text")).toBe("Here's the code.");
+    expect(codeIntroSpeech(undefined)).toBe("Here's the code.");
   });
 });
 

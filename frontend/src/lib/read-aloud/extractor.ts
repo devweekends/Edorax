@@ -24,7 +24,40 @@ export interface ExtractOptions {
   readGoDeeper?: boolean;
 }
 
-const SKIP_CLASS_NAMES = new Set(["xterm", "react-flow", "monaco-editor", "cm-editor"]);
+// "code-block-lang" is the language badge on code blocks: announced once by codeIntroSpeech instead.
+const SKIP_CLASS_NAMES = new Set(["xterm", "react-flow", "monaco-editor", "cm-editor", "code-block-lang"]);
+
+/**
+ * Turns one line of code into words a voice can say: operators become words, `a.b` becomes
+ * "a dot b", template slots keep their contents, and brackets, quotes and semicolons are dropped.
+ */
+export function codeLineToSpeech(line: string): string {
+  return line
+    .replace(/\$\{([^}]*)\}/g, " $1 ")
+    .replace(/!==?/g, " not equal to ")
+    .replace(/===?/g, " equals ")
+    .replace(/=>/g, " gives ")
+    .replace(/&&/g, " and ")
+    .replace(/\|\|/g, " or ")
+    .replace(/<=/g, " at most ")
+    .replace(/>=/g, " at least ")
+    .replace(/\+\+/g, " plus one ")
+    .replace(/(^|\s)\.\//g, "$1")
+    .replace(/(?<![<>!=+\-*/])=(?!=)/g, " is ")
+    .replace(/(\w)\.(?=\w)/g, "$1 dot ")
+    .replace(/[{}[\]();,`"'<>:]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** What to say before the first line of a code block, from its language badge (e.g. "JavaScript"). */
+export function codeIntroSpeech(languageLabel: string | null | undefined): string {
+  const raw = (languageLabel ?? "").trim();
+  if (!raw || /^(text|plaintext)$/i.test(raw)) return "Here's the code.";
+  // Unknown languages are shown upper-cased ("DOCKERFILE"); say long ones as a word.
+  const name = raw.length > 4 && raw === raw.toUpperCase() ? raw.charAt(0) + raw.slice(1).toLowerCase() : raw;
+  return `Here's the ${name} code.`;
+}
 
 const SKIP_TAGS = new Set([
   "SCRIPT",
@@ -433,6 +466,7 @@ export function extractArticleSentences(
   let activityCounter = 0;
   const codeMode = effectiveCodeMode(options);
   const readInlineQuizChoices = options.readInlineQuizChoices === true;
+  const introducedCodeBlocks = new Set<Element>();
   const activityRecords = new Map<
     Element,
     {
@@ -509,8 +543,20 @@ export function extractArticleSentences(
         };
       });
 
+      let spokenText: string | undefined;
+      if (actInfo?.kind === "code" && codeMode === "read") {
+        spokenText = codeLineToSpeech(sentenceText);
+        if (!introducedCodeBlocks.has(actInfo.containerEl)) {
+          introducedCodeBlocks.add(actInfo.containerEl);
+          const badge = actInfo.containerEl.querySelector?.(".code-block-lang")?.textContent;
+          spokenText = `${codeIntroSpeech(badge)} ${spokenText}`.trim();
+        }
+        if (spokenText === sentenceText) spokenText = undefined;
+      }
+
       const sentIdx = sentences.length;
       sentences.push({
+        ...(spokenText ? { spokenText } : {}),
         index: sentIdx,
         text: sentenceText,
         words,
