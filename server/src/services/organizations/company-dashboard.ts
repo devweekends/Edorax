@@ -10,7 +10,7 @@ import { ForbiddenError, NotFoundError } from "../../utils/errors.js";
 import { CONFIRMED_ENROLLMENT_WHERE, isEnrollmentCompleted } from "../enrollment/lifecycle.js";
 import { requireOrganizationAdmin } from "./members.js";
 
-const ACTIVE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const ACTIVE_WINDOW_DAYS = 7;
 const STUDY_WINDOW_DAYS = 30;
 const MAX_OVERDUE_ROWS = 25;
 
@@ -142,7 +142,7 @@ export async function loadCompanyOrgDashboard(
   const employeeIdList = [...assignedEmployeeIds];
   const courseIdList = [...assignedCourseIds];
 
-  const enrollments =
+  const candidates =
     employeeIdList.length && courseIdList.length
       ? await prisma.enrollment.findMany({
           where: {
@@ -168,19 +168,24 @@ export async function loadCompanyOrgDashboard(
         })
       : [];
 
+  // The two IN clauses also match courses assigned only to other teams.
+  const enrollments = candidates.filter(
+    (row) => row.userId && uniqueAssignmentPairs.has(`${row.userId}:${row.courseId}`),
+  );
   const enrollmentIds = enrollments.map((row) => row.id);
-  const thirtyDaysAgo = utcDaysAgo(now, STUDY_WINDOW_DAYS);
-  const sevenDaysAgo = new Date(now.getTime() - ACTIVE_WINDOW_MS);
-  const sevenDaysAgoDate = utcDaysAgo(now, 7);
+  // DailyActivity uses UTC calendar dates. Today counts as day one.
+  const today = utcDaysAgo(now, 0);
+  const studyStart = utcDaysAgo(now, STUDY_WINDOW_DAYS - 1);
+  const activeStart = utcDaysAgo(now, ACTIVE_WINDOW_DAYS - 1);
 
   const [studyAggregate, recentDailyActivities] = enrollmentIds.length
     ? await Promise.all([
         prisma.dailyActivity.aggregate({
-          where: { enrollmentId: { in: enrollmentIds }, date: { gte: thirtyDaysAgo } },
+          where: { enrollmentId: { in: enrollmentIds }, date: { gte: studyStart, lte: today } },
           _sum: { activeSeconds: true },
         }),
         prisma.dailyActivity.findMany({
-          where: { enrollmentId: { in: enrollmentIds }, date: { gte: sevenDaysAgoDate }, activeSeconds: { gt: 0 } },
+          where: { enrollmentId: { in: enrollmentIds }, date: { gte: activeStart, lte: today }, activeSeconds: { gt: 0 } },
           select: { enrollment: { select: { userId: true } } },
         }),
       ])
@@ -202,7 +207,7 @@ export async function loadCompanyOrgDashboard(
     }
     completedChaptersByEnrollment.set(enrollment.id, done);
 
-    if (enrollment.lastActiveAt && enrollment.lastActiveAt >= sevenDaysAgo) {
+    if (enrollment.lastActiveAt && enrollment.lastActiveAt >= activeStart && enrollment.lastActiveAt <= now) {
       activeEmployeeIds7d.add(enrollment.userId);
     }
     if (enrollment.maxScore > 0) {
