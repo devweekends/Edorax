@@ -1,5 +1,5 @@
 import { apiHeaders, fetchApiResponse, parseApiResponse } from "@/lib/api-client";
-import { STREAM_ERROR_MARK, splitStreamed, type QaTurn } from "@/lib/chapter-question";
+import { STREAM_ERROR_MARK, StreamedAnswerError, splitStreamed, type QaTurn } from "@/lib/chapter-question";
 import type { ChapterAskDepth, ChapterAskStyle } from "@/shared/api/chapters";
 
 export type StreamResult = {
@@ -19,7 +19,7 @@ function headerNumber(response: Response, name: string, fallback: number): numbe
 /**
  * Asks a question and hands the answer to `onText` as it arrives (the text so far, each time).
  * Problems found before the answer starts come back as the API's normal error and are thrown as
- * ApiError; a failure after the first byte is thrown as a plain Error with the server's message.
+ * ApiError; a failure after the first byte is thrown as a StreamedAnswerError with the server's message.
  */
 export async function streamChapterAnswer(input: {
   chapterId: string;
@@ -69,7 +69,9 @@ export async function streamChapterAnswer(input: {
   }
   text += decoder.decode();
   const { answer, failure } = splitStreamed(text);
-  if (text.includes(STREAM_ERROR_MARK)) throw new Error(failure ?? "The answer stopped early.");
+  if (text.includes(STREAM_ERROR_MARK)) {
+    throw failure ? new StreamedAnswerError(failure) : new Error("The answer stopped early.");
+  }
   input.onText(answer);
   return { ...counts, answer, questionId: response.headers.get("x-question-id") };
 }

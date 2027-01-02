@@ -34,7 +34,8 @@ export async function reservePlatformCall(
     const today = await tx.platformAiCall.count({ where: { feature, createdAt: { gte: dayStart } } });
     if (today >= limits.globalDaily) throw new AppError(limits.globalMessage, 503, "AI_DAILY_CAP");
     const perUser = await tx.platformAiCall.count({ where: { userId, feature, createdAt: { gte: dayStart } } });
-    if (perUser >= limits.perUserDaily) throw new TooManyRequestsError(limits.userMessage);
+    // Its own code, so clients can tell "done for today" from "slow down for a minute".
+    if (perUser >= limits.perUserDaily) throw new TooManyRequestsError(limits.userMessage, "AI_USER_DAILY_CAP");
     if (limits.perMinute) {
       const lastMinute = await tx.platformAiCall.count({
         where: { userId, feature, createdAt: { gte: new Date(now.getTime() - MINUTE_MS) } },

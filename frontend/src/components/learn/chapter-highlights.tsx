@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Lightbulb, Sparkles, Volume2 } from "lucide-react";
-import { HighlightsLayer, type SelectionToolbarAction } from "@buildment/learning-ui/components/learn/highlights-layer";
+import { HighlightsLayer, type HighlightsLayerHandle, type SelectionToolbarAction } from "@buildment/learning-ui/components/learn/highlights-layer";
 import type { HighlightStore } from "@buildment/learning-ui/components/learn/highlight-types";
 import { saveHighlight, updateHighlight, deleteHighlight } from "@/server/actions/highlights";
 import type { HighlightView } from "@/server/actions/highlights";
@@ -35,6 +35,13 @@ export function ChapterHighlights({
   // this button stacks above it (3rem button + 0.75rem gap) instead of covering it.
   const { ask, sendAsk, openWindow } = useAskChapter();
   const readAloud = useChapterReadAloudOptional();
+  const layerRef = useRef<HighlightsLayerHandle>(null);
+  // Lets the read-aloud player's Highlight and Note buttons save the sentence being read.
+  const registerHighlighter = readAloud?.registerHighlighter;
+  useEffect(
+    () => registerHighlighter?.((range, options) => void layerRef.current?.highlightRange(range, options)),
+    [registerHighlighter],
+  );
   const stacked = ask.available;
   const toggleClassName = focusMode
     ? stacked ? "bottom-[calc(5rem+3.75rem)]" : "bottom-20"
@@ -91,6 +98,7 @@ export function ChapterHighlights({
 
   return (
     <HighlightsLayer
+      controlRef={layerRef}
       articleRef={articleRef}
       initialHighlights={initialHighlights}
       store={store}

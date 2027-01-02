@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Highlighter, NotebookPen, Trash2, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import {
   highlightOrder,
   highlightRect,
   MAX_QUOTE_LENGTH,
+  rangeToHighlight,
   renderHighlights,
   revealHighlight,
   selectionToHighlight,
@@ -69,7 +70,14 @@ export type SelectionToolbarAction = {
   onSelect: (quote: string, range: Range) => void;
 };
 
+export type HighlightsLayerHandle = {
+  /** Highlights a passage without the reader selecting it. With `note`, opens its note card. */
+  highlightRange: (range: Range, options?: { note?: boolean }) => Promise<void>;
+};
+
 export type HighlightsLayerProps = {
+  /** Lets the host save a passage itself, for example the sentence being read aloud. */
+  controlRef?: React.Ref<HighlightsLayerHandle>;
   /** The element that holds the lesson text. */
   articleRef: React.RefObject<HTMLElement | null>;
   initialHighlights: HighlightView[];
@@ -90,6 +98,7 @@ export type HighlightsLayerProps = {
 };
 
 export function HighlightsLayer({
+  controlRef,
   articleRef,
   initialHighlights,
   store,
@@ -220,18 +229,23 @@ export function HighlightsLayer({
     const current = selectionRef.current;
     if (!current?.anchor || pending) return;
     const anchor = current.anchor;
-    const existing = findExisting(anchor);
     window.getSelection()?.removeAllRanges();
     setSelection(null);
+    await saveAnchor(anchor, color, thenNote);
+  }
+
+  /** Without a colour, a new highlight is yellow and one that already exists keeps its own. */
+  async function saveAnchor(anchor: SelectionAnchor, color: HighlightColor | null, thenNote: boolean): Promise<"created" | "existing" | "failed"> {
+    const existing = findExisting(anchor);
     if (existing) {
       // Same text again: change the colour or open the note instead of failing with "already highlighted".
-      if (existing.color !== color) await changeColor(existing, color);
+      if (color && existing.color !== color) await changeColor(existing, color);
       if (thenNote) openCard(existing);
-      return;
+      return "existing";
     }
     setPending(true);
     const res = await store.create({
-      color,
+      color: color ?? "YELLOW",
       quote: anchor.quote,
       prefix: anchor.prefix,
       suffix: anchor.suffix,
@@ -241,11 +255,37 @@ export function HighlightsLayer({
     setPending(false);
     if (!res.ok) {
       notify(res.error || "Could not save the highlight.", "error");
-      return;
+      return "failed";
     }
     setHighlights((prev) => [...prev, res.data]);
     if (thenNote) setOpenNoteFor(res.data.id);
+    return "created";
   }
+
+  async function highlightRange(range: Range, { note = false }: { note?: boolean } = {}) {
+    const article = articleRef.current;
+    if (!article || pending) return;
+    const parsed = rangeToHighlight(article, range);
+    if (!parsed) {
+      notify("This part of the lesson can't be highlighted.", "error");
+      return;
+    }
+    if (!parsed.ok) {
+      notify(`This sentence is over ${MAX_QUOTE_LENGTH} characters. Select a shorter part to highlight it.`, "error");
+      return;
+    }
+    const box = range.getBoundingClientRect();
+    // The note card sits next to its passage, so bring the passage back if the reader scrolled away.
+    if (note && (box.bottom <= 0 || box.top >= window.innerHeight)) {
+      range.startContainer.parentElement?.scrollIntoView({ block: "center" });
+    }
+    const result = await saveAnchor(parsed.anchor, null, note);
+    if (note || result === "failed") return;
+    // The reading marker covers the new colour until the voice moves on, so say that it was saved.
+    notify(result === "created" ? "Sentence highlighted." : "This sentence is already highlighted.", "success");
+  }
+
+  useImperativeHandle(controlRef, () => ({ highlightRange }));
 
   async function changeColor(h: HighlightView, color: HighlightColor) {
     if (h.color === color) return;
@@ -749,7 +789,7 @@ export function HighlightsLayer({
         data-hl-keep
         onClick={() => setPanelOpen((open) => !open)}
         className={cn(
-          "fixed right-4 z-50 mb-[var(--audiobook-bar-space,0px)] inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm shadow-lg hover:bg-muted sm:right-6",
+          "fixed right-4 z-50 mb-[calc(var(--audiobook-bar-space,0px)+var(--floating-player-space,0px))] inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm shadow-lg hover:bg-muted sm:right-6",
           toggleClassName,
         )}
         aria-label={`Highlights, ${highlights.length} saved${noteCount ? `, ${noteCount} with notes` : ""}`}
@@ -766,7 +806,7 @@ export function HighlightsLayer({
           role="region"
           aria-label="Highlights in this chapter"
           className={cn(
-            "fixed right-4 z-50 mb-[var(--audiobook-bar-space,0px)] flex max-h-[min(70vh,34rem)] w-[22rem] max-w-[calc(100vw-2rem)] flex-col rounded-xl border border-border bg-card shadow-2xl sm:right-6",
+            "fixed right-4 z-50 mb-[calc(var(--audiobook-bar-space,0px)+var(--floating-player-space,0px))] flex max-h-[min(70vh,34rem,calc(100dvh-13rem-var(--floating-player-space,0px)))] w-[22rem] max-w-[calc(100vw-2rem)] flex-col rounded-xl border border-border bg-card shadow-2xl sm:right-6",
             panelClassName,
           )}
         >

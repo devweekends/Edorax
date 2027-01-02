@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { env, learnerQaAvailable } from "../../../config/env.js";
+import { env } from "../../../config/env.js";
 import type {
   ChapterAskDepth,
   ChapterCheckpointItem,
@@ -12,11 +12,11 @@ import { applyTokens, contentTokenValues } from "../../../shared/lib/content-tok
 import { resolveCourseFamily } from "../../../shared/lib/course-tracks.js";
 import { AppError, BadRequestError } from "../../../utils/errors.js";
 import { logger } from "../../../utils/logger.js";
-import { AiError, createChatCompletion } from "../openrouter.js";
+import { createChatCompletion } from "../openrouter.js";
 import { readCourseAssistant, type AssistantEffort } from "./assistant.js";
 import { isGroundedInChapterText } from "./grounding.js";
 import { escapeAngles } from "./prompt.js";
-import { resolveQaProvider, upstreamErrorStatus } from "./provider.js";
+import { isLearnerFacing, resolveTutorAccess, upstreamErrorStatus } from "./provider.js";
 import { loadAskableChapter } from "./service.js";
 import { teachingText } from "./teaching-text.js";
 import { recordTokens, releaseQuestion, remainingToday, reserveQuestion } from "./usage.js";
@@ -49,7 +49,8 @@ export const CHAPTER_CHECKPOINTS_JSON_SCHEMA = {
 const PLANNER_RULES = [
   "You are a careful instructional designer analyzing numbered chapter sentences.",
   "Group related sentences into coherent teaching concepts and choose natural pause checkpoints where an AI reading tutor checks in with the learner.",
-  "- Group 3 to 8 related sentences per concept checkpoint when appropriate.",
+  "- Each checkpoint covers one complete concept, usually a whole section or 8 to 15 sentences. Fewer, well-placed stops beat frequent ones.",
+  "- Never place two checkpoints fewer than 6 sentences apart.",
   "- Never place a checkpoint immediately after a bare heading or 1-sentence transition by itself.",
   "- Set stopAfterSentenceIndex to the exact integer sentence index at the end of each complete concept.",
   "- Set topic to a concise 2-6 word label describing what was just covered.",
@@ -81,10 +82,10 @@ export function buildCheckpointsUserPrompt(input: {
 }): string {
   const depthHint =
     input.depth === "simple"
-      ? "Pace preference: SIMPLE — check in more frequently (every ~3-5 sentences) so concepts stay bite-sized."
+      ? "Pace preference: SIMPLE — check in a little more often (every ~6-9 sentences) so concepts stay bite-sized."
       : input.depth === "deep"
-        ? "Pace preference: DEEP — group into broader architectural concepts (~5-9 sentences per checkpoint)."
-        : "Pace preference: STANDARD — place checkpoints every ~4-7 sentences at clear concept boundaries.";
+        ? "Pace preference: DEEP — group into broader architectural concepts (~15-25 sentences per checkpoint)."
+        : "Pace preference: STANDARD — place checkpoints at the end of each major concept, usually every ~10-15 sentences, preferring section ends.";
 
   const prefHint =
     input.preferredAction && input.preferredAction !== "auto"
@@ -183,6 +184,8 @@ function parseModelJson(rawText: string): unknown {
 }
 
 export type ChapterCheckpointsDeps = {
+  /** Decrypts the learner's saved key. Tests pass their own. */
+  encryptionKey?: Buffer | null;
   client?: Pick<Anthropic, "messages">;
   fetchImpl?: typeof fetch;
 };
@@ -199,9 +202,10 @@ export async function planChapterCheckpoints(
   input: PlanChapterCheckpointsInput,
   deps: ChapterCheckpointsDeps = {}
 ): Promise<ChapterCheckpointsResponse> {
-  if (!learnerQaAvailable) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
-
   const { chapter, enrollment, learner } = await loadAskableChapter(input.chapterId, input.user);
+  const access = await resolveTutorAccess(learner.id, deps);
+  if (!access) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+  const { provider, ownKey } = access;
   const assistant = readCourseAssistant(chapter.course.assistant);
   const orderedSentences = input.sentences
     .slice(0, 100)
@@ -228,13 +232,10 @@ export async function planChapterCheckpoints(
     preferredAction: input.preferredAction,
   });
 
-  const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id });
+  const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id, ownKey });
   let keepReservation = false;
 
   try {
-    const provider = resolveQaProvider(deps.client);
-    if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
-
     let rawText: string;
     if (provider.kind === "anthropic") {
       const message = await provider.client.messages.create({
@@ -288,13 +289,13 @@ export async function planChapterCheckpoints(
     const checkpoints = parseChapterCheckpoints(parsedJson, orderedSentences);
     return {
       checkpoints,
-      ...(await remainingToday(learner.id)),
+      ...(await remainingToday(learner.id, { ownKey })),
     };
   } catch (error) {
     if (!keepReservation) {
       await releaseQuestion(reservation).catch(() => undefined);
     }
-    if (error instanceof AppError && !(error instanceof AiError)) throw error;
+    if (isLearnerFacing(error, ownKey)) throw error;
     logger.error({ status: upstreamErrorStatus(error), chapterId: chapter.id }, "chapter checkpoints plan failed");
     throw new AppError(FAILED_MESSAGE, 502, "CHECKPOINTS_FAILED");
   }

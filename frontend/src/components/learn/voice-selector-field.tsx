@@ -93,9 +93,10 @@ export function VoiceSelectorField() {
         ) : (
           <div
             id={selectId}
-            className="flex h-8 min-w-0 flex-1 items-center rounded-md border border-border bg-background px-2.5 text-xs text-muted-foreground"
+            title="This device has no English voices, so your system voice is used."
+            className="flex h-8 min-w-0 flex-1 items-center truncate rounded-md border border-border bg-background px-2.5 text-xs text-muted-foreground"
           >
-            Browser default voice
+            No English voices found
           </div>
         )}
 

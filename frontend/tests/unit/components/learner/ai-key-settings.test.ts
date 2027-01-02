@@ -45,7 +45,7 @@ describe("AI key settings", () => {
 
   it("says so when the server cannot store keys, and offers no key box", () => {
     const html = render({ configured: false });
-    expect(html).toContain("AI interviews are not set up on this server.");
+    expect(html).toContain("Using your own AI key is not set up on this server.");
     expect(html).not.toContain("<input");
   });
 
@@ -53,6 +53,7 @@ describe("AI key settings", () => {
     const html = render();
     expect(html).toContain("Cost:");
     expect(html).toContain("a few cents");
+    expect(html).toContain("the AI Tutor run on your own OpenRouter account");
     expect(html).toContain("Privacy:");
     expect(html).toContain("encrypted");
     expect(html).toContain("delete the key at any time");

@@ -31,7 +31,7 @@ describe("platform AI call caps", () => {
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(3);
     const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
     expect(rejected).toHaveLength(5);
-    expect(rejected[0]!.reason).toMatchObject({ statusCode: 429, message: "user cap" });
+    expect(rejected[0]!.reason).toMatchObject({ statusCode: 429, code: "AI_USER_DAILY_CAP", message: "user cap" });
   });
 
   it("counts each feature on its own", async () => {
@@ -48,7 +48,7 @@ describe("platform AI call caps", () => {
   it("applies the per-minute limit", async () => {
     const minute = { ...limits, perUserDaily: 100, perMinute: 1 };
     await reservePlatformCall({ userId: otherId, feature: "help-reply", limits: minute });
-    await expect(reservePlatformCall({ userId: otherId, feature: "help-reply", limits: minute })).rejects.toMatchObject({ statusCode: 429 });
+    await expect(reservePlatformCall({ userId: otherId, feature: "help-reply", limits: minute })).rejects.toMatchObject({ statusCode: 429, code: "RATE_LIMITED" });
   });
 
   it("frees a slot when a call is released", async () => {

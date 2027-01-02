@@ -5,6 +5,10 @@ export type ChapterQuestionStatus = {
   available: boolean;
   remaining: number;
   dailyLimit: number;
+  /** The learner's own saved key pays, so there is no daily limit. Absent from an older API. */
+  ownKey?: boolean;
+  /** Learners can save their own key on this server. */
+  canUseOwnKey?: boolean;
   starters: string[];
   /** Days the question and answer text is kept for administrators. Absent from an older API. */
   retentionDays?: number;
@@ -34,7 +38,11 @@ export function showCounter(length: number): boolean {
   return length >= COUNTER_FROM;
 }
 
-export function remainingLabel(remaining: number, dailyLimit: number): string {
+/** Where a learner saves their own AI key. */
+export const OWN_KEY_SETTINGS_HREF = "/settings/profile#ai-interviews";
+
+export function remainingLabel({ remaining, dailyLimit, ownKey }: Pick<ChapterQuestionStatus, "remaining" | "dailyLimit" | "ownKey">): string {
+  if (ownKey) return "Using your own AI key, no daily limit";
   if (remaining <= 0) return `No questions left today (${dailyLimit} a day)`;
   return `${remaining} of ${dailyLimit} questions left today`;
 }
@@ -82,13 +90,25 @@ export function splitStreamed(text: string): { answer: string; failure: string |
 
 const GENERIC_FAILURE = "We could not answer that just now. Please try again in a moment.";
 
+/** A failure the server wrote into a streamed answer. Its wording is meant for the learner. */
+export class StreamedAnswerError extends Error {}
+
+/** The API's own wording when the learner's saved AI key is the problem, because only the learner can fix that. */
+export function ownKeyFailure(error: unknown): string | null {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  return typeof code === "string" && code.startsWith("AI_") && typeof message === "string" ? message : null;
+}
+
 /**
  * What the learner reads when something goes wrong. Only wording this app or the API chose on purpose
  * gets through; a network error, a parse error or anything unexpected becomes the generic line.
  */
 export function friendlyFailure(error: unknown): string {
+  if (error instanceof StreamedAnswerError) return error.message;
   const { status, code, message } = (error ?? {}) as { status?: unknown; code?: unknown; message?: unknown };
   if (typeof status !== "number") return GENERIC_FAILURE;
+  const keyFailure = ownKeyFailure(error);
+  if (keyFailure) return keyFailure;
   if (code === "QA_PAUSED") return "Questions are paused for today. Please try again tomorrow.";
   if (code === "QA_UNAVAILABLE") return "Questions are not available right now.";
   if (status === 429 && typeof message === "string") return message;

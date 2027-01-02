@@ -4,6 +4,7 @@ import {
   HISTORY_MAX,
   QUESTION_MAX,
   STREAM_ERROR_MARK,
+  StreamedAnswerError,
   friendlyFailure,
   isAskable,
   pushHistory,
@@ -26,8 +27,9 @@ describe("isAskable", () => {
 
 describe("remainingLabel", () => {
   it("shows what is left and says so when nothing is", () => {
-    expect(remainingLabel(12, 20)).toBe("12 of 20 questions left today");
-    expect(remainingLabel(0, 20)).toBe("No questions left today (20 a day)");
+    expect(remainingLabel({ remaining: 12, dailyLimit: 20 })).toBe("12 of 20 questions left today");
+    expect(remainingLabel({ remaining: 0, dailyLimit: 20 })).toBe("No questions left today (20 a day)");
+    expect(remainingLabel({ remaining: 20, dailyLimit: 20, ownKey: true })).toBe("Using your own AI key, no daily limit");
   });
 });
 
@@ -105,6 +107,13 @@ describe("splitStreamed", () => {
 });
 
 describe("friendlyFailure", () => {
+  it("shows what is wrong with the learner's own key, also after streaming began", () => {
+    const message = "Your AI provider key is out of credit.";
+    expect(friendlyFailure({ status: 402, code: "AI_OUT_OF_CREDIT", message })).toBe(message);
+    expect(friendlyFailure(new StreamedAnswerError(message))).toBe(message);
+    expect(friendlyFailure(new Error(message))).not.toBe(message);
+  });
+
   it("passes on the API's own wording for limits and locks", () => {
     expect(friendlyFailure({ status: 429, code: "TOO_MANY_REQUESTS", message: "You are asking quickly. Wait a minute and try again." })).toBe(
       "You are asking quickly. Wait a minute and try again.",

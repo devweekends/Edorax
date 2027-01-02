@@ -7,7 +7,8 @@ import { parseEncryptionKey } from "../credential-crypto.js";
 import { loadAiKeyForUse } from "../credentials.js";
 import { releasePlatformCall, reservePlatformCall } from "../platform-usage.js";
 
-const TTS_TIMEOUT_MS = 25_000;
+/** For the whole call, retry included: the learner is waiting, and the browser voice can take over. */
+const TTS_TIMEOUT_MS = 15_000;
 const ALLOWED_AUDIO_MIME_TYPES = new Set([
   "audio/wav",
   "audio/mpeg",
@@ -56,17 +57,28 @@ function providerFailure(status: number): AppError {
   return error;
 }
 
+/** Its own code, so the player stops waiting for a slow model instead of trying it for every sentence. */
+function timeoutFailure(): AppError {
+  return new AppError("Voice synthesis timed out.", 504, "TTS_TIMEOUT");
+}
+
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === "TimeoutError";
+}
+
 async function fetchWithRetry(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<Response> {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  const signal = AbortSignal.timeout(TTS_TIMEOUT_MS);
+  for (let attempt = 0; attempt < 2 && !signal.aborted; attempt += 1) {
     try {
-      const response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(TTS_TIMEOUT_MS) });
+      const response = await fetchImpl(url, { ...init, signal });
       if (response.status >= 500 && attempt === 0) continue;
       return response;
     } catch {
       if (attempt === 0) continue;
     }
   }
-  throw new AppError("Voice synthesis timed out.", 504, "TTS_UNAVAILABLE");
+  if (signal.aborted) throw timeoutFailure();
+  throw new AppError("Voice synthesis failed.", 502, "TTS_UNAVAILABLE");
 }
 
 async function resolveTtsBackend(userId: string, encryptionKey?: Buffer | null): Promise<TtsBackend | null> {
@@ -158,7 +170,8 @@ export async function synthesizeVoiceSpeech(
     return await synthesizeWithProvider(backend, text, deps);
   } catch (error) {
     if (reservationId && (error as UnbilledError).unbilled) await releasePlatformCall(reservationId);
-    throw error;
+    // The time can also run out while the audio is still arriving.
+    throw isTimeout(error) ? timeoutFailure() : error;
   }
 }
 
@@ -201,7 +214,10 @@ async function synthesizeWithProvider(
       throw providerFailure(response.status);
     }
 
-    const body = (await response.json().catch(() => null)) as {
+    const body = (await response.json().catch((error: unknown) => {
+      if (isTimeout(error)) throw error;
+      return null;
+    })) as {
       candidates?: Array<{
         content?: {
           parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }>;

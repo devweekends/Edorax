@@ -549,7 +549,7 @@ export function ChapterReaderShell({
     <ChapterReadAloudProvider articleRef={articleRef} scrollRef={scrollRef} chapterId={chapterId} enabled={readerMode !== "QUIZ"}>
     <div
       data-reader-mode={readerMode}
-      className={cn("relative h-[100dvh] overflow-hidden bg-background text-foreground", focusMode && "bg-background")}
+      className={cn("relative h-[100dvh] overflow-clip bg-background text-foreground", focusMode && "bg-background")}
     >
       {showSkeleton && !skipSkeleton ? (
         <div className="pointer-events-none absolute inset-0 z-10" aria-hidden>
@@ -838,7 +838,7 @@ export function ChapterReaderShell({
 
         {focusMode && <ReaderFocusDock onExitFocus={() => void exitFocusMode()} />}
         {readerMode !== "QUIZ" ? <ChapterCheckpointModal /> : null}
-        <ChapterReadAloudBar focusMode={focusMode} />
+        <ChapterReadAloudBar focusMode={focusMode} tutorCanDock={!isMobile && !focusMode} />
         <AskAiFloating focusMode={focusMode} dockedDesktop={!isMobile && !focusMode} />
         {/* Every lesson done: the review that completes the course opens at once. The optional
             halfway rating pop-up steps aside so only one dialog shows. */}

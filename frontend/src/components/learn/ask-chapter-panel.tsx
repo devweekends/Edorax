@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -18,6 +19,7 @@ import {
   PhoneCall,
   Play,
   Plus,
+  RotateCcw,
   Settings,
   Sparkles,
   Square,
@@ -39,12 +41,13 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { VoiceAiWidget } from "@/components/voice/VoiceAiWidget";
 import { AnswerFeedback } from "@/components/learn/answer-feedback";
-import { QUESTION_MAX, isAskable, remainingLabel, retentionNotice, showCounter } from "@/lib/chapter-question";
+import { OWN_KEY_SETTINGS_HREF, QUESTION_MAX, isAskable, remainingLabel, retentionNotice, showCounter } from "@/lib/chapter-question";
 import { markdownToPlainText } from "@/lib/safe-markdown";
 import { saveTutorNoteToChapter } from "@/lib/save-tutor-note";
 import { formatRelativeChatTime, type TutorTimelineItem } from "@/lib/tutor-timeline";
 import { cn } from "@/lib/utils";
 import type { ChapterAskDepth, ChapterAskStyle } from "@/shared/api/chapters";
+import { displayTutorQuestion } from "@/lib/read-aloud/prompts";
 
 const DEPTH_OPTIONS: ReadonlyArray<{ id: ChapterAskDepth; label: string; hint: string }> = [
   { id: "simple", label: "Simple", hint: "Plain everyday English with a short concrete analogy." },
@@ -252,7 +255,7 @@ export function AskChapterBody({
     setSavingQaId(item.id);
     try {
       const quote = readAloud?.state.activeSentenceText.trim() || item.question;
-      const noteBody = `Q: ${item.question}\n\n${markdownToPlainText(item.answer)}`;
+      const noteBody = `Q: ${displayTutorQuestion(item.question)}\n\n${markdownToPlainText(item.answer)}`;
       if (await persistTutorNote(quote, noteBody, "Saved to your chapter notebook.")) {
         setSavedQaId(item.id);
         window.setTimeout(() => {
@@ -637,7 +640,7 @@ export function AskChapterBody({
                 <div key={item.id} className="space-y-1.5">
                   <div className="flex justify-end">
                     <div className="max-w-[88%] rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-sm text-primary-foreground">
-                      {item.question}
+                      {displayTutorQuestion(item.question)}
                     </div>
                   </div>
                   <div
@@ -647,9 +650,24 @@ export function AskChapterBody({
                     {item.answer ? (
                       <SafeMarkdown source={item.answer} />
                     ) : item.error ? (
-                      <p role="alert" className="text-sm text-destructive">
-                        {item.error}
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p role="alert" className="text-sm text-destructive">
+                          {item.error}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={locked}
+                          onClick={() => {
+                            // Replace the failed exchange instead of stacking a second copy under it.
+                            dismissTimelineItem(item.id);
+                            submitQuestion(item.question, { style: item.style, previous: null });
+                          }}
+                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
+                        >
+                          <RotateCcw className="size-3" aria-hidden />
+                          Try again
+                        </button>
+                      </div>
                     ) : (
                       <p className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
@@ -850,7 +868,7 @@ export function AskChapterBody({
     >
       {followUp ? (
         <p className="flex items-start justify-between gap-2 rounded-md bg-secondary px-3 py-2 text-xs text-muted-foreground">
-          <span className="min-w-0 break-words">Following up on: {followUp.question}</span>
+          <span className="min-w-0 break-words">Following up on: {displayTutorQuestion(followUp.question)}</span>
           <button
             type="button"
             onClick={() => setFollowUp(null)}
@@ -904,7 +922,12 @@ export function AskChapterBody({
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span>
-          {remainingLabel(status.remaining, status.dailyLimit)}
+          {remainingLabel(status)}
+          {status.remaining <= 0 && status.canUseOwnKey ? (
+            <Link href={OWN_KEY_SETTINGS_HREF} className="ml-2 font-semibold text-foreground underline underline-offset-2">
+              Use your own AI key
+            </Link>
+          ) : null}
           {showCounter(question.length) ? (
             <span className={cn("ml-2 tabular-nums", counterNear && "font-semibold text-destructive")}>
               {question.length}/{QUESTION_MAX}

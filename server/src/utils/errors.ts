@@ -71,8 +71,8 @@ export class UnprocessableError extends AppError {
 }
 
 export class TooManyRequestsError extends AppError {
-  constructor(message = "Too many requests, please try again later") {
-    super(message, 429, "RATE_LIMITED");
+  constructor(message = "Too many requests, please try again later", code = "RATE_LIMITED") {
+    super(message, 429, code);
   }
 }
 

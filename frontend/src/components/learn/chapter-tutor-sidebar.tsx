@@ -4,16 +4,14 @@ import { useEffect, useRef } from "react";
 import {
   FileText,
   GitBranch,
-  GraduationCap,
   HelpCircle,
   Lightbulb,
-  Mic,
   Play,
   Sparkles,
   X,
 } from "lucide-react";
 import { useAskChapter } from "@/components/learn/ask-chapter-context";
-import { ChapterEndCompactBar } from "@/components/learn/chapter-end-wrapup";
+import { TutorPauseCard } from "@/components/learn/tutor-pause-card";
 import {
   AskChapterBody,
   AskMentorLink,
@@ -21,14 +19,7 @@ import {
 } from "@/components/learn/ask-chapter-panel";
 import { useChapterReadAloudOptional } from "@/components/learn/chapter-read-aloud-context";
 import { closesWindow } from "@/lib/ask-ai-window";
-import {
-  buildActivityHintPrompt,
-  buildChapterEndSummaryPrompt,
-  buildCheckpointSummaryPrompt,
-  buildCodeExplainPrompt,
-  buildDiagramExplainPrompt,
-  buildQuotedQuestion,
-} from "@/lib/read-aloud/prompts";
+import { buildQuotedQuestion } from "@/lib/read-aloud/prompts";
 import { cn } from "@/lib/utils";
 
 /** Header toggle button to open or close the right-hand AI Tutor sidebar. */
@@ -65,11 +56,9 @@ export function ChapterTutorSidebar({ docked }: { docked: boolean }) {
     chapterId,
     ask,
     personalization,
-    chapterFlow,
     sendAsk,
     triggerQuiz,
     triggerDiagram,
-    triggerTeachBack,
     windowOpen,
     openWindow,
     closeWindow,
@@ -130,12 +119,13 @@ export function ChapterTutorSidebar({ docked }: { docked: boolean }) {
       readAloud.state.status === "idle" &&
       bookmark &&
       bookmark.sentenceIndex >= 1 &&
-      bookmark.sentenceIndex < readAloud.state.totalSentences
+      // On the last sentence the chapter was read to the end: nothing is left to resume.
+      bookmark.sentenceIndex < readAloud.state.totalSentences - 1
   );
 
-  const askWithAutoPause = (prompt: string, styleOverride?: "direct" | "socratic") => {
+  const askWithAutoPause = (prompt: string) => {
     readAloud?.pauseForTutor();
-    void sendAsk(prompt, styleOverride ? { style: styleOverride } : undefined);
+    void sendAsk(prompt);
   };
 
   return (
@@ -165,208 +155,8 @@ export function ChapterTutorSidebar({ docked }: { docked: boolean }) {
         </button>
       </div>
 
-      {pausedActivity ? (
-        <div className="shrink-0 space-y-2 border-b border-border bg-secondary/70 px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-foreground">
-              <Lightbulb className="size-3.5 text-primary" aria-hidden />
-              {pausedActivity.kind === "diagram" || pausedActivity.kind === "code"
-                ? `Paused on ${pausedActivity.label}`
-                : `Paused for ${pausedActivity.label}`}
-            </span>
-            <button
-              type="button"
-              onClick={() => readAloud?.resume()}
-              className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90"
-            >
-              <Play className="size-3" aria-hidden />
-              Continue
-            </button>
-          </div>
-          {pausedActivity.promptText ? (
-            <p className="line-clamp-2 text-xs text-muted-foreground">{pausedActivity.promptText}</p>
-          ) : null}
-          <div className="flex flex-wrap gap-1.5">
-            {pausedActivity.kind === "diagram" || pausedActivity.kind === "code" ? (
-              <button
-                type="button"
-                onClick={() =>
-                  askWithAutoPause(
-                    pausedActivity.kind === "diagram"
-                      ? buildDiagramExplainPrompt(
-                          pausedActivity.label,
-                          pausedActivity.promptText,
-                          pausedActivity.summary
-                        )
-                      : buildCodeExplainPrompt(
-                          pausedActivity.label,
-                          pausedActivity.promptText,
-                          pausedActivity.summary
-                        )
-                  )
-                }
-                className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted"
-              >
-                <Lightbulb className="size-3" aria-hidden />
-                {pausedActivity.kind === "diagram" ? "Explain diagram" : "Explain code"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  askWithAutoPause(
-                    buildActivityHintPrompt(pausedActivity.label, pausedActivity.promptText),
-                    "socratic"
-                  )
-                }
-                className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted"
-              >
-                <Lightbulb className="size-3" aria-hidden />
-                Hint (no spoiler)
-              </button>
-            )}
-          </div>
-        </div>
-      ) : pausedCheckpoint && pausedCheckpoint.kind === "chapter-end" ? (
-        <div className="shrink-0 space-y-1.5 border-b border-border bg-secondary/70 px-4 py-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-bold text-foreground">
-              <GraduationCap className="size-3.5 shrink-0 text-primary" aria-hidden />
-              <span className="truncate">Chapter finished</span>
-            </span>
-            <div className="flex shrink-0 items-center gap-1">
-              <ChapterEndCompactBar onDismiss={() => readAloud?.dismissCheckpoint()} />
-              <button
-                type="button"
-                onClick={() => readAloud?.dismissCheckpoint()}
-                aria-label="Dismiss chapter finish"
-                className="grid size-7 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-3.5" aria-hidden />
-              </button>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-muted-foreground">
-            <button
-              type="button"
-              onClick={() => void triggerQuiz("", pausedCheckpoint.quizCount ?? 3)}
-              className="hover:text-foreground hover:underline"
-            >
-              Quiz
-            </button>
-            <button
-              type="button"
-              onClick={() => askWithAutoPause(buildChapterEndSummaryPrompt(pausedCheckpoint.hasChapterRecap))}
-              className="hover:text-foreground hover:underline"
-            >
-              Summarize
-            </button>
-            <button
-              type="button"
-              onClick={() => triggerTeachBack(pausedCheckpoint)}
-              className="hover:text-foreground hover:underline"
-            >
-              Voice
-            </button>
-            {chapterFlow?.canRateCourse ? (
-              <button
-                type="button"
-                onClick={chapterFlow.openCourseRating}
-                className="hover:text-foreground hover:underline"
-              >
-                Rate
-              </button>
-            ) : null}
-            {chapterFlow ? (
-              <button
-                type="button"
-                onClick={chapterFlow.openLessonFeedback}
-                className="hover:text-foreground hover:underline"
-              >
-                Feedback
-              </button>
-            ) : null}
-          </div>
-        </div>
-      ) : pausedCheckpoint ? (
-        <div className="shrink-0 space-y-2 border-b border-border bg-secondary/70 px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-foreground">
-              <GraduationCap className="size-3.5 text-primary" aria-hidden />
-              {pausedCheckpoint.kind === "ai"
-                ? `Concept check: ${pausedCheckpoint.heading}`
-                : pausedCheckpoint.kind === "section"
-                  ? `Section complete: ${pausedCheckpoint.heading}`
-                  : "Paused after paragraph"}
-            </span>
-            <button
-              type="button"
-              onClick={() => readAloud?.resume()}
-              className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90"
-            >
-              <Play className="size-3" aria-hidden />
-              Continue
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                askWithAutoPause(
-                  buildCheckpointSummaryPrompt(pausedCheckpoint.heading, pausedCheckpoint.excerpt)
-                )
-              }
-              className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-foreground hover:bg-muted"
-            >
-              <FileText className="size-3" aria-hidden />
-              Summarize
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void triggerQuiz(
-                  pausedCheckpoint.heading,
-                  pausedCheckpoint.quizCount ?? 1
-                )
-              }
-              className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-foreground hover:bg-muted"
-            >
-              <HelpCircle className="size-3" aria-hidden />
-              Quiz
-            </button>
-            <button
-              type="button"
-              onClick={() => triggerTeachBack(pausedCheckpoint)}
-              className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-foreground hover:bg-muted"
-            >
-              <Mic className="size-3" aria-hidden />
-              Voice
-            </button>
-            <button
-              type="button"
-              onClick={() => void triggerDiagram({ kind: "auto", focus: pausedCheckpoint.heading })}
-              className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-foreground hover:bg-muted"
-            >
-              <GitBranch className="size-3" aria-hidden />
-              Diagram
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                askWithAutoPause(
-                  buildQuotedQuestion(
-                    `Explain the subtle details in "${pausedCheckpoint.heading}": `,
-                    pausedCheckpoint.excerpt
-                  )
-                )
-              }
-              className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-foreground hover:bg-muted"
-            >
-              <Sparkles className="size-3" aria-hidden />
-              Explain
-            </button>
-          </div>
-        </div>
+      {pausedActivity || pausedCheckpoint ? (
+        <TutorPauseCard />
       ) : activeSentence ? (
         <div className="shrink-0 space-y-1.5 border-b border-border bg-secondary/50 px-4 py-2.5">
           <div className="flex items-center justify-between gap-2">

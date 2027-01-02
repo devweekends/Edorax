@@ -135,10 +135,41 @@ export function selectCheckpointWindow(
   };
 }
 
-/** Merges checkpoint plans across windows in ascending order without overlapping sentence ranges. */
+/** Fewest sentences allowed between two AI stops, so stops never come back to back. */
+export const MIN_CHECKPOINT_GAP_SENTENCES = 5;
+
+/**
+ * Moves stops that landed on a heading back to the end of the text before it: a heading introduces what
+ * comes next, so pausing after it would ask about something not read yet. Stops with no text before are dropped.
+ */
+export function moveStopsOffHeadings(
+  items: readonly ChapterCheckpointItem[],
+  headings: ReadonlySet<number>
+): ChapterCheckpointItem[] {
+  const moved: ChapterCheckpointItem[] = [];
+  let nextStart = -1;
+  for (const item of items) {
+    const startSentenceIndex = nextStart >= 0 ? nextStart : item.startSentenceIndex;
+    let stop = item.stopAfterSentenceIndex;
+    while (stop >= startSentenceIndex && headings.has(stop)) stop -= 1;
+    if (stop < startSentenceIndex) {
+      nextStart = startSentenceIndex;
+      continue;
+    }
+    moved.push({ ...item, startSentenceIndex, stopAfterSentenceIndex: stop });
+    nextStart = stop + 1;
+  }
+  return moved;
+}
+
+/**
+ * Merges checkpoint plans across windows in ascending order without overlapping sentence ranges.
+ * A stop closer than `minGap` sentences to the previous one is dropped; the next stop covers its text.
+ */
 export function mergeCheckpointPlans(
   existing: ChapterCheckpointItem[],
-  incoming: ChapterCheckpointItem[]
+  incoming: ChapterCheckpointItem[],
+  minGap: number = MIN_CHECKPOINT_GAP_SENTENCES
 ): ChapterCheckpointItem[] {
   const byStop = new Map<number, ChapterCheckpointItem>();
   for (const item of existing) {
@@ -155,6 +186,7 @@ export function mergeCheckpointPlans(
   const merged: ChapterCheckpointItem[] = [];
   for (const item of sorted) {
     const prev = merged[merged.length - 1];
+    if (prev && item.stopAfterSentenceIndex - prev.stopAfterSentenceIndex < minGap) continue;
     const startSentenceIndex = prev
       ? Math.max(item.startSentenceIndex, prev.stopAfterSentenceIndex + 1)
       : item.startSentenceIndex;
@@ -164,6 +196,29 @@ export function mergeCheckpointPlans(
     });
   }
   return merged;
+}
+
+/** Cooldown after a failed checkpoint-plan request: wait out the server's minute window on a 429. */
+export const CHECKPOINT_PLAN_RATE_LIMIT_COOLDOWN_MS = 60_000;
+export const CHECKPOINT_PLAN_ERROR_COOLDOWN_MS = 30_000;
+
+export function checkpointPlanCooldownMs(status: number | undefined): number {
+  return status === 429 ? CHECKPOINT_PLAN_RATE_LIMIT_COOLDOWN_MS : CHECKPOINT_PLAN_ERROR_COOLDOWN_MS;
+}
+
+/**
+ * Whether a new checkpoint-plan request may start for a chapter. Only one request runs at a time,
+ * because every sentence asks again: overlapping windows would be planned twice and crowd the
+ * checkpoints, and after a failure each sentence would retry at once.
+ */
+export function canStartCheckpointPlan(params: {
+  inflightForChapter: number;
+  blockedUntil: number | undefined;
+  now?: number;
+}): boolean {
+  if (params.inflightForChapter > 0) return false;
+  const now = params.now ?? Date.now();
+  return !(typeof params.blockedUntil === "number" && params.blockedUntil > now);
 }
 
 /** Returns the next unplanned window start for the active position or approaching lookahead boundary. */

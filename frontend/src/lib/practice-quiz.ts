@@ -1,3 +1,4 @@
+import { ownKeyFailure } from "@/lib/chapter-question";
 import type { PracticeQuizQuestion } from "@/shared/api/chapters";
 
 export const PRACTICE_QUIZ_COUNT = 3;
@@ -114,6 +115,8 @@ const GENERIC_QUIZ_FAILURE = "We could not generate a practice quiz just now. Pl
 export function friendlyPracticeQuizError(error: unknown): string {
   const { status, code, message } = (error ?? {}) as { status?: unknown; code?: unknown; message?: unknown };
   if (typeof status !== "number") return GENERIC_QUIZ_FAILURE;
+  const keyFailure = ownKeyFailure(error);
+  if (keyFailure) return keyFailure;
   if (code === "QA_PAUSED") return "Practice quizzes are paused for today. Please try again tomorrow.";
   if (code === "QA_UNAVAILABLE") return "Practice quizzes are not available right now.";
   if (code === "PRACTICE_QUIZ_REFUSED" && typeof message === "string") return message;

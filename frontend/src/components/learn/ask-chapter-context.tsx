@@ -42,6 +42,7 @@ import type {
   ChapterDiagramRequestKind,
   ChapterTeachBackVerdict,
 } from "@/shared/api/chapters";
+import { displayTutorQuestion } from "@/lib/read-aloud/prompts";
 
 export type VoiceStudyMode = "learn-new" | "recall";
 
@@ -288,7 +289,7 @@ export function AskChapterProvider({
     (chatId: string, items: TutorTimelineItem[]) => {
       const turns = extractCompletedQaTurns(items);
       if (turns.length === 0) return;
-      const title = turns[0]!.question.trim().slice(0, 120) || "Chapter chat";
+      const title = displayTutorQuestion(turns[0]!.question).slice(0, 120) || "Chapter chat";
       const nextChats = upsertSavedChat(savedChatsRef.current, {
         id: chatId,
         title,

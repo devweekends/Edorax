@@ -91,3 +91,38 @@ export function buildTeachBackExcerpt(heading: string, excerpt: string): string 
   if (raw.length >= 10) return raw.slice(0, 2400);
   return `Section: ${raw || "this passage"}`.padEnd(10, ".");
 }
+
+const LONG_QUOTE_DISPLAY_MAX = 140;
+
+const TUTOR_PROMPT_LABELS: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
+  [/^Give me a gentle conceptual hint/, () => "Give me a hint (no spoilers)"],
+  [/^Summarize the key takeaway from "(.+?)" in 2-3 short bullets: /, (m) => `Summarize "${m[1]}"`],
+  [/^We just finished "(.+?)"\. Explain its core idea/, (m) => `Explain "${m[1]}"`],
+  [/^Explain the subtle details in "(.+?)": /, (m) => `What's subtle in "${m[1]}"?`],
+  [/^Summarize the surrounding section briefly: /, () => "Summarize this section"],
+  [/^Walk me through this (.+?) \("(.+?)"\) (?:step by step|line by line)/, (m) => `Walk me through the "${m[2]}" ${m[1]}`],
+  [/^Walk me through the "(.+?)" (.+?) (?:in plain words|line by line)/, (m) => `Walk me through the "${m[1]}" ${m[2]}`],
+  [/^Walk me through this (.+?) line by line/, (m) => `Walk me through this ${m[1]}`],
+  [/^Explain what this (.+?) shows step by step/, (m) => `Explain this ${m[1]}`],
+  [/^Explain this (.+?) example clearly/, (m) => `Explain this ${m[1]}`],
+  [/^This chapter already has a recap list\./, () => "What's tricky in this chapter?"],
+  [/^We just finished this chapter\. Summarize/, () => "Summarize this chapter"],
+];
+
+/**
+ * The learner-facing text for a Tutor question. Built-in prompts carry instructions for the model
+ * (and often a long excerpt); the chat shows a short label instead. Typed questions are unchanged,
+ * apart from clipping a long quoted excerpt.
+ */
+export function displayTutorQuestion(question: string): string {
+  const text = question.trim();
+  for (const [pattern, label] of TUTOR_PROMPT_LABELS) {
+    const match = text.match(pattern);
+    if (match) return label(match);
+  }
+  const quoted = text.match(/^(.*?: )"([\s\S]+)"$/);
+  if (quoted && quoted[2]!.length > LONG_QUOTE_DISPLAY_MAX) {
+    return `${quoted[1]}"${quoted[2]!.slice(0, LONG_QUOTE_DISPLAY_MAX - 1).trimEnd()}…"`;
+  }
+  return text;
+}

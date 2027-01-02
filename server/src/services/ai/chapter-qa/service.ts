@@ -11,16 +11,24 @@ import { logger } from "../../../utils/logger.js";
 import { bypassProgressGatingForEmail } from "../../auth/seed-access.js";
 import { requireBlockSubmissionAccess } from "../../enrollment/api-learn-access.js";
 import { ChapterLockedError, assertChapterUnlocked } from "../../progress/gate.js";
-import { AiError, createChatCompletion, type ChatMessage } from "../openrouter.js";
+import { createChatCompletion, type ChatMessage } from "../openrouter.js";
 import { loadTutorPersonalizationForPrompt } from "../../learner/tutor-personalization.js";
 import { readCourseAssistant } from "./assistant.js";
 import { describeQuestion, recordAnswer, resolveFollowUpParent } from "./answer-log.js";
 import { ANSWER_MAX_TOKENS, buildMessages, buildSystemPrompt, modelSettings, type PreviousTurn } from "./prompt.js";
-import { resolveQaProvider, upstreamErrorStatus } from "./provider.js";
+import {
+  hasOwnTutorKey,
+  isLearnerFacing,
+  ownKeysSupported,
+  resolveTutorAccess,
+  upstreamErrorStatus,
+  type ResolvedQaProvider,
+} from "./provider.js";
 import { recordTokens, releaseQuestion, remainingToday, reserveQuestion } from "./usage.js";
 
 // Ask about this chapter: one short question, one short answer, grounded in the chapter's
-// teaching text. Uses Anthropic, OpenRouter, or Gemini from server env; keys are never
+// teaching text. Uses the learner's own saved key first, then the server's Anthropic,
+// OpenRouter or Gemini key; keys are never
 // logged or returned. Upstream failures become one plain message; the provider's reply
 // and error text stay on the server.
 
@@ -28,7 +36,12 @@ const NOT_AVAILABLE = "Chapter questions are not available right now.";
 const TRY_LATER = "We could not answer that just now. Please try again in a moment.";
 const DECLINED = "I can only help with this chapter, so I cannot answer that one. Ask me about the chapter instead.";
 
-export type ChapterQaDeps = { client?: Pick<Anthropic, "messages">; fetchImpl?: typeof fetch };
+export type ChapterQaDeps = {
+  client?: Pick<Anthropic, "messages">;
+  fetchImpl?: typeof fetch;
+  /** Decrypts the learner's saved key. Tests pass their own. */
+  encryptionKey?: Buffer | null;
+};
 
 /** The same checks blocks use: verified learner, enrolled, chapter unlocked. Quiz chapters never qualify. */
 export async function loadAskableChapter(chapterId: string, user: SessionUser | undefined) {
@@ -69,15 +82,28 @@ export async function loadAskableChapter(chapterId: string, user: SessionUser | 
 
 export async function chapterQuestionStatus(chapterId: string, user: SessionUser | undefined): Promise<ChapterQuestionStatus> {
   const retentionDays = env.LEARNER_QA_RETENTION_DAYS;
-  if (!learnerQaAvailable) return { available: false, remaining: 0, dailyLimit: env.LEARNER_QA_DAILY_LIMIT, starters: [], retentionDays };
+  const ownKey = user ? await hasOwnTutorKey(user.id) : false;
+  const canUseOwnKey = ownKeysSupported();
+  if (!learnerQaAvailable && !ownKey) {
+    return { available: false, remaining: 0, dailyLimit: env.LEARNER_QA_DAILY_LIMIT, ownKey, canUseOwnKey, starters: [], retentionDays };
+  }
   const { chapter, learner } = await loadAskableChapter(chapterId, user);
   const { starters } = readCourseAssistant(chapter.course.assistant);
-  return { available: true, ...(await remainingToday(learner.id)), starters: starters ?? [], retentionDays };
+  return {
+    available: true,
+    ...(await remainingToday(learner.id, { ownKey })),
+    ownKey,
+    canUseOwnKey,
+    starters: starters ?? [],
+    retentionDays,
+  };
 }
 
 type Prepared = {
   chapterId: string;
   learnerId: string;
+  provider: ResolvedQaProvider;
+  ownKey: boolean;
   reservation: string;
   systemPrompt: string;
   chatMessages: ChatMessage[];
@@ -96,9 +122,11 @@ export type AskInput = {
 };
 
 /** Access, limits and the model request, shared by the single and streaming paths. A question is reserved here. */
-async function prepareQuestion(input: AskInput): Promise<Prepared> {
-  if (!learnerQaAvailable) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+async function prepareQuestion(input: AskInput, deps: ChapterQaDeps): Promise<Prepared> {
   const { chapter, enrollment, learner } = await loadAskableChapter(input.chapterId, input.user);
+  const access = await resolveTutorAccess(learner.id, deps);
+  if (!access) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+  const { provider, ownKey } = access;
 
   const family = resolveCourseFamily(chapter.course.familySlug, chapter.course.variantFamily);
   const source = applyTokens(chapter.compiled ?? chapter.source, contentTokenValues(family, enrollment.variantSlug));
@@ -122,11 +150,13 @@ async function prepareQuestion(input: AskInput): Promise<Prepared> {
   const followUpOfId = await resolveFollowUpParent({ userId: learner.id, chapterId: chapter.id, previousId: input.previousId });
   const details = describeQuestion(input.question, { isFollowUp: Boolean(input.previous), followUpOfId });
 
-  const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id, details });
+  const reservation = await reserveQuestion({ userId: learner.id, courseId: chapter.courseId, chapterId: chapter.id, ownKey, details });
   try {
     return {
       chapterId: chapter.id,
       learnerId: learner.id,
+      provider,
+      ownKey,
       reservation,
       systemPrompt,
       chatMessages: [
@@ -139,7 +169,7 @@ async function prepareQuestion(input: AskInput): Promise<Prepared> {
         system: systemPrompt,
         messages,
       },
-      remaining: await remainingToday(learner.id),
+      remaining: await remainingToday(learner.id, { ownKey }),
     };
   } catch (error) {
     await releaseQuestion(reservation).catch(() => undefined);
@@ -148,14 +178,15 @@ async function prepareQuestion(input: AskInput): Promise<Prepared> {
 }
 
 /** Log the status only (the error text can echo request details) and hide the rest from the learner. */
-function failure(error: unknown, chapterId: string): AppError {
-  if (error instanceof AppError && !(error instanceof AiError)) return error;
+function failure(error: unknown, { chapterId, ownKey }: Prepared): AppError {
+  if (isLearnerFacing(error, ownKey)) return error;
   logger.error({ status: upstreamErrorStatus(error), chapterId }, "chapter question failed");
   return new AppError(TRY_LATER, 502, "QA_FAILED");
 }
 
 export async function askAboutChapter(input: AskInput, deps: ChapterQaDeps = {}): Promise<ChapterQuestionAnswer> {
-  const prepared = await prepareQuestion(input);
+  const prepared = await prepareQuestion(input, deps);
+  const { provider } = prepared;
   // Once the provider has answered, the call is paid for: the question stays counted even if
   // the answer is unusable, so nobody gets free calls by making answers fail.
   let billed = false;
@@ -163,8 +194,6 @@ export async function askAboutChapter(input: AskInput, deps: ChapterQaDeps = {})
   const startedAt = Date.now();
   let model = env.LEARNER_QA_MODEL;
   try {
-    const provider = resolveQaProvider(deps.client);
-    if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
     if (provider.kind === "chat") model = provider.model;
 
     let answer: string;
@@ -193,10 +222,10 @@ export async function askAboutChapter(input: AskInput, deps: ChapterQaDeps = {})
 
     if (!answer) throw new AppError(TRY_LATER, 502, "QA_FAILED");
     await recordAnswer(prepared.reservation, { question: input.question, answer, latencyMs: Date.now() - startedAt, model, declined });
-    return { answer, questionId: prepared.reservation, ...(await remainingToday(prepared.learnerId)) };
+    return { answer, questionId: prepared.reservation, ...(await remainingToday(prepared.learnerId, { ownKey: prepared.ownKey })) };
   } catch (error) {
     if (!billed) await releaseQuestion(prepared.reservation).catch(() => undefined);
-    throw failure(error, prepared.chapterId);
+    throw failure(error, prepared);
   }
 }
 
@@ -217,7 +246,8 @@ export type StreamedQuestion = {
  * the first byte throws like the single path, so the caller can still answer with a normal error.
  */
 export async function streamAnswerAboutChapter(input: AskInput, deps: ChapterQaDeps = {}): Promise<StreamedQuestion> {
-  const prepared = await prepareQuestion(input);
+  const prepared = await prepareQuestion(input, deps);
+  const { provider } = prepared;
   const run = async (write: (chunk: string) => void) => {
     let wrote = false;
     let billed = false;
@@ -226,8 +256,6 @@ export async function streamAnswerAboutChapter(input: AskInput, deps: ChapterQaD
     const startedAt = Date.now();
     let model = env.LEARNER_QA_MODEL;
     try {
-      const provider = resolveQaProvider(deps.client);
-      if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
       if (provider.kind === "chat") model = provider.model;
 
       if (provider.kind === "anthropic") {
@@ -272,7 +300,7 @@ export async function streamAnswerAboutChapter(input: AskInput, deps: ChapterQaD
     } catch (error) {
       // Text already streamed means the provider was generating, and billing, this answer.
       if (!billed && !wrote) await releaseQuestion(prepared.reservation).catch(() => undefined);
-      write(STREAM_ERROR_MARK + failure(error, prepared.chapterId).message);
+      write(STREAM_ERROR_MARK + failure(error, prepared).message);
     }
   };
   return { remaining: prepared.remaining, questionId: prepared.reservation, run };

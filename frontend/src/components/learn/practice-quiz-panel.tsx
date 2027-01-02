@@ -566,7 +566,7 @@ export function PracticeQuizPanel({
             className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] text-muted-foreground">{remainingLabel(status.remaining, status.dailyLimit)}</p>
+            <p className="text-[13px] text-muted-foreground">{remainingLabel(status)}</p>
             <Button type="submit" disabled={generating || checking || outOfQuestions} aria-busy={generating} className="w-full sm:w-auto">
               {generating ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
               {generating ? "Writing questions..." : `Quiz me (${PRACTICE_QUIZ_COUNT})`}
@@ -575,7 +575,7 @@ export function PracticeQuizPanel({
         </form>
       ) : !(hideGenerator && hideDisclaimer) ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[13px] text-muted-foreground">{remainingLabel(status.remaining, status.dailyLimit)}</p>
+          <p className="text-[13px] text-muted-foreground">{remainingLabel(status)}</p>
           {generating ? (
             <span role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />

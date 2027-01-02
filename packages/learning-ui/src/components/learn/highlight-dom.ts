@@ -236,8 +236,11 @@ export type SelectionResult = { ok: true; anchor: SelectionAnchor } | { ok: fals
 
 /** Reads the current selection as a highlight anchor, or null when there is nothing to highlight. */
 export function selectionToHighlight(article: HTMLElement, sel: Selection): SelectionResult | null {
-  if (!sel.rangeCount) return null;
-  const range = sel.getRangeAt(0);
+  return sel.rangeCount ? rangeToHighlight(article, sel.getRangeAt(0)) : null;
+}
+
+/** Reads any passage of the article as a highlight anchor, or null when there is nothing to highlight. */
+export function rangeToHighlight(article: HTMLElement, range: Range): SelectionResult | null {
   if (range.collapsed) return null;
   if (!article.contains(range.commonAncestorContainer)) return null;
 

@@ -5,7 +5,7 @@ import {
   segmentSentences,
   segmentWords,
 } from "@/lib/read-aloud/segmentation";
-import { createDomRange } from "@/lib/read-aloud/extractor";
+import { codeIntroSpeech, codeLineToSpeech, createDomRange, isRedundantVisualTitle } from "@/lib/read-aloud/extractor";
 import {
   detectCodeBlockContainer,
   detectNativeActivityContainer,
@@ -16,11 +16,16 @@ import {
   isPromptElementInsideActivity,
 } from "@/lib/read-aloud/page-activity";
 import {
+  CHECKPOINT_PLAN_ERROR_COOLDOWN_MS,
+  CHECKPOINT_PLAN_RATE_LIMIT_COOLDOWN_MS,
+  canStartCheckpointPlan,
+  checkpointPlanCooldownMs,
   formatVoiceSnoozeRemaining,
   getNextUnplannedWindowStart,
   inferSectionSuggestedAction,
   isVoiceSnoozed,
   mergeCheckpointPlans,
+  moveStopsOffHeadings,
   resolveChapterEndAction,
   resolveGuidedAction,
   selectCheckpointWindow,
@@ -36,6 +41,7 @@ import {
   buildDiagramExplainPrompt,
   buildQuotedQuestion,
   buildTeachBackExcerpt,
+  displayTutorQuestion,
 } from "@/lib/read-aloud/prompts";
 import {
   buildActivityIntroSpeech,
@@ -48,7 +54,7 @@ import {
   formatQuizChoicesSpeech,
 } from "@/lib/read-aloud/teacher-voice-script";
 import { filterEnglishVoices, isChildOrNoveltyVoice, pickPreferredBrowserVoice } from "@/lib/read-aloud/voice-selection";
-import { ChapterSpeechController } from "@/lib/read-aloud/controller";
+import { ChapterSpeechController, cloudVoiceLimitPause, describeSpeechError } from "@/lib/read-aloud/controller";
 import {
   CLOUD_VOICE_OPTIONS,
   DEFAULT_READ_ALOUD_SETTINGS,
@@ -668,6 +674,178 @@ describe("sliding-window checkpoint planning", () => {
       { startSentenceIndex: 8, stopAfterSentenceIndex: 12, topic: "Queues v2", suggestedAction: "summarize" },
       { startSentenceIndex: 13, stopAfterSentenceIndex: 18, topic: "Caching", suggestedAction: "explain" },
     ]);
+  });
+});
+
+describe("checkpoint spacing", () => {
+  it("drops stops that come right after the previous one", () => {
+    const merged = mergeCheckpointPlans(
+      [],
+      [
+        { startSentenceIndex: 0, stopAfterSentenceIndex: 9, topic: "Images", suggestedAction: "explain" },
+        { startSentenceIndex: 10, stopAfterSentenceIndex: 11, topic: "Layers", suggestedAction: "quiz" },
+        { startSentenceIndex: 12, stopAfterSentenceIndex: 20, topic: "Caching", suggestedAction: "summarize" },
+      ]
+    );
+    expect(merged.map((item) => item.stopAfterSentenceIndex)).toEqual([9, 20]);
+    expect(merged[1]?.startSentenceIndex).toBe(12);
+  });
+
+  it("keeps stops spaced across planning windows", () => {
+    const merged = mergeCheckpointPlans(
+      [{ startSentenceIndex: 70, stopAfterSentenceIndex: 78, topic: "Volumes", suggestedAction: "explain" }],
+      [{ startSentenceIndex: 79, stopAfterSentenceIndex: 81, topic: "Mounts", suggestedAction: "quiz" }]
+    );
+    expect(merged.map((item) => item.stopAfterSentenceIndex)).toEqual([78]);
+  });
+});
+
+describe("guided stops and headings", () => {
+  const stop = (startSentenceIndex: number, stopAfterSentenceIndex: number) => ({
+    startSentenceIndex,
+    stopAfterSentenceIndex,
+    topic: `Up to ${stopAfterSentenceIndex}`,
+    suggestedAction: "explain" as const,
+  });
+
+  it("moves a stop on a heading back to the text before it", () => {
+    const moved = moveStopsOffHeadings([stop(0, 4), stop(5, 9)], new Set([0, 4]));
+    expect(moved.map((s) => [s.startSentenceIndex, s.stopAfterSentenceIndex])).toEqual([
+      [0, 3],
+      [4, 9],
+    ]);
+  });
+
+  it("drops a stop that covers only headings, and gives its text to the next one", () => {
+    const moved = moveStopsOffHeadings([stop(0, 1), stop(2, 6)], new Set([0, 1]));
+    expect(moved.map((s) => [s.startSentenceIndex, s.stopAfterSentenceIndex])).toEqual([[0, 6]]);
+  });
+});
+
+describe("checkpoint plan request throttling", () => {
+  it("allows one plan request per chapter at a time", () => {
+    expect(canStartCheckpointPlan({ inflightForChapter: 0, blockedUntil: undefined })).toBe(true);
+    expect(canStartCheckpointPlan({ inflightForChapter: 1, blockedUntil: undefined })).toBe(false);
+  });
+
+  it("waits out the cooldown after a failed request instead of retrying on every sentence", () => {
+    const now = 1_000_000;
+    const blockedUntil = now + checkpointPlanCooldownMs(429);
+    expect(canStartCheckpointPlan({ inflightForChapter: 0, blockedUntil, now })).toBe(false);
+    expect(canStartCheckpointPlan({ inflightForChapter: 0, blockedUntil, now: now + 59_999 })).toBe(false);
+    expect(canStartCheckpointPlan({ inflightForChapter: 0, blockedUntil, now: now + 60_000 })).toBe(true);
+  });
+
+  it("uses a longer cooldown for rate limits than for other errors", () => {
+    expect(checkpointPlanCooldownMs(429)).toBe(CHECKPOINT_PLAN_RATE_LIMIT_COOLDOWN_MS);
+    expect(checkpointPlanCooldownMs(500)).toBe(CHECKPOINT_PLAN_ERROR_COOLDOWN_MS);
+    expect(checkpointPlanCooldownMs(undefined)).toBe(CHECKPOINT_PLAN_ERROR_COOLDOWN_MS);
+  });
+});
+
+describe("Tutor question display", () => {
+  const excerpt = "Docker builds each instruction as a layer. ".repeat(20);
+
+  it("shows a short label instead of the instructions sent to the model", () => {
+    expect(displayTutorQuestion(buildActivityHintPrompt("Quiz", "Which layer is cached?"))).toBe(
+      "Give me a hint (no spoilers)"
+    );
+    expect(displayTutorQuestion(buildCheckpointSummaryPrompt("Layer caching", excerpt))).toBe(
+      'Summarize "Layer caching"'
+    );
+    expect(displayTutorQuestion(buildCheckpointExplainPrompt("Layer caching", excerpt))).toBe(
+      'Explain "Layer caching"'
+    );
+    expect(displayTutorQuestion(buildDiagramExplainPrompt("Diagram", "Build cache", "Steps: pull, build"))).toBe(
+      'Walk me through the "Build cache" diagram'
+    );
+    expect(displayTutorQuestion(buildDiagramExplainPrompt("Diagram", "Build cache"))).toBe(
+      'Walk me through the "Build cache" diagram'
+    );
+    expect(displayTutorQuestion(buildDiagramExplainPrompt("Diagram"))).toBe("Explain this diagram");
+    expect(displayTutorQuestion(buildCodeExplainPrompt("Code", "", "RUN npm ci"))).toBe("Walk me through this code");
+    expect(displayTutorQuestion(buildCodeExplainPrompt("Code"))).toBe("Explain this code");
+    expect(displayTutorQuestion(buildChapterEndSummaryPrompt(false))).toBe("Summarize this chapter");
+    expect(displayTutorQuestion(buildChapterEndSummaryPrompt(true))).toBe("What's tricky in this chapter?");
+  });
+
+  it("keeps typed questions and clips long quoted excerpts", () => {
+    expect(displayTutorQuestion("Why is my build slow?")).toBe("Why is my build slow?");
+    const quoted = displayTutorQuestion(buildQuotedQuestion("Explain this clearly: ", excerpt));
+    expect(quoted.startsWith('Explain this clearly: "Docker builds')).toBe(true);
+    expect(quoted.endsWith('…"')).toBe(true);
+    expect(quoted.length).toBeLessThan(180);
+  });
+});
+
+describe("cloud voice limits", () => {
+  it("falls back to the browser voice for a minute on the per-minute limit", () => {
+    const pause = cloudVoiceLimitPause(new CloudTtsError("You are going quickly.", 429, "RATE_LIMITED"));
+    expect(pause?.pauseMs).toBe(60_000);
+    expect(pause?.notice).toContain("browser voice");
+  });
+
+  it("stays on the browser voice for the session once today's allowance is used", () => {
+    const pause = cloudVoiceLimitPause(new CloudTtsError("Try again tomorrow.", 429, "AI_USER_DAILY_CAP"));
+    expect(pause?.pauseMs).toBe(Number.POSITIVE_INFINITY);
+    expect(pause?.notice).toContain("today");
+  });
+
+  it("stops waiting for a voice model that timed out", () => {
+    const limit = cloudVoiceLimitPause(new CloudTtsError("Voice synthesis timed out.", 504, "TTS_TIMEOUT"));
+    expect(limit?.pauseMs).toBe(5 * 60_000);
+    expect(limit?.notice).toMatch(/too slow/);
+  });
+
+  it("leaves other errors to the normal fallback", () => {
+    expect(cloudVoiceLimitPause(new CloudTtsError("Server error", 500))).toBeNull();
+    expect(cloudVoiceLimitPause(new Error("network"))).toBeNull();
+  });
+});
+
+describe("speech error messages", () => {
+  it("explains browser speech failures in plain words and offers the cloud voice", () => {
+    const withCloud = describeSpeechError("synthesis-failed", true);
+    expect(withCloud).not.toMatch(/synthesis-failed/);
+    expect(withCloud).toContain("cloud voice");
+    expect(describeSpeechError("synthesis-failed", false)).not.toContain("cloud voice");
+    expect(describeSpeechError("not-allowed", true)).toContain("Press play again");
+    expect(describeSpeechError(undefined, false)).toBe("Your browser couldn't play this voice.");
+  });
+});
+
+describe("code read aloud", () => {
+  it("says code as words instead of symbols", () => {
+    expect(codeLineToSpeech('const steps = ["install", "build"];')).toBe("const steps is install build");
+    expect(codeLineToSpeech("for (const step of steps) {")).toBe("for const step of steps");
+    expect(codeLineToSpeech('if (step === "build") { run(`npm run ${step}`); }')).toBe(
+      "if step equals build run npm run step"
+    );
+    expect(codeLineToSpeech("items.map((x) => x.id)")).toBe("items dot map x gives x dot id");
+    expect(codeLineToSpeech("COPY package.json package-lock.json ./")).toBe("COPY package dot json package-lock dot json");
+    expect(codeLineToSpeech("if (a !== b && c >= 2) i++")).toBe("if a not equal to b and c at least 2 i plus one");
+  });
+
+  it("names the language once, saying unknown upper-cased names as a word", () => {
+    expect(codeIntroSpeech("JavaScript")).toBe("Here's the JavaScript code.");
+    expect(codeIntroSpeech("DOCKERFILE")).toBe("Here's the Dockerfile code.");
+    expect(codeIntroSpeech("JSON")).toBe("Here's the JSON code.");
+    expect(codeIntroSpeech("Text")).toBe("Here's the code.");
+    expect(codeIntroSpeech(undefined)).toBe("Here's the code.");
+  });
+});
+
+describe("diagram title speech", () => {
+  it("skips diagram titles that repeat the section heading or are generic labels", () => {
+    expect(isRedundantVisualTitle("Event loop", "Event Loop", "Diagram")).toBe(true);
+    expect(isRedundantVisualTitle("Walkthrough", "Caching", "Diagram")).toBe(true);
+    expect(isRedundantVisualTitle("Diagram:", "", "Diagram")).toBe(true);
+  });
+
+  it("keeps diagram titles that add information", () => {
+    expect(isRedundantVisualTitle("How a request reaches the cache", "Caching", "Diagram")).toBe(false);
+    expect(isRedundantVisualTitle("Event loop", "", "Diagram")).toBe(false);
+    expect(isRedundantVisualTitle("  ", "Caching", "Diagram")).toBe(false);
   });
 });
 

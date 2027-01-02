@@ -75,6 +75,14 @@ export class CloudTtsCache {
     return hit;
   }
 
+  /** True when this audio is cached or already being fetched. */
+  public has(text: string, voiceName?: string, model?: string): boolean {
+    const norm = normalizeTtsKey(text);
+    if (!norm) return false;
+    const key = buildClipKey(norm, voiceName, model);
+    return this.clips.has(key) || this.inflight.has(key);
+  }
+
   /** Fetches audio for active playback, reusing cache or promoting any in-flight prefetch. */
   public async fetchForeground(text: string, voiceName?: string, model?: string): Promise<Blob> {
     const cached = this.getCached(text, voiceName, model);
