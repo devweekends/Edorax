@@ -5,6 +5,7 @@ import { Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import { fireMiniConfetti } from "@buildment/learning-ui/components/learn/mini-confetti";
 import { dismissCourseRatingAction, saveCourseRatingAction } from "@/server/actions/course-rating";
 import { RatingHappyDot, StarRatingInput } from "@/components/learn/star-rating";
+import { CourseReviewTagPicker } from "@/components/learn/course-review-tag-picker";
 import { playRatingPromptSound, playRatingSubmitSound, useRatingSound } from "@/lib/rating-sound";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ export function CourseRatingModal({
   dismissLabel = "Cancel",
   initialRating = 0,
   initialReview = "",
+  initialTags,
   onSubmitted,
 }: {
   open: boolean;
@@ -35,6 +37,8 @@ export function CourseRatingModal({
   /** The learner's saved rating, so reopening the dialog edits it instead of starting blank. */
   initialRating?: number;
   initialReview?: string;
+  /** Saved reasons. Leave out when unknown: the saved reasons are then kept unless the learner taps one. */
+  initialTags?: string[];
   onSubmitted?: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -42,6 +46,8 @@ export function CourseRatingModal({
   const [soundOn, setSoundOn] = useRatingSound();
   const [rating, setRating] = useState(initialRating);
   const [review, setReview] = useState(initialReview);
+  const [tags, setTags] = useState<string[]>(initialTags ?? []);
+  const [tagsTouched, setTagsTouched] = useState(false);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [savedOnce, setSavedOnce] = useState(false);
@@ -61,6 +67,8 @@ export function CourseRatingModal({
     if (pending) return;
     setRating(initialRating);
     setReview(initialReview);
+    setTags(initialTags ?? []);
+    setTagsTouched(false);
     setSaved(false);
     setError(null);
     onClose();
@@ -75,7 +83,12 @@ export function CourseRatingModal({
     }
     setPending(true);
     setError(null);
-    const res = await saveCourseRatingAction({ courseSlug, rating, review: review.trim() || null });
+    const res = await saveCourseRatingAction({
+      courseSlug,
+      rating,
+      review: review.trim() || null,
+      ...(initialTags !== undefined || tagsTouched ? { tags } : {}),
+    });
     setPending(false);
     if (res.ok) {
       playRatingSubmitSound();
@@ -210,6 +223,17 @@ export function CourseRatingModal({
                   {rating === 0 ? (
                     <p className="mt-1.5 text-xs text-muted-foreground">Tap a star to rate</p>
                   ) : null}
+                </div>
+
+                <div className="mt-4">
+                  <CourseReviewTagPicker
+                    value={tags}
+                    onChange={(next) => {
+                      setTags(next);
+                      setTagsTouched(true);
+                    }}
+                    disabled={pending}
+                  />
                 </div>
 
                 <div className="mt-4">

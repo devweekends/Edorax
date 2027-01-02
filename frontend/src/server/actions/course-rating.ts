@@ -8,6 +8,8 @@ import type { CourseReviewsView } from "@/components/learn/course-reviews-parts"
 export type CourseRatingView = {
   rating: number;
   review: string | null;
+  /** Tapped reasons, keys from COURSE_REVIEW_TAGS. */
+  tags?: string[];
   updatedAt: string;
   /** True when this save was the last thing missing and the course is now completed. */
   courseCompleted?: boolean;
@@ -17,11 +19,13 @@ export async function saveCourseRatingAction(raw: {
   courseSlug: string;
   rating: number;
   review?: string | null;
+  /** Leave out to keep the reasons already saved. */
+  tags?: string[];
 }) {
   try {
     const data = await serverApiFetch<CourseRatingView>(
       `/api/v1/courses/${encodeURIComponent(raw.courseSlug)}/rating`,
-      { method: "PUT", json: { rating: raw.rating, review: raw.review } }
+      { method: "PUT", json: { rating: raw.rating, review: raw.review, ...(raw.tags ? { tags: raw.tags } : {}) } }
     );
     // The public catalog page shows this rating and review, so refresh it right away.
     revalidatePath(`/catalog/${raw.courseSlug}`);

@@ -387,6 +387,16 @@ via `@auth/prisma-adapter` — add those in M0 alongside `User` (see
 [`phases/m0-foundation.mdx`](phases/m0-foundation.mdx)); they're omitted above since they're
 boilerplate from the adapter's own docs, not domain-specific.
 
+## Enrollment history and review reasons
+
+EnrollmentStatusEvent stores the previous and new status, course, enrollment, reason and
+timestamp in the same transaction as a progress change or Pathment cancellation.
+Pathment cancellations record ORG_CANCELLED. History starts at deployment and is deleted
+with its enrollment.
+
+CourseRating.tags stores up to five optional reason keys. Omitting tags when editing
+preserves the previous selection. Sending an empty array clears it.
+
 ## Sessions, trusted devices and account recovery
 
 `server/prisma/schema.prisma` is canonical. `Session` records `userAgent`, `createdAt`,

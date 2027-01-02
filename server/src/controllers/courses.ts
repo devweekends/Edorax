@@ -87,8 +87,8 @@ export async function upgradeCurriculum(req: Request, res: Response) {
 
 // PUT /api/v1/courses/:courseSlug/rating
 export async function putRating(req: Request, res: Response) {
-  const { rating, review } = req.body as { rating: number; review?: string | null };
-  ok(res, await saveCourseRating(req.user!, req.params.courseSlug as string, { rating, review }));
+  const { rating, review, tags } = req.body as { rating: number; review?: string | null; tags?: string[] };
+  ok(res, await saveCourseRating(req.user!, req.params.courseSlug as string, { rating, review, tags }));
 }
 
 // GET /api/v1/courses/:courseSlug/rating

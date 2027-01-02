@@ -10,6 +10,7 @@ import {
   type CourseRatingView,
 } from "@/server/actions/course-rating";
 import { RatingHappyDot, StarRating, StarRatingInput } from "@/components/learn/star-rating";
+import { CourseReviewTagPicker } from "@/components/learn/course-review-tag-picker";
 import { playRatingSubmitSound } from "@/lib/rating-sound";
 import { Button } from "@/components/ui/button";
 import { CourseReviewForm } from "@/components/learn/course-review-form";
@@ -38,6 +39,8 @@ export function CourseRatingCard({
   const cardRef = useRef<HTMLDivElement>(null);
   const [rating, setRating] = useState(initialRating?.rating ?? 0);
   const [review, setReview] = useState(initialRating?.review ?? "");
+  const [tags, setTags] = useState<string[]>(initialRating?.tags ?? []);
+  const [tagsTouched, setTagsTouched] = useState(false);
   const [saved, setSaved] = useState<CourseRatingView | null>(initialRating);
   const [editing, setEditing] = useState(!initialRating);
   const [dismissed, setDismissed] = useState(initialDismissed);
@@ -59,7 +62,12 @@ export function CourseRatingCard({
     }
     setPending(true);
     setError(null);
-    const res = await saveCourseRatingAction({ courseSlug, rating, review: review.trim() || null });
+    const res = await saveCourseRatingAction({
+      courseSlug,
+      rating,
+      review: review.trim() || null,
+      ...(initialRating?.tags !== undefined || tagsTouched ? { tags } : {}),
+    });
     setPending(false);
     if (res.ok) {
       playRatingSubmitSound();
@@ -175,6 +183,17 @@ export function CourseRatingCard({
               </div>
             ) : null}
 
+            <div className="mt-4">
+              <CourseReviewTagPicker
+                value={tags}
+                onChange={(next) => {
+                  setTags(next);
+                  setTagsTouched(true);
+                }}
+                disabled={pending}
+              />
+            </div>
+
             <label className="mt-4 block text-sm">
               <span className="sr-only">Review (optional)</span>
               <textarea
@@ -209,6 +228,8 @@ export function CourseRatingCard({
                   onClick={() => {
                     setRating(saved.rating);
                     setReview(saved.review ?? "");
+                    setTags(saved.tags ?? []);
+                    setTagsTouched(false);
                     setEditing(false);
                   }}
                   disabled={pending}

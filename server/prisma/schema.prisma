@@ -740,6 +740,8 @@ model CourseRating {
   rating    Int
   /// Optional written review. Public when present.
   review    String?  @db.Text
+  /// Optional tapped reasons, keys from COURSE_REVIEW_TAGS (shared/api/course-review-tags.ts).
+  tags      String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1096,6 +1098,7 @@ model Enrollment {
   highlights        ChapterHighlight[]
   moduleVersionFeedback ModuleVersionFeedback[]
   dailyActivity     DailyActivity[]
+  statusEvents      EnrollmentStatusEvent[]
   studySessions     StudySession[]
   integrityAttempts IntegrityAttempt[]
   payment           Payment?
@@ -1678,6 +1681,24 @@ model DailyActivity {
 
   @@unique([enrollmentId, date])
   @@index([enrollmentId, date])
+}
+
+/// Status history starts at deployment. Existing enrollments have no backfilled events.
+model EnrollmentStatusEvent {
+  id           String       @id @default(cuid())
+  enrollmentId String
+  enrollment   Enrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  /// Copied from the enrollment so queries can filter by course without a join.
+  courseId     String
+  /// Null when the status was first set.
+  fromStatus   EnrollStatus?
+  toStatus     EnrollStatus
+  /// What caused the change: STARTED, COMPLETED, REACTIVATED, REOPENED or ORG_CANCELLED.
+  reason       String
+  createdAt    DateTime     @default(now())
+
+  @@index([courseId, toStatus, createdAt])
+  @@index([enrollmentId, createdAt])
 }
 
 /// Estimated active seconds anywhere in the signed-in app, per user per UTC day. Study time is

@@ -18,6 +18,8 @@ import {
 export type CourseRatingView = {
   rating: number;
   review: string | null;
+  /** Tapped reasons, keys from COURSE_REVIEW_TAGS. */
+  tags: string[];
   updatedAt: string;
   /** True when this save finished the course (the review was the last thing missing). */
   courseCompleted?: boolean;
@@ -65,7 +67,7 @@ function reviewerLabel(user: { name: string | null; email: string }): string {
 export async function saveCourseRating(
   user: SessionUser,
   courseSlug: string,
-  input: { rating: number; review?: string | null },
+  input: { rating: number; review?: string | null | undefined; tags?: string[] | undefined },
 ): Promise<CourseRatingView> {
   const course = await publishedCourse(courseSlug);
   const enrollment = await prisma.enrollment.findUnique({
@@ -108,7 +110,6 @@ export async function saveCourseRating(
   }
 
   const review = input.review?.trim() || null;
-
   // At the end of a course the review is what completes it, so the server insists on a real one
   // here, whatever the browser sent. Earlier in the course (and after completion) it stays optional.
   const requirement = await courseReviewRequirement(prisma, {
@@ -132,9 +133,10 @@ export async function saveCourseRating(
         // The unique (course, learner) key makes this one row however many times it is sent.
         const row = await tx.courseRating.upsert({
           where: { courseId_userId: { courseId: course.id, userId: user.id } },
-          create: { courseId: course.id, userId: user.id, rating: input.rating, review },
-          update: { rating: input.rating, review },
-          select: { rating: true, review: true, updatedAt: true },
+          create: { courseId: course.id, userId: user.id, rating: input.rating, review, tags: input.tags ?? [] },
+          // Tags left out of the request keep their saved value, so an older client cannot erase them.
+          update: { rating: input.rating, review, ...(input.tags ? { tags: input.tags } : {}) },
+          select: { rating: true, review: true, tags: true, updatedAt: true },
         });
         // Keep the catalog aggregate in the same transaction as the write.
         const aggregate = await tx.courseRating.aggregate({
@@ -175,6 +177,7 @@ export async function saveCourseRating(
   return {
     rating: saved.row.rating,
     review: saved.row.review,
+    tags: saved.row.tags,
     updatedAt: saved.row.updatedAt.toISOString(),
     courseCompleted: saved.courseCompleted,
   };
@@ -192,7 +195,7 @@ export async function getMyCourseRating(
   const [row, enrollment] = await Promise.all([
     prisma.courseRating.findUnique({
       where: { courseId_userId: { courseId: course.id, userId: user.id } },
-      select: { rating: true, review: true, updatedAt: true },
+      select: { rating: true, review: true, tags: true, updatedAt: true },
     }),
     prisma.enrollment.findUnique({
       where: { courseId_userId: { courseId: course.id, userId: user.id } },
@@ -208,7 +211,7 @@ export async function getMyCourseRating(
       })
     : false;
   return {
-    rating: row ? { rating: row.rating, review: row.review, updatedAt: row.updatedAt.toISOString() } : null,
+    rating: row ? { rating: row.rating, review: row.review, tags: row.tags, updatedAt: row.updatedAt.toISOString() } : null,
     reviewRequired,
   };
 }

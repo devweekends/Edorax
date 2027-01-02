@@ -92,10 +92,15 @@ describe("/api/v1/courses/:courseSlug/rating", () => {
       .send({ rating: 6 });
     expect(invalid.status).toBe(400);
 
+    const ratingPath = `/api/v1/courses/${fx.course.slug}/rating`;
+    for (const tags of [["unknown"], ["too_easy", "too_long", "outdated", "confusing", "good_value", "well_paced"]]) {
+      await request(app).put(ratingPath).set(learner()).send({ rating: 5, tags }).expect(400);
+    }
+
     const created = await request(app)
       .put(`/api/v1/courses/${fx.course.slug}/rating`)
       .set(learner())
-      .send({ rating: 5, review: "Clear, practical, and worth the time." });
+      .send({ rating: 5, tags: ["clear_teaching", "clear_teaching"], review: "Clear, practical, and worth the time." });
     expect(created.status).toBe(200);
     expect(created.body.data).toMatchObject({ rating: 5, review: "Clear, practical, and worth the time." });
 
@@ -106,7 +111,7 @@ describe("/api/v1/courses/:courseSlug/rating", () => {
     expect(nextAfterRating.body.data.content.promptCourseRating).toBe(false);
 
     const mine = await request(app).get(`/api/v1/courses/${fx.course.slug}/rating`).set(learner());
-    expect(mine.body.data.rating).toMatchObject({ rating: 5 });
+    expect(mine.body.data.rating).toMatchObject({ rating: 5, tags: ["clear_teaching"] });
 
     const catalog = await request(app).get(`/api/v1/catalog/${fx.course.slug}`);
     expect(catalog.body.data).toMatchObject({ ratingAverage: 5, ratingCount: 1 });
@@ -126,6 +131,9 @@ describe("/api/v1/courses/:courseSlug/rating", () => {
       .set(learner())
       .send({ rating: 3, review: null });
     expect(updated.status).toBe(200);
+    expect(updated.body.data.tags).toEqual(["clear_teaching"]);
+    const cleared = await request(app).put(ratingPath).set(learner()).send({ rating: 3, tags: [] }).expect(200);
+    expect(cleared.body.data.tags).toEqual([]);
 
     const after = await request(app).get(`/api/v1/courses/${fx.course.slug}/rating`).set(learner());
     expect(after.body.data.rating).toMatchObject({ rating: 3, review: null });

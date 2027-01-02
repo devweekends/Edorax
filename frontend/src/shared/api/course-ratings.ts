@@ -15,7 +15,12 @@ export const COURSE_REVIEW_ERROR_CODES = {
 
 /** What GET /api/v1/courses/:courseSlug/rating returns beside the learner's own rating. */
 export type MyCourseRatingState = {
-  rating: { rating: number; review: string | null; updatedAt: string } | null;
+  rating: {
+    rating: number;
+    review: string | null;
+    tags: string[];
+    updatedAt: string;
+  } | null;
   /**
    * True while a valid review still stands between this learner and a completed course.
    * False once reviewed, for courses finished before reviews were required, and when the course
