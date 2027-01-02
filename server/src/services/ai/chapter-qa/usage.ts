@@ -1,3 +1,4 @@
+import { meterUsage, refundLesson, subscriptionsEnabled } from "../../learning-subscription.js";
 import { env } from "../../../config/env.js";
 import { prisma } from "../../../db/prisma.js";
 import { AppError, TooManyRequestsError } from "../../../utils/errors.js";
@@ -64,6 +65,7 @@ export async function reserveQuestion(
       },
       select: { id: true },
     });
+    await meterUsage(tx, input.userId, "lesson", row.id);
     return row.id;
   });
 }
@@ -73,5 +75,14 @@ export async function recordTokens(id: string, usage: { inputTokens: number; out
 }
 
 export async function releaseQuestion(id: string): Promise<void> {
-  await prisma.learnerQuestion.deleteMany({ where: { id } });
+  if (!subscriptionsEnabled()) {
+    await prisma.learnerQuestion.deleteMany({ where: { id } });
+    return;
+  }
+  await prisma.$transaction(async (tx) => {
+    const row = await tx.learnerQuestion.findUnique({ where: { id }, select: { userId: true } });
+    if (!row) return;
+    const removed = await tx.learnerQuestion.deleteMany({ where: { id } });
+    if (removed.count) await refundLesson(tx, row.userId, id);
+  });
 }

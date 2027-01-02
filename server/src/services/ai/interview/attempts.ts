@@ -1,3 +1,4 @@
+import { chargeInterview, refundUnusedInterview } from "./funding.js";
 import { authorizeInterviewStart } from "./access.js";
 import { buildAssignedInterviewRubric, buildCustomTopicRubric, readRubric } from "./evaluation.js";
 import { loadAssignedInterviewForUser } from "../voice/assigned.js";
@@ -65,6 +66,9 @@ export async function closeAttempt(row: AiInterviewSession, reason: string, aban
         endReason: reason,
       },
     });
+    if (changed.count && abandoned && !row.turnCount) {
+      await refundUnusedInterview(tx, row.userId, row.id);
+    }
     if (changed.count && !abandoned && row.turnCount > 0) {
       await tx.interviewReport.create({ data: { sessionId: row.id } });
     }
@@ -104,8 +108,11 @@ export async function startAttempt(actor: string | SessionUser, input: StartAtte
     : null;
 
   let releaseReservation: (() => Promise<void>) | null = null;
+  let cost: number | undefined;
+  let created = false;
   if (!existing && !retry) {
-    const auth = await authorizeInterviewStart(userId, assignedInterview);
+    const auth = await authorizeInterviewStart(userId, assignedInterview, input.creditCost);
+    cost = auth.creditCost;
     releaseReservation = auth.releaseReservation;
   }
 
@@ -131,13 +138,20 @@ export async function startAttempt(actor: string | SessionUser, input: StartAtte
         return current;
       }
 
+      if (!releaseReservation) throw new ConflictError("Interview state changed. Please try again.");
+      const create = async (args: Prisma.AiInterviewSessionCreateArgs) => {
+        const session = await tx.aiInterviewSession.create({ data: args.data });
+        if (cost !== undefined) await chargeInterview(tx, userId, session.id, cost);
+        created = true;
+        return session;
+      };
       if ("trackId" in input) {
         const track = await tx.interviewTrack.findFirst({
           where: { id: input.trackId, isActive: true },
           include: { topics: { orderBy: { sortOrder: "asc" } } },
         });
         if (!track) throw new NotFoundError("Interview track unavailable.");
-        return tx.aiInterviewSession.create({
+        return create({
           data: {
             userId,
             trackId: input.trackId,
@@ -151,7 +165,7 @@ export async function startAttempt(actor: string | SessionUser, input: StartAtte
 
       if (assignedInterview) {
         const rubric = buildAssignedInterviewRubric(assignedInterview);
-        return tx.aiInterviewSession.create({
+        return create({
           data: {
             userId,
             assignedInterviewId: assignedInterview.id,
@@ -165,7 +179,7 @@ export async function startAttempt(actor: string | SessionUser, input: StartAtte
 
       const topic = "customTopic" in input ? input.customTopic.trim() : "";
       const rubric = buildCustomTopicRubric(topic);
-      return tx.aiInterviewSession.create({
+      return create({
         data: {
           userId,
           customTopic: topic,
@@ -180,6 +194,7 @@ export async function startAttempt(actor: string | SessionUser, input: StartAtte
     if (releaseReservation) await releaseReservation();
     throw error;
   }
+  if (!created && releaseReservation) await releaseReservation();
   return attemptView(row);
 }
 

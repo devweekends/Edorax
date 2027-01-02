@@ -15,9 +15,9 @@ export const interviewCatalog = z.strictObject({
 export type InterviewTrackView = z.infer<typeof interviewCatalog>["tracks"][number];
 
 export const startAttemptBody = z.union([
-  z.strictObject({ trackId: z.string().min(1).max(100), requestId: z.uuid() }),
-  z.strictObject({ assignedInterviewId: z.string().min(1).max(100), requestId: z.uuid() }),
-  z.strictObject({ customTopic: z.string().trim().min(2).max(160), requestId: z.uuid() }),
+  z.strictObject({ trackId: z.string().min(1).max(100), requestId: z.uuid(), creditCost: z.int32().positive().optional() }),
+  z.strictObject({ assignedInterviewId: z.string().min(1).max(100), requestId: z.uuid(), creditCost: z.int32().positive().optional() }),
+  z.strictObject({ customTopic: z.string().trim().min(2).max(160), requestId: z.uuid(), creditCost: z.int32().positive().optional() }),
 ]);
 export const attemptParams = z.object({ id: z.string().min(1).max(100) });
 export type StartAttempt = z.infer<typeof startAttemptBody>;
@@ -48,6 +48,7 @@ export type VoiceFrame = {
 };
 
 export type InterviewAccessView = {
+  creditOffer?: { cost: number; balance: number };
   canStartTracks: boolean;
   keySource: "byok" | "platform" | "none";
   hasOwnKey: boolean;

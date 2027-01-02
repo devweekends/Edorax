@@ -1,3 +1,5 @@
+import { currentPeriod } from "../../learning-subscription.js";
+import { lessonProvider } from "./subscription.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { env, learnerQaAvailable } from "../../../config/env.js";
 import type {
@@ -24,7 +26,7 @@ import { AiError, createChatCompletion } from "../openrouter.js";
 import { loadTutorPersonalizationForPrompt } from "../../learner/tutor-personalization.js";
 import { readCourseAssistant, type AssistantEffort } from "./assistant.js";
 import { CHAPTER_CHAR_LIMIT, escapeAngles } from "./prompt.js";
-import { resolveQaProvider, upstreamErrorStatus } from "./provider.js";
+import { upstreamErrorStatus } from "./provider.js";
 import { loadAskableChapter } from "./service.js";
 import { teachingText } from "./teaching-text.js";
 import { recordTokens, releaseQuestion, remainingToday, reserveQuestion } from "./usage.js";
@@ -436,7 +438,7 @@ export async function generateChapterDiagram(
   input: GenerateChapterDiagramInput,
   deps: ChapterDiagramDeps = {}
 ): Promise<ChapterDiagramResponse> {
-  if (!learnerQaAvailable) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+  if (!learnerQaAvailable && !(await currentPeriod(input.user?.id))) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
 
   const { chapter, enrollment, learner } = await loadAskableChapter(input.chapterId, input.user);
   const family = resolveCourseFamily(chapter.course.familySlug, chapter.course.variantFamily);
@@ -465,7 +467,7 @@ export async function generateChapterDiagram(
   let keepReservation = false;
 
   try {
-    const provider = resolveQaProvider(deps.client);
+    const provider = await lessonProvider(learner.id, reservation, deps.client);
     if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
 
     let rawText: string;

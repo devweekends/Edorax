@@ -1,3 +1,4 @@
+import { LearningPeriodPanel, type PlanView } from "./learning-period-panel";
 import Link from "next/link";
 import type { AdminCoursesView, AdminRefundBreakdown, AdminUserDetail } from "@/shared/api/admin";
 import { formatPriceCents } from "@/lib/format-price";
@@ -68,6 +69,10 @@ export default async function AdminUserDetailPage({
     })),
   ]);
 
+  const plan = user.role === "MENTEE" && user.emailVerified && !user.suspended
+    ? await serverApiFetch<PlanView>("/api/v1/subscription/learners/" + encodeURIComponent(user.id)).catch(() => null)
+    : null;
+
   const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
   const availableCourses = (coursesData?.courses ?? []).filter(
     (c) => !enrolledCourseIds.has(c.id)
@@ -119,6 +124,10 @@ export default async function AdminUserDetailPage({
           </p>
         </AdminPanel>
       ) : null}
+
+      {plan?.enabled && (
+        <LearningPeriodPanel key={user.id} userId={user.id} email={user.email} plan={plan} />
+      )}
 
       <section aria-label="Account summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Joined" value={new Date(user.createdAt).toLocaleDateString()} />

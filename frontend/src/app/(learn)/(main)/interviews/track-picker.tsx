@@ -244,13 +244,19 @@ function TrackPickerInner({ initialTopic }: { initialTopic?: string }) {
 
   return (
     <div className="space-y-11">
+      {access?.creditOffer && (
+        <p className="rounded-xl border bg-card px-5 py-4 text-sm">
+          You have {access.creditOffer.balance} Build Credits. A new interview costs {access.creditOffer.cost} credits
+          on the platform key. Pathment assignments and sessions using your own key do not spend credits.
+        </p>
+      )}
       {access && !access.canStartTracks && (
         <div className="flex flex-wrap items-center justify-between gap-4 border border-border bg-card px-5 py-4">
           <p className="max-w-3xl text-sm leading-6 text-foreground">
             <strong className="font-bold">How to start a voice interview:</strong>{" "}
             enrol in a paid course, open an interview assigned to you on Pathment, or add your own Gemini key in settings.
             {" "}
-            <span className="text-muted-foreground">Using Build Credits for interviews is coming soon.</span>
+
           </p>
           <div className="flex flex-wrap items-center gap-3 text-sm font-bold">
             <Link href="/catalog" className="text-primary underline underline-offset-4">

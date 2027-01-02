@@ -1,3 +1,4 @@
+import subscriptionRoutes from "./subscription.js";
 import { Router } from "express";
 import authRoutes from "./auth.js";
 import blockRoutes from "./blocks.js";
@@ -73,6 +74,7 @@ router.use("/games", gameRoutes);
 router.use("/desktop", desktopRoutes);
 router.use("/classes", classRoutes);
 router.use("/organizations", organizationRoutes);
+router.use("/subscription", subscriptionRoutes);
 router.use("/interviews", interviewRoutes);
 router.use("/voice", voiceRoutes);
 router.use("/data-center", dataCenterRoutes);

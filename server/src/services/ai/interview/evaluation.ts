@@ -143,10 +143,10 @@ export async function evaluateInterview(
   userId: string,
   transcript: unknown,
   rubric: TrackRubric,
-  options: { assignedInterviewId?: string | null } = {},
+  options: { assignedInterviewId?: string | null; sessionId?: string } = {},
 ) {
   const pairs = answerPairs(transcript);
-  const { apiKey } = await resolveInterviewGeminiKey(userId, options.assignedInterviewId);
+  const { apiKey } = await resolveInterviewGeminiKey(userId, options.assignedInterviewId, options.sessionId);
   const model = defaultInterviewModel("GEMINI");
   const reply = await createChatCompletion({
     provider: "GEMINI", apiKey, model, temperature: 0.2, maxTokens: 16384, timeoutMs: 45000,

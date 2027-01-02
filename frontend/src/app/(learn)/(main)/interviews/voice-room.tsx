@@ -198,7 +198,9 @@ function VoiceRoomInner({ target, resumed, access, leave, headingRef }: {
   const meta = describeTarget(target);
   const isPartnerAssigned = target.kind === "assigned" && Boolean(target.assigned.isPartnerAssigned);
   const usesOwnKey = !access || access.hasOwnKey;
-  const usesPlatformKey = !usesOwnKey && Boolean(access?.platformConfigured) && (Boolean(access?.isPaidLearner) || isPartnerAssigned);
+  const offer = !usesOwnKey && !isPartnerAssigned && !access?.isPaidLearner ? access?.creditOffer : undefined;
+  const usesPlatformKey = !usesOwnKey && Boolean(access?.platformConfigured) &&
+    (Boolean(access?.isPaidLearner) || isPartnerAssigned || Boolean(offer && offer.balance >= offer.cost));
   const canStart = Boolean(resumed) || usesOwnKey || usesPlatformKey;
   const platformLimitReached = usesPlatformKey && access?.remainingToday === 0 && !resumed;
   const { spring, transition } = useMotionTokens();
@@ -316,7 +318,7 @@ function VoiceRoomInner({ target, resumed, access, leave, headingRef }: {
         requestId.current ||= crypto.randomUUID();
         row = await apiFetch<AttemptView>(path, {
           method: "POST",
-          json: meta.buildStartBody(requestId.current),
+          json: { ...meta.buildStartBody(requestId.current), ...(offer ? { creditCost: offer.cost } : {}) },
         });
         setAttempt(row);
       }
@@ -795,7 +797,7 @@ function VoiceRoomInner({ target, resumed, access, leave, headingRef }: {
             >
               <Button onClick={start} disabled={ending || !canStart || platformLimitReached} className="h-12 w-full rounded-full px-6 text-sm font-semibold">
                 <Mic className="size-4" aria-hidden />
-                {attempt ? "Resume interview" : "Start interview"}
+                {attempt ? "Resume interview" : offer ? "Start for " + offer.cost + " Build Credits" : "Start interview"}
               </Button>
             </motion.div>
             {!attempt && (
@@ -809,6 +811,13 @@ function VoiceRoomInner({ target, resumed, access, leave, headingRef }: {
             )}
           </div>
 
+          {offer && !attempt && (
+            <p className="text-sm text-muted-foreground">
+              You have {offer.balance} Build Credits. {offer.balance < offer.cost
+                ? "You need " + (offer.cost - offer.balance) + " more credits or a personal Gemini key."
+                : "Starting spends " + offer.cost + " credits once. Reconnecting is free. Abandoned interviews with no turns are refunded."}
+            </p>
+          )}
           {usesOwnKey ? (
             <p className="text-xs leading-5 text-muted-foreground">
               Your voice audio goes to Gemini and your transcript is saved for scoring. Calls use your Gemini API key and may incur charges on your key.{" "}

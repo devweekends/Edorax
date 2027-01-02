@@ -1,3 +1,4 @@
+import { coveredCourse } from "../learning-subscription.js";
 import type { CourseOverview } from "../../shared/api/catalog.js";
 import { buildCourseTrack } from "../../shared/lib/course-tracks.js";
 import { prisma } from "../../db/prisma.js";
@@ -124,11 +125,12 @@ export async function getCourseOverview(courseSlug: string, user: SessionUser): 
     canArchive: canLearnerArchiveEnrollment(user.id, course, enrollment),
     archivedAt: enrollment.archivedAt?.toISOString() ?? null,
   };
-  if (!enrollmentGrantsContentAccess(enrollment.lifecycle)) {
+  const covered = await coveredCourse(enrollment, course);
+  if (!enrollmentGrantsContentAccess(enrollment.lifecycle) && !covered) {
     return { ...base, access: "payment_required", enrollment: summary, rating, ratingDismissed, coupon: null, track: null, syllabus: null };
   }
 
-  const coupon = await redeemCouponOnCourseOpen(enrollment.id);
+  const coupon = covered ? null : await redeemCouponOnCourseOpen(enrollment.id);
   const courseScore = await loadCourseScoreView(course.id, user.id);
 
   const selected = await releaseForEnrollment(course.id, enrollment, familySlug);

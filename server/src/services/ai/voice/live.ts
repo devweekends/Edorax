@@ -1,3 +1,4 @@
+import { meterUsage } from "../../learning-subscription.js";
 import { env } from "../../../config/env.js";
 import { prisma } from "../../../db/prisma.js";
 import type { Prisma } from "../../../generated/prisma/index.js";
@@ -149,13 +150,17 @@ async function releaseAll(ids: string[]): Promise<void> {
 async function resolveLiveGeminiKey(
   userId: string,
   deps: VoiceLiveDeps,
-  now: Date
+  now: Date,
+  ownKeyOnly = false
 ): Promise<{ apiKey: string; reservationIds: string[] }> {
   const loaded = await loadUserGeminiVoiceKey(userId, deps.encryptionKey);
   if (loaded) {
     return { apiKey: loaded.apiKey, reservationIds: [] };
   }
 
+  if (ownKeyOnly) {
+    throw new AppError("Add your Gemini key in Settings to start the live tutor.", 403, "TUTOR_KEY_REQUIRED");
+  }
   if (env.GEMINI_API_KEY) {
     const liveId = await reservePlatformCall({ userId, feature: "voice-live", limits: voiceLiveSessionLimits() }, now);
     try {
@@ -241,7 +246,8 @@ export async function mintVoiceLiveToken(
   const remainingMs = row.maxDurationSeconds * 1000 - (now.getTime() - row.createdAt.getTime());
   const expiresAt = new Date(now.getTime() + Math.min(LIVE_TOKEN_TTL_MS, remainingMs + 30_000)).toISOString();
 
-  const cred = await resolveLiveGeminiKey(user.id, deps, now);
+  const metered = mode === "learn-new" && await meterUsage(prisma, user.id, "tutor", row.id, true);
+  const cred = await resolveLiveGeminiKey(user.id, deps, now, metered);
   const fetchImpl = deps.fetchImpl ?? fetch;
 
   const setupPayload: Record<string, unknown> = {
@@ -357,6 +363,11 @@ export async function mintVoiceLiveToken(
     const parsedStt = (await transcribeRes.json().catch(() => null)) as { name?: string } | null;
     const candidate = parsedStt?.name?.trim();
     if (candidate) transcribeToken = candidate;
+  }
+
+  if (metered) {
+    const charged = await prisma.$transaction((tx) => meterUsage(tx, user.id, "tutor", row.id));
+    if (!charged) throw new AppError("Your subscription expired. Please retry.", 409, "PERIOD_ENDED");
   }
 
   const openingLine = view.transcript[0]?.content ?? meta.openingFallback;

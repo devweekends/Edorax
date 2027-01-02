@@ -26,9 +26,20 @@ import { showsGameElements } from "@/lib/gamification";
 
 export const metadata: Metadata = { title: "Profile" };
 
+type Subscription = { active: false } | {
+  active: true;
+  endsAt: string;
+  balance: number;
+  grant: number;
+  lessonCost: number;
+  tutorCost: number;
+  interviewCost: number;
+  activity?: Array<{ createdAt: string; label: string; amount: number }>;
+};
+
 export default async function ProfileSettingsPage() {
   await requireVerifiedUser();
-  const [profile, aiStatus, gamification, notifications, reviewDigest, mfa, publicProfile, sessions, devices] = await Promise.all([
+  const [profile, aiStatus, gamification, notifications, reviewDigest, mfa, publicProfile, sessions, devices, subscription] = await Promise.all([
     serverApiFetch<LearnerProfile>("/api/v1/learner/profile"),
     serverApiFetch<AiCredentialStatus>("/api/v1/learner/ai-credential"),
     serverApiFetch<GamificationSummary>("/api/v1/learner/gamification").catch(() => null),
@@ -38,6 +49,7 @@ export default async function ProfileSettingsPage() {
     serverApiFetch<PublicProfileSettings>("/api/v1/learner/public-profile").catch(() => null),
     serverApiFetch<AccountSession[]>("/api/v1/auth/sessions"),
     serverApiFetch<TrustedDeviceInfo[]>("/api/v1/auth/devices"),
+    serverApiFetch<Subscription>("/api/v1/subscription").catch(() => null),
   ]);
   const gameFeaturesOn = Boolean(gamification && (gamification.features.xp || gamification.features.streakFreezes));
 
@@ -51,6 +63,45 @@ export default async function ProfileSettingsPage() {
       />
 
       <div className="mx-auto max-w-3xl px-4 pb-12 pt-6 sm:px-6 lg:px-8">
+        {subscription?.active && (
+          <section aria-labelledby="learning-plan" className="mb-6 rounded-xl border bg-card p-5">
+            <h2 id="learning-plan" className="text-lg font-semibold">Learning subscription</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Ends {new Date(subscription.endsAt).toUTCString()}. Includes unlimited published public courses and published audiobooks.
+            </p>
+            <p className="mt-4 font-medium">{subscription.balance} Build Credits available</p>
+            <p className="text-sm">This period added {subscription.grant} credits to your shared balance.</p>
+            <ul className="my-3 list-disc pl-5 text-sm">
+              <li>Lesson AI · {subscription.lessonCost} credits per request</li>
+              <li>Live tutor · {subscription.tutorCost} credits per Learn New session</li>
+              {subscription.interviewCost > 0 && (
+                <li>Mock interview · {subscription.interviewCost} credits when you choose the credit option</li>
+              )}
+            </ul>
+            <p className="text-sm text-muted-foreground">
+              Lesson AI and live tutoring use your saved API key. Live tutoring needs Gemini. Your provider may also charge you.
+              Interviews using your own key, paid course access or a Pathment assignment do not spend credits.
+            </p>
+            {subscription.activity?.length ? (
+              <details className="mt-4 border-t pt-3 text-sm">
+                <summary className="cursor-pointer font-medium">Recent subscription activity</summary>
+                <ul className="mt-2 divide-y">
+                  {subscription.activity.map((item, index) => (
+                    <li key={item.createdAt + "-" + index} className="flex items-center justify-between gap-3 py-2">
+                      <div>
+                        <p>{item.label}</p>
+                        <time className="text-xs text-muted-foreground" dateTime={item.createdAt}>
+                          {new Date(item.createdAt).toUTCString()}
+                        </time>
+                      </div>
+                      <span className="font-semibold tabular-nums">{item.amount > 0 ? "+" : ""}{item.amount}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </section>
+        )}
         <ProfileSettingsTabs
           tabs={[
             {

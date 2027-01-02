@@ -11,7 +11,10 @@ export const metadata: Metadata = { title: "Profile" };
 // The signed-in learner's profile inside the app shell, edge-to-edge (no side gaps). Editing lives in
 // Settings; this page previews what the public sees.
 export default async function ProfilePage() {
-  const owner = await serverApiFetch<OwnerProfileView>("/api/v1/learner/my-profile");
+  const [owner, plan] = await Promise.all([
+    serverApiFetch<OwnerProfileView>("/api/v1/learner/my-profile"),
+    serverApiFetch<{ active: false } | { active: true; balance: number }>("/api/v1/subscription").catch(() => null),
+  ]);
   return (
     <div className="w-full">
       <header className="flex flex-col gap-6 border-b px-4 pb-7 pt-6 sm:flex-row sm:items-end sm:justify-between sm:px-6 lg:px-8">
@@ -30,6 +33,17 @@ export default async function ProfilePage() {
           {owner.profilePublic ? <ShareProfileButton shareUrl={`/u/${owner.slug}`} /> : null}
         </div>
       </header>
+      {plan?.active && (
+        <div className="mx-4 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4 sm:mx-6 lg:mx-8">
+          <div>
+            <h2 className="font-semibold">Learning subscription</h2>
+            <p className="text-sm text-muted-foreground">{plan.balance} Build Credits available</p>
+          </div>
+          <Link className="text-sm font-medium text-primary hover:underline" href="/settings/profile#learning-plan">
+            View rates and expiry
+          </Link>
+        </div>
+      )}
       <PublicProfileCard profile={owner} variant="owner" />
     </div>
   );

@@ -1,3 +1,4 @@
+import { coveredCourse } from "../learning-subscription.js";
 import type { Enrollment, Role } from "../../generated/prisma/index.js";
 import { prisma } from "../../db/prisma.js";
 import { NotFoundError } from "../../utils/errors.js";
@@ -31,7 +32,7 @@ export async function resolveLearnEnrollment(
 ): Promise<Enrollment> {
   const course = await prisma.course.findUnique({
     where: { id: courseId },
-    select: { id: true, mentorId: true, organizationId: true, priceCents: true, pricingType: true },
+    select: { id: true, visibility: true, status: true, mentorId: true, organizationId: true, priceCents: true, pricingType: true },
   });
   if (!course) throw new NotFoundError("Course not found");
 
@@ -62,6 +63,9 @@ export async function resolveLearnEnrollment(
     });
   }
 
+  if (enrollment && await coveredCourse(enrollment, course)) {
+    return { ...enrollment, lifecycle: "ACTIVE" };
+  }
   const denial = learnAccessDenial(enrollment);
   if (denial) {
     const entitlement = await resolveCourseEntitlement(user.id, courseId);

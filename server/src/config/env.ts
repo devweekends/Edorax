@@ -157,6 +157,8 @@ const schema = z.object({
   LEARNER_QA_OPENROUTER_MODEL: optionalString,
   LEARNER_QA_GEMINI_MODEL: optionalString,
   /** Questions plus practice quizzes one learner may use per UTC day (they share one count). */
+  INTERVIEW_BUILD_CREDITS: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  LEARNING_SUBSCRIPTIONS_ENABLED: z.enum(["true", "false"]).default("false"),
   LEARNER_QA_DAILY_LIMIT: z.coerce.number().int().min(1).max(500).default(40),
   /** Questions the whole platform may answer per UTC day, the cap on the Anthropic bill. */
   LEARNER_QA_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(1).max(100_000).default(500),

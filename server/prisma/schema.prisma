@@ -292,6 +292,7 @@ enum CareerTier {
 }
 
 model User {
+  learningPeriods LearningPeriod[]
   trustedDevices TrustedDevice[]
   id            String       @id @default(cuid())
   /// First-run answers (occupation, field, lookingFor, level) or { skipped: true }.
@@ -3275,4 +3276,21 @@ model GameWin {
 
   @@id([userId, gameId, day])
   @@index([gameId, day])
+}
+
+/// Each manually confirmed period grants Build Credits once. Rates are frozen for the period.
+model LearningPeriod {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activatedBy String
+  requestId  String
+  startsAt   DateTime
+  endsAt     DateTime
+  grant      Int
+  lessonCost Int
+  tutorCost  Int
+
+  @@unique([userId, requestId])
+  @@index([userId, endsAt])
 }

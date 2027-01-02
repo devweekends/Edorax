@@ -1,3 +1,4 @@
+import { refundUnusedInterview } from "./funding.js";
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../../db/prisma.js";
 import type { AiInterviewSession } from "../../../generated/prisma/index.js";
@@ -274,7 +275,8 @@ export function stopLearnerVoice(userId: string) {
 
 // Covers a crashed worker, a disconnected client, and attempts that never opened a microphone.
 export function expireDisconnectedAttempts() {
-  return prisma.$executeRaw`
+  return prisma.$transaction(async (tx) => {
+    const closed = await tx.$queryRaw<{ id: string; userId: string; turnCount: number }[]>`
       UPDATE "AiInterviewSession" SET status = 'ABANDONED', "finishedAt" = NOW(), "cancelledAt" = NOW(),
         "updatedAt" = NOW(), "endReason" = CASE
           WHEN "createdAt" + "configuredDurationSeconds" * interval '1 second' <= NOW() THEN 'Time expired'
@@ -282,7 +284,13 @@ export function expireDisconnectedAttempts() {
       WHERE ("trackId" IS NOT NULL OR "assignedInterviewId" IS NOT NULL OR "customTopic" IS NOT NULL)
         AND "requestId" IS NOT NULL AND status = 'ACTIVE'
         AND ("voiceUntil" < NOW() OR "createdAt" + "configuredDurationSeconds" * interval '1 second' <= NOW())
+      RETURNING id, "userId", "turnCount"
     `;
+    for (const row of closed) {
+      if (!row.turnCount) await refundUnusedInterview(tx, row.userId, row.id);
+    }
+    return closed.length;
+  });
 }
 
 export function monitorInterviews() {

@@ -29,7 +29,7 @@ export async function connectGemini(row: AiInterviewSession, handle?: string) {
   if (!env.VOICE_AI_ENABLED || !env.VOICE_LIVE_ENABLED) {
     throw new AppError("Live interviews are disabled.", 503, "VOICE_DISABLED");
   }
-  const { apiKey: key } = await resolveInterviewGeminiKey(row.userId, row.assignedInterviewId);
+  const { apiKey: key } = await resolveInterviewGeminiKey(row.userId, row.assignedInterviewId, row.id);
   let instructions: string;
   if (row.trackId) {
     const track = await prisma.interviewTrack.findUniqueOrThrow({

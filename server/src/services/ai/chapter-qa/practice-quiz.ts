@@ -1,3 +1,5 @@
+import { currentPeriod } from "../../learning-subscription.js";
+import { lessonProvider } from "./subscription.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { randomInt as cryptoRandomInt } from "node:crypto";
 import { z } from "zod";
@@ -20,7 +22,7 @@ import { AiError, createChatCompletion } from "../openrouter.js";
 import { loadTutorPersonalizationForPrompt } from "../../learner/tutor-personalization.js";
 import { readCourseAssistant, type AssistantEffort } from "./assistant.js";
 import { CHAPTER_CHAR_LIMIT, escapeAngles } from "./prompt.js";
-import { resolveQaProvider, upstreamErrorStatus } from "./provider.js";
+import { upstreamErrorStatus } from "./provider.js";
 import { deriveSealKey, sealJsonToken, unsealJsonToken } from "./sealed-token.js";
 import { loadAskableChapter } from "./service.js";
 import { teachingText } from "./teaching-text.js";
@@ -496,7 +498,7 @@ export async function generatePracticeQuiz(
   input: GeneratePracticeQuizInput,
   deps: PracticeQuizDeps = {}
 ): Promise<PracticeQuizGenerateResponse> {
-  if (!learnerQaAvailable) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+  if (!learnerQaAvailable && !(await currentPeriod(input.user?.id))) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
 
   const { chapter, enrollment, learner } = await loadAskableChapter(input.chapterId, input.user);
   const count = Math.min(5, Math.max(1, input.count ?? 3));
@@ -531,7 +533,7 @@ export async function generatePracticeQuiz(
   let keepReservation = false;
 
   try {
-    const provider = resolveQaProvider(deps.client);
+    const provider = await lessonProvider(learner.id, reservation, deps.client);
     if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
 
     let rawText: string;

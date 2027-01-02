@@ -1,3 +1,4 @@
+import { currentPeriod, coveredCourse, eligibleSeat } from "../learning-subscription.js";
 import type { CatalogCourseSummary } from "../../shared/api/catalog.js";
 import type { CatalogCourseWithPreview } from "../../types/first-chapter.js";
 import { prisma } from "../../db/prisma.js";
@@ -70,10 +71,14 @@ export async function listCatalog(userId: string | undefined): Promise<CatalogCo
   const enrollments = userId
     ? await prisma.enrollment.findMany({
         where: { userId, courseId: { in: courses.map((course) => course.id) } },
-        select: { courseId: true, lifecycle: true },
+        select: { courseId: true, lifecycle: true, source: true, status: true },
       })
     : [];
-  const lifecycleByCourse = new Map(enrollments.map((row) => [row.courseId, row.lifecycle]));
+  const subscribed = Boolean(await currentPeriod(userId));
+  const lifecycleByCourse = new Map(enrollments.map((row) => {
+    const included = subscribed && eligibleSeat(row);
+    return [row.courseId, included ? "ACTIVE" : row.lifecycle] as const;
+  }));
 
   const releaseModules = await activeReleaseModules(courses);
 
@@ -124,7 +129,7 @@ export async function getCatalogCourse(courseSlug: string, userId: string | unde
   const enrollment = userId
     ? await prisma.enrollment.findUnique({
         where: { courseId_userId: { courseId: course.id, userId } },
-        select: { lifecycle: true },
+        select: { lifecycle: true, userId: true, source: true, status: true },
       })
     : null;
   const { mentor, mentorId, _count, status: _status, visibility: _visibility, organizationId, familySlug: _family, variantFamily: _variants, activeReleaseId: _release, ...rest } = course;
@@ -143,6 +148,7 @@ export async function getCatalogCourse(courseSlug: string, userId: string | unde
 
   // Open to everyone on a public course; a course of one organization stays inside it.
   const previewModule = course.visibility === "PUBLIC" ? await firstModulePreview(course) : null;
+  const included = enrollment && await coveredCourse(enrollment, course);
 
   return {
     ...rest,
@@ -153,9 +159,9 @@ export async function getCatalogCourse(courseSlug: string, userId: string | unde
     instructorName: mentor.name,
     moduleCount: modules.length,
     chapterCount: modules.reduce((sum, module) => sum + module.chapters.length, 0),
-    enrollmentLifecycle: enrollment?.lifecycle ?? null,
+    enrollmentLifecycle: included ? "ACTIVE" : enrollment?.lifecycle ?? null,
     // The course's instructor opens it free (see own-course.ts), so the catalog never asks them to pay.
-    access: isCourseInstructor(userId, { mentorId, organizationId })
+    access: included || isCourseInstructor(userId, { mentorId, organizationId })
       ? "active"
       : !enrollment
       ? "none"

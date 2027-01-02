@@ -1,3 +1,5 @@
+import { currentPeriod } from "../../learning-subscription.js";
+import { lessonProvider } from "./subscription.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { env, learnerQaAvailable } from "../../../config/env.js";
@@ -18,7 +20,7 @@ import { loadTutorPersonalizationForPrompt } from "../../learner/tutor-personali
 import { readCourseAssistant, type AssistantEffort } from "./assistant.js";
 import { isGroundedInChapterText } from "./grounding.js";
 import { CHAPTER_CHAR_LIMIT, escapeAngles } from "./prompt.js";
-import { resolveQaProvider, upstreamErrorStatus } from "./provider.js";
+import { upstreamErrorStatus } from "./provider.js";
 import { deriveSealKey, sealJsonToken, unsealJsonToken } from "./sealed-token.js";
 import { loadAskableChapter } from "./service.js";
 import { teachingText } from "./teaching-text.js";
@@ -305,7 +307,7 @@ async function runStructuredTeachBackCall<T>(params: {
   failureLogLabel: string;
   deps: ChapterTeachBackDeps;
 }): Promise<{ data: T; learnerId: string; chapterId: string; remaining: number; dailyLimit: number }> {
-  if (!learnerQaAvailable) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+  if (!learnerQaAvailable && !(await currentPeriod(params.user?.id))) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
 
   const { chapter, enrollment, learner } = await loadAskableChapter(params.chapterId, params.user);
   const family = resolveCourseFamily(chapter.course.familySlug, chapter.course.variantFamily);
@@ -334,7 +336,7 @@ async function runStructuredTeachBackCall<T>(params: {
   let keepReservation = false;
 
   try {
-    const provider = resolveQaProvider(params.deps.client);
+    const provider = await lessonProvider(learner.id, reservation, params.deps.client);
     if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
 
     let rawText: string;

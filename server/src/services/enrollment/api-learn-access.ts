@@ -1,3 +1,4 @@
+import { coveredCourse } from "../learning-subscription.js";
 import { prisma } from "../../db/prisma.js";
 import { ForbiddenError, UnauthorizedError } from "../../utils/errors.js";
 import type { SessionUser } from "../../types/auth.js";
@@ -49,8 +50,10 @@ export async function requireBlockSubmissionAccess(courseId: string, user: Sessi
 export async function findEnrollmentForBlockState(courseId: string, userId: string) {
   const enrollment = await prisma.enrollment.findUnique({
     where: { courseId_userId: { courseId, userId } },
-    select: { id: true, lifecycle: true, userId: true, variantSlug: true, releaseId: true, moduleVersions: true },
+    select: { source: true, status: true, course: { select: { visibility: true, status: true } }, id: true, lifecycle: true, userId: true, variantSlug: true, releaseId: true, moduleVersions: true },
   });
-  if (learnAccessDenial(enrollment)) return null;
-  return enrollment;
+  if (!enrollment) return null;
+  const { source: _source, status: _status, course, ...state } = enrollment;
+  if (await coveredCourse(enrollment, course)) return { ...state, lifecycle: "ACTIVE" as const };
+  return learnAccessDenial(state) ? null : state;
 }

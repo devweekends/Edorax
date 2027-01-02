@@ -98,6 +98,7 @@ export async function processNextReport() {
     }
     const review = await evaluateInterview(row.userId, row.transcript, rubric, {
       assignedInterviewId: row.assignedInterviewId,
+      sessionId: row.id,
     });
     const scores = scoreInterview(review, rubric);
     const durationSeconds = row.configuredDurationSeconds!;

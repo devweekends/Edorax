@@ -1,3 +1,5 @@
+import { creditBalance } from "../../gamification/credits.js";
+import { interviewRate, fundedAttempt } from "./funding.js";
 import { env } from "../../../config/env.js";
 import { prisma } from "../../../db/prisma.js";
 import type { AssignedMockInterview } from "../../../generated/prisma/index.js";
@@ -111,14 +113,20 @@ export async function getInterviewAccess(
     };
   }
 
-  if (platformConfigured && (paid || hasPathment)) {
+  const cost = interviewRate();
+  const offer = platformConfigured && !paid && cost > 0
+    ? { cost, balance: await creditBalance(user.id) }
+    : undefined;
+  const canFund = Boolean(offer && offer.balance >= offer.cost);
+  if (platformConfigured && (paid || hasPathment || canFund)) {
     const usedToday = await prisma.platformAiCall.count({
       where: { userId: user.id, feature: PLATFORM_INTERVIEW_FEATURE, createdAt: { gte: startOfUtcDay(now) } },
     });
     const dailyLimit = env.VOICE_LIVE_DAILY_LIMIT;
     const remainingToday = Math.max(0, dailyLimit - usedToday);
     return {
-      canStartTracks: paid,
+      ...(offer ? { creditOffer: offer } : {}),
+      canStartTracks: paid || canFund,
       keySource: "platform",
       hasOwnKey: false,
       isPaidLearner: paid,
@@ -130,6 +138,7 @@ export async function getInterviewAccess(
   }
 
   return {
+    ...(offer ? { creditOffer: offer } : {}),
     canStartTracks: false,
     keySource: "none",
     hasOwnKey: false,
@@ -148,7 +157,8 @@ export async function getInterviewAccess(
 export async function authorizeInterviewStart(
   userId: string,
   assignedInterview: Pick<AssignedMockInterview, "organizationId" | "externalAssignmentId"> | null,
-): Promise<{ source: "byok" | "platform"; releaseReservation: () => Promise<void> }> {
+  acceptedCost?: number,
+): Promise<{ source: "byok" | "platform"; creditCost?: number; releaseReservation: () => Promise<void> }> {
   const ownPurpose = await findOwnInterviewGeminiPurpose(userId);
   if (ownPurpose) {
     await testOwnInterviewGeminiKey(userId, ownPurpose);
@@ -156,7 +166,12 @@ export async function authorizeInterviewStart(
   }
 
   const eligibleForPlatform = isPathmentAssignedInterview(assignedInterview) || (await isPaidLearner(userId));
-  if (eligibleForPlatform) {
+  const cost = interviewRate();
+  const spend = !eligibleForPlatform && cost > 0 && acceptedCost === cost;
+  if (!eligibleForPlatform && acceptedCost !== undefined && !spend) {
+    throw new ForbiddenError("The interview price changed. Refresh and review the new rate.", "INTERVIEW_PRICE_CHANGED");
+  }
+  if (eligibleForPlatform || spend) {
     if (!env.GEMINI_API_KEY) {
       throw new AiError("AI_KEY_REQUIRED", "Edorax's interview key is unavailable right now. Add your own Gemini key in settings to continue.");
     }
@@ -167,6 +182,7 @@ export async function authorizeInterviewStart(
     });
     return {
       source: "platform",
+      ...(spend ? { creditCost: cost } : {}),
       releaseReservation: async () => {
         await releasePlatformCall(callId);
       },
@@ -187,7 +203,12 @@ export async function authorizeInterviewStart(
 export async function resolveInterviewGeminiKey(
   userId: string,
   assignedInterviewId?: string | null,
+  sessionId?: string,
 ): Promise<{ apiKey: string; source: "byok" | "platform" }> {
+  // Keep live reconnects and report generation on the key that funded this session.
+  if (sessionId && env.GEMINI_API_KEY && await fundedAttempt(userId, sessionId)) {
+    return { apiKey: env.GEMINI_API_KEY, source: "platform" };
+  }
   // 1. Check learner's INTERVIEW key first (strict existing behavior)
   try {
     const apiKey = await loadInterviewKey(userId);

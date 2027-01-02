@@ -1,3 +1,5 @@
+import { currentPeriod } from "../../learning-subscription.js";
+import { lessonProvider } from "./subscription.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { env, learnerQaAvailable } from "../../../config/env.js";
 import { prisma } from "../../../db/prisma.js";
@@ -16,7 +18,7 @@ import { loadTutorPersonalizationForPrompt } from "../../learner/tutor-personali
 import { readCourseAssistant } from "./assistant.js";
 import { describeQuestion, recordAnswer, resolveFollowUpParent } from "./answer-log.js";
 import { ANSWER_MAX_TOKENS, buildMessages, buildSystemPrompt, modelSettings, selectCourseContext, type PreviousTurn } from "./prompt.js";
-import { resolveQaProvider, upstreamErrorStatus } from "./provider.js";
+import { upstreamErrorStatus } from "./provider.js";
 import { recordTokens, releaseQuestion, remainingToday, reserveQuestion } from "./usage.js";
 
 // Ask about this chapter: one short question, one short answer, grounded in the chapter's
@@ -71,7 +73,7 @@ export async function loadAskableChapter(chapterId: string, user: SessionUser | 
 
 export async function chapterQuestionStatus(chapterId: string, user: SessionUser | undefined): Promise<ChapterQuestionStatus> {
   const retentionDays = env.LEARNER_QA_RETENTION_DAYS;
-  if (!learnerQaAvailable) return { available: false, remaining: 0, dailyLimit: env.LEARNER_QA_DAILY_LIMIT, starters: [], retentionDays };
+  if (!learnerQaAvailable && !(await currentPeriod(user?.id))) return { available: false, remaining: 0, dailyLimit: env.LEARNER_QA_DAILY_LIMIT, starters: [], retentionDays };
   const { chapter, learner } = await loadAskableChapter(chapterId, user);
   const { starters } = readCourseAssistant(chapter.course.assistant);
   return { available: true, ...(await remainingToday(learner.id)), starters: starters ?? [], retentionDays };
@@ -100,7 +102,7 @@ export type AskInput = {
 
 /** Access, limits and the model request, shared by the single and streaming paths. A question is reserved here. */
 async function prepareQuestion(input: AskInput): Promise<Prepared> {
-  if (!learnerQaAvailable) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
+  if (!learnerQaAvailable && !(await currentPeriod(input.user?.id))) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
   const { chapter, enrollment, learner } = await loadAskableChapter(input.chapterId, input.user);
 
   const family = resolveCourseFamily(chapter.course.familySlug, chapter.course.variantFamily);
@@ -200,7 +202,7 @@ export async function askAboutChapter(input: AskInput, deps: ChapterQaDeps = {})
   const startedAt = Date.now();
   let model = env.LEARNER_QA_MODEL;
   try {
-    const provider = resolveQaProvider(deps.client);
+    const provider = await lessonProvider(prepared.learnerId, prepared.reservation, deps.client);
     if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
     if (provider.kind === "chat") model = provider.model;
 
@@ -263,7 +265,7 @@ export async function streamAnswerAboutChapter(input: AskInput, deps: ChapterQaD
     const startedAt = Date.now();
     let model = env.LEARNER_QA_MODEL;
     try {
-      const provider = resolveQaProvider(deps.client);
+      const provider = await lessonProvider(prepared.learnerId, prepared.reservation, deps.client);
       if (!provider) throw new AppError(NOT_AVAILABLE, 503, "QA_UNAVAILABLE");
       if (provider.kind === "chat") model = provider.model;
 

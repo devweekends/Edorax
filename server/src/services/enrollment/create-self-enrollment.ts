@@ -1,3 +1,4 @@
+import { coveredCourse } from "../learning-subscription.js";
 import type { Prisma, PrismaClient } from "../../generated/prisma/index.js";
 import { assignmentForNewEnrollment } from "../courses/variant-assignment.js";
 import { lifecycleForSignedInEnrollment } from "./lifecycle.js";
@@ -107,6 +108,9 @@ export async function createSelfEnrollment(
     if (existing && !dropped && existing.lifecycle !== "PAYMENT_REQUIRED") {
       throw new SelfEnrollmentError("ALREADY_ENROLLED", "You are already enrolled in this course.");
     }
+    if (existing && !couponCode && await coveredCourse(existing, course, tx)) {
+      return { row: existing, lifecycle: "ACTIVE" as const, created: false, couponApplied: false };
+    }
     if (existing && await tx.instructorCouponRedemption.findUnique({ where: { enrollmentId: existing.id }, select: { id: true } })) {
       throw new SelfEnrollmentError("PAYMENT_PENDING", "A discount has already been applied to this enrollment.");
     }
@@ -201,7 +205,8 @@ export async function createSelfEnrollment(
   return {
     enrollmentId: result.row.id,
     courseSlug: course.slug,
-    lifecycle: result.lifecycle,
+    // Preserve the unpaid record so access expires without a background job.
+    lifecycle: await coveredCourse(result.row, course, db) ? "ACTIVE" : result.lifecycle,
     created: result.created,
     couponApplied: result.couponApplied,
   };
